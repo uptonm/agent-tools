@@ -429,14 +429,52 @@ test("permission gates, credential isolation and rotation during an approved not
     expect(savedForm).toContain("Agent Tools dual auth");
     expect(savedForm).toContain(`Expires ${expiry}`);
     scan(savedForm);
+    const old = await personalVersion(OWNER);
+    if (!old) throw new Error("Missing expiring token");
+    const { observePersonalToken } = await import(
+      "../apps/mcp/db/github-personal"
+    );
+    await observePersonalToken(OWNER, old, "rejected");
+    expect(await connectorState()).toContain("Partially available");
+    fake.personal.omitExpiry = true;
     expect(
       await changePersonalToken(OWNER, await personalVersion(OWNER), values),
     ).toBe(true);
+    await observePersonalToken(OWNER, old, "rejected");
+    expect((await personalMetadata(OWNER))?.observation).toBeUndefined();
     expect(await personalMetadata(OWNER)).toMatchObject({
-      expiry,
+      expiry: null,
       scopes: fake.personal.scopes,
     });
     expect(await form()).toContain("Verified scopes");
+    expect(await form()).toContain("No expiry");
+    scan(await form());
+    expect(await connectorState()).not.toContain("Partially available");
+    // Even an agent setting left on for a retired import cannot make a live route unavailable.
+    for (const tool of catalog.api.calls.filter(
+      (t) =>
+        catalog.byName.get(t.name)?.apiDetails?.authentication === "Retired",
+    )) {
+      await changePermissions(OWNER, agentId, {
+        tool: tool.name,
+        setting: "ask",
+        since: tool.since,
+      });
+    }
+    const { connectorsAnswer } = await import("../apps/mcp/connectors/tools");
+    const availability = () =>
+      connectorsAnswer(
+        "connectors_get",
+        { service: "github" },
+        { userId: OWNER },
+      );
+    expect(await availability()).toMatchObject({
+      connector: {
+        state: "App connected",
+        partiallyAvailable: false,
+        notifications: { state: "unchecked" },
+      },
+    });
     await discover("allow", "unchecked", "Token saved");
     for (const other of [
       { ...input, Authorization: "fake" },
@@ -470,6 +508,15 @@ test("permission gates, credential isolation and rotation during an approved not
       if (status === 401) await discover("allow", "blocked", "Replace token");
     }
     await discover("allow", "blocked", "HTTP 403");
+    expect(await availability()).toMatchObject({
+      connector: {
+        state: "Partially available",
+        notifications: {
+          state: "blocked",
+          reason: expect.stringContaining("HTTP 403"),
+        },
+      },
+    });
     expect(await connectorState()).toContain("Partially available");
 
     for (const [http, headers, code, reason] of [

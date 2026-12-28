@@ -15,9 +15,9 @@ export type GitHubCredential = z.output<typeof githubCredentialSchema>;
 export const GITHUB_PAT_SCOPES =
   "notifications, user, codespace, project, read:packages, write:packages, delete:packages, repo";
 
-export const NEEDS_GITHUB_PAT = `Needs GitHub PAT. In GitHub Settings → Developer settings → Personal access tokens → Tokens (classic), choose Generate new token (classic) and select ${GITHUB_PAT_SCOPES}. Then open Connectors → GitHub → Personal access token → Add token. Use the name Agent Tools dual auth and an expiration of 30 days or less.`;
+export const NEEDS_GITHUB_PAT = `Needs GitHub PAT. In GitHub Settings → Developer settings → Personal access tokens → Tokens (classic), choose Generate new token (classic) and select ${GITHUB_PAT_SCOPES}. Then open Connectors → GitHub → Personal access token → Add token. Use the name Agent Tools dual auth. Expiration is optional.`;
 
-export const REPLACE_GITHUB_PAT = `Open Connectors → GitHub → Personal access token → Replace token. Use a new classic token with these scopes — ${GITHUB_PAT_SCOPES}. Use the name Agent Tools dual auth and an expiration of 30 days or less.`;
+export const REPLACE_GITHUB_PAT = `Open Connectors → GitHub → Personal access token → Replace token. Use a classic token with these scopes — ${GITHUB_PAT_SCOPES}. Use the name Agent Tools dual auth. Expiration is optional.`;
 
 export const githubTokenObservation = z.enum([
   "accepted",

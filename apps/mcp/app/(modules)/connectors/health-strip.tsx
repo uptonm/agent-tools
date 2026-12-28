@@ -74,8 +74,8 @@ export function HealthStrip({
       <nav className={styles.track} aria-label="Connector status by service">
         {all.map(({ connector, state, result, notifications }) => {
           const label =
-            result.ok && notifications && notifications.state !== "usable"
-              ? "Partially available"
+            result.ok && notifications && notifications.state === "blocked"
+              ? `Partially available · Repository notifications · ${notifications.reason}`
               : state === "working" && notifications
                 ? "App connected"
                 : labels[state];

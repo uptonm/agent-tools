@@ -46,7 +46,7 @@ async function connectorRecord(
 
   const partial =
     permissionHints.length > 0 ||
-    (notifications !== undefined && notifications.state !== "usable") ||
+    (notifications !== undefined && notifications.state === "blocked") ||
     (resources !== undefined &&
       (resources.length === 0 ||
         resources.some(

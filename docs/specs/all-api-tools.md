@@ -51,7 +51,7 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 ### GitHub repository notifications
 
-The owner adds a classic personal access token in Connectors → GitHub. Only the owner enters it. GitHub must report the installation owner’s account ID, an expiration within 30 days and exactly the eight scopes below. Agent Tools verifies these before saving, blocks unverified or expired tokens and shows the verified scopes and expiry. A successful notifications read only establishes that GitHub accepted that request.
+The owner adds a classic personal access token in Connectors → GitHub. Only the owner enters it. The owner may choose no expiration or any future date on GitHub. Agent Tools shows the expiry reported by GitHub or “No expiry” and blocks the token when a saved date arrives. GitHub still decides whether the token is valid. Agent Tools verifies the installation owner’s account ID and the exact eight scopes below before saving. A successful notifications read only establishes that GitHub accepted that request.
 
 Of 913 GitHub tools, 44 handmade and 819 generated tools use the App installation, 44 generated tools use the personal token and six retired Source Imports tools refuse every call. The counts describe routing. Each target still depends on the agent’s access and GitHub’s grants. See [the installation permission review](../setup.md#github-installation-permission-review).
 

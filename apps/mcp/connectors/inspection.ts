@@ -53,4 +53,4 @@ export const missingGrants = ({ permissions }: Inspection) =>
   permissions?.grants.filter(({ granted }) => !granted) ?? [];
 
 export const hasPartialAvailability = ({ result, notifications }: Inspection) =>
-  result.ok && notifications !== undefined && notifications.state !== "usable";
+  result.ok && notifications !== undefined && notifications.state === "blocked";
