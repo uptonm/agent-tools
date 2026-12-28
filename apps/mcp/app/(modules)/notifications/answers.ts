@@ -1,25 +1,34 @@
 import type { NotificationEntry } from "../../../db/notifications";
-import { answeredDecisionIds, withdrawnIds } from "../../../decisions/look";
+import { notificationDecisionState } from "../../../decisions/look";
+import { retirement } from "../../../inbox/terminal";
 
 export async function withDecisionAnswers(
   userId: string,
   entries: NotificationEntry[],
 ): Promise<NotificationEntry[]> {
-  const ids = entries.flatMap(({ answered, requestId }) =>
-    !answered && requestId ? [requestId] : [],
+  return Promise.all(
+    entries.map(async (entry) => {
+      const { requestId, approvalStatus } = entry;
+      const decision =
+        requestId && !approvalStatus
+          ? await notificationDecisionState(userId, requestId)
+          : undefined;
+      const terminal =
+        requestId &&
+        (approvalStatus === "expired" ||
+          decision?.expired ||
+          decision?.withdrawn ||
+          decision?.superseded)
+          ? await retirement(userId, requestId)
+          : undefined;
+      return {
+        ...entry,
+        expired: decision?.expired,
+        withdrawn: decision?.withdrawn,
+        superseded: decision?.superseded,
+        answered: entry.answered || decision?.answered === true,
+        terminal,
+      };
+    }),
   );
-  const [replied, withdrawn] = await Promise.all([
-    answeredDecisionIds(userId, ids),
-    withdrawnIds(userId, ids),
-  ]);
-  return entries.map((entry) => ({
-    ...entry,
-    withdrawn:
-      entry.requestId !== null && withdrawn.get(entry.requestId) === false,
-    superseded:
-      entry.requestId !== null && withdrawn.get(entry.requestId) === true,
-    answered:
-      entry.answered ||
-      (entry.requestId !== null && replied.has(entry.requestId)),
-  }));
 }

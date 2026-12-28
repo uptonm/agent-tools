@@ -30,9 +30,9 @@ const OUTCOMES: Record<
     short: "You denied",
   },
   expired: {
-    text: "This ran out before you decided. It didn't run.",
+    text: "Agent Tools expired this request because its deadline passed before anyone answered.",
     tone: "neutral",
-    short: "Ran out of time",
+    short: "Expired",
   },
   cancelled: {
     text: "This can't run any more, because the agent's access, the service's connection or the tool changed since. It didn't run.",

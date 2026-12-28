@@ -15,6 +15,7 @@ import {
 } from "../../../../decisions/look";
 import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
+import { retirement } from "../../../../inbox/terminal";
 import { pushKeys } from "../../../../notify/keys";
 import { quoted } from "../../../../notify/quoted";
 import { durationOf } from "../../../../server/time";
@@ -162,6 +163,14 @@ export default async function NotificationDetail({
         (delivery) => delivery.id === id && delivery.result !== "sent",
       ),
   );
+  const terminal =
+    entry.requestId &&
+    (decision?.withdrawn ||
+      decision?.superseded ||
+      decision?.expired ||
+      entry.approvalStatus === "expired")
+      ? await retirement(userId, entry.requestId)
+      : undefined;
   const answered = entry.answered || decision?.answered === true;
   const waiting =
     entry.approvalStatus === "waiting" || decision?.waiting === true;
@@ -170,6 +179,7 @@ export default async function NotificationDetail({
     answered,
     withdrawn: decision?.withdrawn,
     superseded: decision?.superseded,
+    expired: decision?.expired,
   });
   const delivered = entry.deliveries.filter(
     ({ result }) => result === "sent",
@@ -233,8 +243,11 @@ export default async function NotificationDetail({
                   <p>
                     <Name text={requestOf(entry)} />
                   </p>
-                  {decision?.superseded && <p>Superseded</p>}
-                  {decision?.withdrawn && <p>Withdrawn</p>}
+                  {terminal && (
+                    <p>
+                      {outcome} · {terminal.actor.name} · {terminal.reason}
+                    </p>
+                  )}
                   {answered && <p>Answered</p>}
                   {!answered && waiting && <p>Waiting for you</p>}
                   <Button href={source} size="sm">

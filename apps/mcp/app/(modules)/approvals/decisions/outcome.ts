@@ -85,9 +85,9 @@ export function outcomeOf(decision: Decision): Outcome {
       };
     case "late":
       return {
-        text: "Its time ran out before you answered.",
+        text: "Agent Tools expired this request because its deadline passed before anyone answered.",
         tone: "neutral",
-        short: "Ran out of time",
+        short: "Expired",
       };
     default:
       return {

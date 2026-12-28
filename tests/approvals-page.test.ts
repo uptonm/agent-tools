@@ -310,7 +310,7 @@ test("a successful artifact approval links to Cloudflare to remove the extra gra
   }
 });
 
-test("what was asked too long ago is gone from the page", async () => {
+test("an expired request goes to Decided and an old Approve press cannot run it", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["linear"]);
   const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Too late" });
@@ -322,8 +322,13 @@ test("what was asked too long ago is gone from the page", async () => {
   await stack.runDailyJobs();
   expect(await statusOf(id)).toBe("expired");
   expect(await press(owner, page, "Approve", id)).toContain(
-    "This ran out before you decided.",
+    "Agent Tools expired this request because its deadline passed before anyone answered.",
   );
+  const history = await see(owner, "/approvals?view=requests");
+  expect(history).toMatch(
+    new RegExp(`<a[^>]* href="/approvals/${id}".*?Expired.*?</a>`, "s"),
+  );
+  expect(history).toContain("1 expired");
   expect(await countComments("ENG-15")).toBe(0);
 });
 
@@ -836,16 +841,16 @@ test("how a call went is still told once its answer is deleted, and never made u
   expect(rowOf(worked)).toMatch(/You approved, (?!.*(Failed|Not known))/s);
   expect(rowOf(forgotten)).toContain("Not known");
 
-  // Eleven newer ones push them out of the list, and so does a day.
+  // More recent requests do not change the one-day history window.
   for (let count = 0; count < 11; count++) {
     const id = await agent.ask(COMMENT, { issue: "ENG-18", body: `${count}` });
     await press(owner, await see(owner), "Deny", id);
   }
-  expect(await expectAll()).not.toContain(`href="/approvals/${failed}"`);
+  expect(await expectAll()).toContain(`href="/approvals/${failed}"`);
   await database.query(
     "update approvals set changed_at = now() - interval '25 hours'",
   );
-  await expectAll();
+  expect(await expectAll()).not.toContain(`href="/approvals/${failed}"`);
 }, 30_000);
 
 const FAKE_PAGE =

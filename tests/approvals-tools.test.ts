@@ -415,14 +415,25 @@ test("what an agent on a machine says about itself never stands as its address",
   ]);
 });
 
-test("a call whose time is over, or that its agent may no longer make, isn't there", async () => {
+test("expired calls appear only in history, and unavailable live calls are hidden", async () => {
   const id = await comment();
   await database.query(
     "update approvals set created_at = now() - interval '25 hours'",
   );
   expect((await list()).pending).toEqual([]);
+  const expired = {
+    id,
+    state: "expired",
+    actor: { name: "Agent Tools" },
+    reason: "The deadline passed before anyone answered.",
+  };
   expect(await callOf(akira, GET, { id })).toMatchObject({
-    error: { code: "not_found" },
+    ok: true,
+    output: { approval: expired },
+  });
+  expect(await callOf(akira, LIST, { history: true })).toMatchObject({
+    ok: true,
+    output: { pending: [], decided: [expired], total: 1 },
   });
   const other = await comment("Another one");
   await app.changePermissions(
