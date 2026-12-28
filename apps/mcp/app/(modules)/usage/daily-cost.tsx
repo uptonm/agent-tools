@@ -1,5 +1,10 @@
+import {
+  type Bucket,
+  grouped,
+  type providerTotals,
+  shortDay,
+} from "../../../usage/totals";
 import styles from "./page.module.css";
-import { type Bucket, grouped, type providerTotals, shortDay } from "./totals";
 
 type Point = [number, number];
 

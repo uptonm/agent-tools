@@ -9,10 +9,15 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  activityQuery,
+  type Chosen,
+  readChosen,
+  type View,
+} from "../../../activity/selection";
 import { directoryFilters, directoryQuery } from "../directory-filters";
 import { GuidedSearch } from "../guided-search";
 import styles from "./filter.module.css";
-import { activityQuery, type Chosen, readChosen, type View } from "./selection";
 
 type Option = { value: string; label: string };
 const preference = "agent-tools.activity.filters.v1";
