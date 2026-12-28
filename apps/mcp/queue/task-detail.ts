@@ -183,7 +183,14 @@ export async function startNow(userId: string, id: string, snapshot: string) {
     previous ? [previous] : [],
   );
   if (
-    !(await startPlan(userId, { ...plan, adds: false }, texts, now, promote))
+    !(await startPlan(
+      userId,
+      { ...plan, adds: false },
+      texts,
+      now,
+      promote,
+      nowAction.entries.map(({ issue }) => issue.id),
+    ))
   ) {
     throw changed();
   }

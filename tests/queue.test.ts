@@ -1677,7 +1677,7 @@ test.each(["approval", "reservation"] as const)(
         };
         await held.query("begin");
         await held.query(
-          "select 1 from queue_settings where user_id = $1 for update",
+          "select 1 from queue_settings where user_id = $1 for key share",
           [OWNER],
         );
         const pressed = say(asked, "yes");

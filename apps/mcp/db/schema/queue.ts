@@ -79,6 +79,10 @@ export const queueSettings = pgTable("queue_settings", {
     .default({}),
   pools: json("pools").$type<ModelPools>(),
   projects: json("projects").$type<readonly Picked[]>().notNull(),
+  /** Stable Linear IDs, first to last. Reservations and retries retain their slots. */
+  dispatchOrder: jsonb("dispatch_order").$type<readonly string[]>(),
+  /** Why the last scheduler pass skipped each waiting issue. */
+  skipped: jsonb("skipped").$type<Record<string, string>>(),
   /** When they were told that the queue runs low. Emptied once there's work again. */
   toldLowAt: time("told_low_at"),
   /** Since when nothing more can start by itself: the queue is low, or has no model. The net doesn't look then. */

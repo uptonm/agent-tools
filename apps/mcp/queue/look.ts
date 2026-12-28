@@ -23,7 +23,6 @@ import { readPause } from "../db/pause";
 import {
   type Approved,
   addTaskRun,
-  approvals,
   changeObservedRun,
   changeRun,
   claimHandoffNotice,
@@ -45,6 +44,7 @@ import {
   type Run,
   type RunChange,
   readSettings,
+  recordSkips,
   rememberPickupLabels,
   removeRun,
   requestOf,
@@ -67,7 +67,6 @@ import { pickupLabels } from "./labels";
 import {
   type PlanIssue,
   putBack,
-  readIssues,
   readPickupIssue,
   start,
   startBacklog,
@@ -80,6 +79,7 @@ import {
   lookAtRevert,
 } from "./merge";
 import { observeDrain } from "./observe-drain";
+import { dispatchLine } from "./order";
 import { patience } from "./patience";
 import { modelPools } from "./pools";
 import { builderNeedsHandoff, pickBuilder, routingInputs } from "./routing";
@@ -602,9 +602,19 @@ async function begin(
   picked: Picked,
   settings: Awaited<ReturnType<typeof readSettings>>,
   blockedJobs: Set<string>,
+  order: readonly string[],
   inputs: () => Promise<SelectionInputs>,
   now: Date,
-): Promise<"started" | "waiting" | "passed" | "released"> {
+): Promise<
+  | "started"
+  | "waiting"
+  | "passed"
+  | "released"
+  | "reordered"
+  | "model"
+  | "machine"
+  | "failed twice"
+> {
   const research = isResearch(yes.version);
   const before = (await endedRuns(userId, issue.id)).filter(
     (run) => isResearch(run.version) === research,
@@ -624,7 +634,7 @@ async function begin(
         },
       });
     }
-    return "passed";
+    return "failed twice";
   }
   const id = randomUUID();
   const left = before.find(
@@ -682,10 +692,10 @@ async function begin(
       labels.routing,
       failed[0],
     );
-    if (!choice) return "waiting";
+    if (!choice) return "model";
     const pin = primaryOnly(observed);
     const job = dispatchKey(picked.repo, choice.model, pin);
-    if (blockedJobs.has(job)) return "waiting";
+    if (blockedJobs.has(job)) return "machine";
     specs ??= noteOnSpecs(userId, picked.repo, id);
     if (!research)
       inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
@@ -724,11 +734,13 @@ async function begin(
       yes,
       labels,
       run,
+      order,
       async (transaction) =>
         (await waitingAbout(userId, TASK_PAUSED, transaction, issue.id)).has(
           issue.id,
         ),
     );
+    if (reserved === "reordered") return reserved;
     if (reserved === "changed") continue;
     if (reserved === "passed") return "passed";
     const startIssue = observed.state === "backlog" ? startBacklog : start;
@@ -793,12 +805,8 @@ async function letGo(
 const dispatchKey = (repo: string, model: string, primaryOnly = false) =>
   JSON.stringify([repo.toLowerCase(), model, primaryOnly]);
 
-/** Starts what's ready where a place is free, in Linear's order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
-async function fill(
-  userId: string,
-  now: Date,
-  onlyPrimary = false,
-): Promise<void> {
+/** Starts what's ready where a place is free, in persisted order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
+async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
   const settings = await readSettings(userId);
   const { workers, toldLowAt, restsSince } = settings;
@@ -818,41 +826,29 @@ async function fill(
     }),
   );
   const busy = new Set(open.map(({ issueId }) => issueId));
-  const yeses = await approvals(userId);
-  const ids = projects.map(({ id }) => id);
-  const { issues, hasMore } =
-    ids.length > 0
-      ? await readIssues(userId, ids)
-      : { issues: [], hasMore: false };
-  if (hasMore) {
-    const found = new Set(issues.map(({ id }) => id));
-    const outside = [...yeses.values()].filter(
-      (yes) =>
-        yes.nowAt &&
-        ids.includes(yes.plan) &&
-        !found.has(yes.issueId) &&
-        !busy.has(yes.issueId),
-    );
-    for (const yes of outside) {
-      const issue = await readPickupIssue(userId, yes.issueId).catch(
-        (error) => {
-          console.warn("Couldn't read a task with priority.", codeOf(error));
-          return null;
-        },
-      );
-      if (issue) issues.push(issue);
-    }
-  }
-  // The owner's yes stands for the text that the issue has now, and this read is the one that a worker gets.
+  const snapshot = await dispatchLine(userId, settings);
+  if (!snapshot) return lookSoon(userId);
+  const { issues, order, yeses } = snapshot;
   const held = await waitingAbout(userId, TASK_PAUSED);
-  let line = issues.filter(
-    (issue) =>
-      couldStart(issue, yeses.get(issue.id)?.version) &&
-      !busy.has(issue.id) &&
-      !held.has(issue.id) &&
-      !paused.has(issue.plan ?? "") &&
-      hasCurrentYes(issue, yeses.get(issue.id)),
-  );
+  const skipped = new Map<string, string>();
+  let line = issues.filter((issue) => {
+    if (busy.has(issue.id)) return false;
+    const yes = yeses.get(issue.id);
+    const plan = issue.plan ?? "";
+    const reason = !repoByPlan.has(plan)
+      ? "repo off"
+      : held.has(issue.id) || paused.has(plan)
+        ? "paused"
+        : !couldStart(issue, yes?.version)
+          ? "not ready"
+          : !hasCurrentYes(issue, yes)
+            ? "approval"
+            : isBlocked(issue)
+              ? "blocked"
+              : undefined;
+    if (reason) skipped.set(issue.id, reason);
+    return !reason || reason === "blocked";
+  });
   let current: Promise<SelectionInputs> | undefined;
   const inputs = () => (current ??= routingInputs(userId, now, settings));
   let free = primary
@@ -868,23 +864,18 @@ async function fill(
           run.state === "handoff" ||
           (run.state === "waits" && !waitsForDestination(run)),
       ).length;
-  if (
-    free > 0 &&
-    line.some((issue) => !isBlocked(issue)) &&
-    !(await readPause(userId)) &&
-    (await workersOf(userId).blockedMachines()).length === 0
-  ) {
-    const ready = line.filter(
-      (issue) => !isBlocked(issue) && (!onlyPrimary || primaryOnly(issue)),
-    );
-    ready.sort(
-      (one, other) =>
-        (yeses.get(other.id)?.nowAt?.getTime() ?? 0) -
-          (yeses.get(one.id)?.nowAt?.getTime() ?? 0) ||
-        (primary ? Number(primaryOnly(other)) - Number(primaryOnly(one)) : 0),
-    );
+  const ready = line.filter((issue) => !isBlocked(issue));
+  if (ready.length) {
+    const stopped = await readPause(userId);
+    const cordoned =
+      free > 0 &&
+      !stopped &&
+      (await workersOf(userId).blockedMachines()).length > 0;
     for (const issue of ready) {
-      if (free <= 0) break;
+      if (free <= 0 || stopped || cordoned) {
+        skipped.set(issue.id, stopped ? "paused" : "machine");
+        continue;
+      }
       const yes = yeses.get(issue.id);
       const picked = projects.find(({ id }) => id === issue.plan);
       if (!yes || !picked) continue;
@@ -895,10 +886,25 @@ async function fill(
         picked,
         settings,
         blockedJobs,
+        order,
         inputs,
         now,
       );
-      if (result === "started" || result === "passed") {
+      if (result === "reordered") return lookSoon(userId);
+      if (result !== "started")
+        skipped.set(
+          issue.id,
+          result === "released"
+            ? "machine"
+            : result === "passed" || result === "waiting"
+              ? "not ready"
+              : result,
+        );
+      if (
+        result === "started" ||
+        result === "passed" ||
+        result === "failed twice"
+      ) {
         line = line.filter(({ id }) => id !== issue.id);
       }
       if (result === "started") free--;
@@ -912,7 +918,7 @@ async function fill(
       }
     }
   }
-  if (onlyPrimary) return;
+  await recordSkips(userId, order, Object.fromEntries(skipped));
   // "The queue runs low": a place is free and nothing can start. Said once,
   // until it has been filled again, and only if something ran. A queue that's
   // low or has no model rests, whether anything ran or not: the net has
@@ -930,9 +936,8 @@ async function fill(
     ...(tells && { toldLowAt: now }),
   };
   if (Object.keys(change).length > 0) await saveSettings(userId, change);
-  // Only by a list that's all of Linear's: otherwise a project without an issue here may still have some.
-  // One whose repo is off isn't in `projects`, because nothing of it was read. It stays in the queue.
-  if (!hasMore) await letGo(userId, projects, { issues, open, paused }, now);
+  // Only enabled projects can leave automatically.
+  await letGo(userId, projects, { issues, open, paused }, now);
   if (!tells) return;
   notify(userId, async () => ({
     reason: "question",
@@ -1065,7 +1070,6 @@ export async function look(userId: string, now: Date): Promise<void> {
     }
   }
   if (flexible.length > 0) {
-    await fill(userId, now, true);
     for (const { run, repo } of flexible) {
       await send(run, repo, now).catch((error) =>
         console.error(`The queue couldn't retry a launch: ${codeOf(error)}`),
