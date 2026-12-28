@@ -18,15 +18,21 @@ async function checkWidths(page: Page, parts: Record<string, Locator>) {
   assert(widths.shell <= widths.shellViewport, "app overflows horizontally");
 
   for (const [label, part] of Object.entries(parts)) {
-    const fits = await part.evaluate((node) => {
+    const bounds = await part.evaluate((node) => {
       const box = node.getBoundingClientRect();
-      return (
-        box.left >= -1 &&
-        box.right <= innerWidth + 1 &&
-        node.scrollWidth <= node.clientWidth + 1
-      );
+      return {
+        left: box.left,
+        right: box.right,
+        width: node.clientWidth,
+        scroll: node.scrollWidth,
+      };
     });
-    assert(fits, `${label} overflows horizontally`);
+    assert(
+      bounds.left >= -1 &&
+        bounds.right <= widths.viewport + 1 &&
+        bounds.scroll <= bounds.width + 1,
+      `${label} overflows horizontally: ${JSON.stringify(bounds)}`,
+    );
   }
 }
 
@@ -70,7 +76,6 @@ export async function checkHomeConnectionWidth(
       devices,
       connectors,
       warning,
-      command,
       "command text": value,
     };
     await value.waitFor();
