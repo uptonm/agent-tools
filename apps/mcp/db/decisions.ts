@@ -17,6 +17,7 @@ import {
 import { z } from "zod";
 import { settings } from "../server/settings";
 import { traceOf } from "../server/trace";
+import { type AgentIdentity, agentIdentity } from "./agent-profiles";
 import type { SaveDelegation } from "./approval-answers";
 import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
@@ -30,7 +31,9 @@ import {
   decisions,
 } from "./schema/decisions";
 import { machines } from "./schema/machines";
+import { messagesToOwner } from "./schema/messages";
 import { runs } from "./schema/queue";
+import { suggestions } from "./schema/suggestions";
 
 /** How long one that's over stays in the list. As long as a request, and the activity log. */
 const DAYS_LISTED = 30;
@@ -520,19 +523,46 @@ async function readRow(userId: string, id: string): Promise<Row | undefined> {
 export async function readAsker(
   userId: string,
   by: Exclude<AskedBy, { isOwner: true }>,
-): Promise<{ name: string; returnsTo?: string } | undefined> {
+): Promise<(Pick<AgentIdentity, "name"> & Partial<AgentIdentity>) | undefined> {
   if ("agentId" in by) {
-    const [agent] = await db()
-      .select({ name: agents.name, returnsTo: agents.returnsTo })
-      .from(agents)
-      .where(and(eq(agents.id, by.agentId), eq(agents.userId, userId)));
-    return agent;
+    return agentIdentity(userId, by.agentId);
   }
   const [machine] = await db()
     .select({ name: machines.name })
     .from(machines)
     .where(and(eq(machines.id, by.machineId), eq(machines.userId, userId)));
   return machine;
+}
+
+/** Sender IDs for messages whose decisions predate recorded askers. */
+export async function decisionMessageSenders(userId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db()
+    .select({ id: messagesToOwner.id, agentId: messagesToOwner.agentId })
+    .from(messagesToOwner)
+    .where(
+      and(eq(messagesToOwner.userId, userId), inArray(messagesToOwner.id, ids)),
+    );
+  return new Map(rows.map(({ id, agentId }) => [id, agentId]));
+}
+
+/** Suggestion IDs are in older snapshots, even when only a name was shown. */
+export async function decisionSuggestionSenders(userId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db()
+    .select({ id: suggestions.id, agentId: suggestions.agentId })
+    .from(suggestions)
+    .where(and(eq(suggestions.userId, userId), inArray(suggestions.id, ids)));
+  return new Map(rows.map(({ id, agentId }) => [id, agentId]));
+}
+
+export async function decisionRunWorkers(userId: string, ids: string[]) {
+  if (!ids.length) return new Map<string, string | null>();
+  const rows = await db()
+    .select({ id: runs.id, agentId: runs.agentId })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), inArray(runs.id, ids)));
+  return new Map(rows.map(({ id, agentId }) => [id, agentId]));
 }
 
 /** Throws when it can't be read. */
@@ -1057,4 +1087,64 @@ export async function tidyApprovalAnswers(): Promise<void> {
         ),
       ),
     );
+}
+
+/** Older notifications referred to their decision. Old proposals also need the original sender label to disambiguate a group. */
+export async function notificationDecisionSenders(
+  userId: string,
+  entries: readonly { requestId: string; from?: string | undefined }[],
+) {
+  if (!entries.length) return new Map<string, string>();
+  const rows = await db()
+    .select({
+      id: decisions.id,
+      asker: decisions.askedBy,
+      about: decisions.about,
+    })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        inArray(
+          decisions.id,
+          entries.map(({ requestId }) => requestId),
+        ),
+      ),
+    );
+  const groupIds = rows.flatMap(({ asker, about }) =>
+    !asker && z.uuid().safeParse(about).success ? [about] : [],
+  );
+  const proposals = groupIds.length
+    ? await db()
+        .selectDistinct({
+          request: suggestions.request,
+          agentId: agents.id,
+          signIn: agents.name,
+        })
+        .from(suggestions)
+        .innerJoin(
+          agents,
+          and(eq(agents.id, suggestions.agentId), eq(agents.userId, userId)),
+        )
+        .where(
+          and(
+            eq(suggestions.userId, userId),
+            inArray(suggestions.request, groupIds),
+          ),
+        )
+    : [];
+  const senders = new Map<string, string>();
+  for (const { id, asker, about } of rows) {
+    if (asker && "agentId" in asker) {
+      senders.set(id, asker.agentId);
+    } else if (!asker) {
+      const from = entries.find(({ requestId }) => requestId === id)?.from;
+      const matches = proposals.filter(
+        ({ request, signIn }) => request === about && signIn === from,
+      );
+      if (matches.length === 1 && matches[0])
+        senders.set(id, matches[0].agentId);
+    }
+  }
+  return senders;
 }

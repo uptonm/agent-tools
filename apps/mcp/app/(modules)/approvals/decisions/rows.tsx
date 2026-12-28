@@ -6,11 +6,13 @@ import {
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
+import type { AgentIdentity } from "../../../../db/agent-profiles";
 import type { DelegatedAnswer } from "../../../../db/approval-answers";
 import type { Shown } from "../../../../decisions/kind";
 import {
   type Decision,
   type LookedUp,
+  type PresentedDecision,
   UNREADABLE,
   type Unreadable,
 } from "../../../../decisions/look";
@@ -56,7 +58,7 @@ function Row({
 }: {
   decision: Pick<Decision, "id" | "kind" | "title">;
   subtitle: ReactNode;
-  from?: { name: string; returnsTo: string } | undefined;
+  from?: AgentIdentity | undefined;
   trail?: ReactNode;
   suffix?: string | undefined;
   isChosen: boolean;
@@ -82,7 +84,7 @@ function Row({
           </span>
           {from && (
             <span className={styles.from}>
-              <FromAgent name={from.name} place={from.returnsTo} />
+              <FromAgent {...from} />
             </span>
           )}
         </>
@@ -124,7 +126,7 @@ function OpenRow({
       subtitle={
         own || (line ?? (words ? <UntrustedLine text={words} /> : asked))
       }
-      from={from}
+      from={from ?? decision.requester}
       trail={trail}
       suffix={suffix}
       isChosen={isChosen}
@@ -181,7 +183,7 @@ export function OverRow({
   isChosen,
   delegated,
 }: {
-  decision: Decision;
+  decision: PresentedDecision;
   delegated?: DelegatedAnswer | undefined;
   suffix?: string | undefined;
   isChosen: boolean;
@@ -190,6 +192,7 @@ export function OverRow({
   return (
     <Row
       decision={decision}
+      from={decision.requester}
       subtitle={
         delegated && decision.status === "done" ? (
           <DelegatedSummary answer={delegated} />
@@ -216,7 +219,7 @@ export function UpdateRow({
   suffix,
   isChosen,
 }: {
-  decision: Decision;
+  decision: PresentedDecision;
   suffix?: string | undefined;
   isChosen: boolean;
 }) {

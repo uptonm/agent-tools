@@ -1049,6 +1049,21 @@ test("an agent that waits while all are paused still only waits", async () => {
   expect(codeOf(await callWith(token, LIST))).toBe("not_allowed");
 });
 
+test("who reports the agent's current display name for the same CLI sign-in", async () => {
+  const { token, agentId } = await agent();
+  const { saveAgentProfile } = await import("../apps/mcp/db/agent-profiles");
+  const who = async () => (await send("GET /api/who", token)).json();
+  expect(await who()).toMatchObject({ name: "claude-code" });
+  await saveAgentProfile(
+    { userId: OWNER, agentId },
+    { displayName: "Juniper" },
+  );
+  expect(await who()).toMatchObject({ name: "Juniper", state: "allowed" });
+  expect((await app.seeSignIn(token, "agents"))?.machine?.agentName).toBe(
+    "claude-code",
+  );
+});
+
 test("only a header that is one token and nothing else signs anybody in", async () => {
   const mine = await machine();
   const { token } = await agent();
@@ -1907,7 +1922,9 @@ test("what an agent says about itself never stands where a proven address does, 
   const mark = (origin: string) =>
     renderToStaticMarkup(createElement(AgentIcon, { origin }));
   const from = (place: string) =>
-    renderToStaticMarkup(createElement(FromAgent, { name: "codex", place }));
+    renderToStaticMarkup(
+      createElement(FromAgent, { name: "codex", returnsTo: place }),
+    );
   expect(from(claim)).toBe(
     `${mark(claim)} <span class="own-name" dir="auto">codex</span> ${show({ text: claim, isAfterName: true })}`,
   );

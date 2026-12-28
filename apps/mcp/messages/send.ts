@@ -1,6 +1,8 @@
+import { shortAgentName } from "../db/agent-profiles";
 import {
   type DelegatedAnswer,
   delegatedDecisions,
+  delegatedIdentity,
 } from "../db/approval-answers";
 import {
   digestOf,
@@ -21,28 +23,18 @@ import { isOwnerUpdate } from "../texts/owner-update";
 import { MESSAGE_UPDATE, QUESTION, TASK, TITLES } from "./kinds";
 import { type GivenWords, LONGEST_TEXT, wordsIn } from "./words";
 
-/** Longer than most names. It leaves room for the text next to it. */
-const SHORT_NAME = 20;
-
-function shortOf(name: string): string {
-  const characters = Array.from(name);
-  return characters.length > SHORT_NAME
-    ? `${characters.slice(0, SHORT_NAME).join("").trimEnd()}…`
-    : name;
-}
-
 const isUpdate = ({ text, steps, answers }: MessageWords) =>
   steps === undefined && answers.length === 0 && isOwnerUpdate(text);
 
 const shownUpdate = (
   text: string,
   version: string,
-  from: { name: string; returnsTo: string },
+  from: { agentId: string; name: string; returnsTo: string },
 ) => ({
   title: "Message update",
   words: text,
   version,
-  from,
+  from: { agentId: from.agentId, name: from.name, returnsTo: from.returnsTo },
 });
 
 /**
@@ -64,7 +56,10 @@ export async function askOwner(
       {
         kind: MESSAGE_UPDATE,
         about: digest,
-        shown: shownUpdate(words.text, digest, from),
+        shown: shownUpdate(words.text, digest, {
+          ...from,
+          agentId: sender.agentId,
+        }),
       },
       async (transaction, id) => {
         await saveMessage(
@@ -82,7 +77,7 @@ export async function askOwner(
     };
   }
   // Once it's over, the page only has this. So it also says whose words they are.
-  const named = `${shortOf(from.name)}: ${words.text}`;
+  const named = `${shortAgentName(from.name)}: ${words.text}`;
   const notice = {
     reason: kind === QUESTION ? "question" : (given.reason ?? "access"),
     title: TITLES[kind],
@@ -93,7 +88,13 @@ export async function askOwner(
   let isNew = false;
   const id = await ask(
     userId,
-    { kind, about: digest, notice, named },
+    {
+      kind,
+      about: digest,
+      notice,
+      named,
+      askedBy: { agentId: sender.agentId },
+    },
     async (transaction, id) => {
       await saveMessage(transaction, {
         ...sender,
@@ -124,6 +125,7 @@ export async function tidyOwnerMessages(): Promise<void> {
         about: message.digest,
         replaces: TASK,
         shown: shownUpdate(message.text, message.digest, {
+          agentId: message.agentId,
           name: message.agentName,
           returnsTo: message.agentReturnsTo,
         }),
@@ -163,7 +165,7 @@ const reportOf = (
   ...(wrote !== undefined && { wrote }),
   ...(delegated && {
     answeredForOwner: {
-      by: delegated.agentName,
+      ...delegatedIdentity(delegated),
       at: delegated.answeredAt.toISOString(),
       text: delegated.answer,
     },

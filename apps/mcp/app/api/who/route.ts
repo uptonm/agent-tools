@@ -1,6 +1,7 @@
 import type { Who } from "@agent-tools/internal";
 import { signedInAt, signedOut } from "../../../auth/caller";
 import { agentPage } from "../../../auth/mcp-address";
+import { agentIdentity } from "../../../db/agent-profiles";
 import { findUsableMachine } from "../../../home-box/setup/plan";
 
 /** Whose the sign-in is that came with the call. The token alone says it, never a name that the caller gives. */
@@ -19,7 +20,7 @@ export async function GET(request: Request): Promise<Response> {
   const state = caller.signIn;
   return Response.json({
     is: "agent",
-    name,
+    name: (await agentIdentity(caller.userId, caller.agentId))?.name ?? name,
     machine,
     // An older CLI expects text here.
     runsAs: runsAs ?? "",

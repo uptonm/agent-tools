@@ -2,14 +2,14 @@ import { Badge, Card, TextLink } from "@agent-tools/design-kit";
 import { z } from "zod";
 import { findRun } from "../../../db/queue";
 import {
-  type Decision,
   findRecorded,
   listRecorded,
+  type PresentedDecision,
 } from "../../../decisions/look";
 import { MESSAGE_UPDATE } from "../../../messages/kinds";
 import { START_PLAN, WORKER_UPDATE } from "../../../queue/runs";
 import { SPEC_ACCEPTED, type SpecReview } from "../../../repo-texts/review";
-import { AgentPlace } from "../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../agent-place";
 import { Name, Untrusted } from "../../untrusted";
 import { SpecReviewReceipt } from "../specs/spec-review-receipt";
 import { taskAddress } from "../tasks/task-address";
@@ -29,7 +29,13 @@ const label = (kind: string) =>
 
 const contextSchema = z.object({
   words: z.string().optional(),
-  from: z.object({ name: z.string(), returnsTo: z.string() }).optional(),
+  from: z
+    .object({
+      name: z.string(),
+      returnsTo: z.string(),
+      picture: z.string().nullish(),
+    })
+    .optional(),
   details: z
     .object({
       task: z.string(),
@@ -65,7 +71,7 @@ export function RecordedUpdates({
   now,
   timeZone,
 }: {
-  updates: Decision[];
+  updates: PresentedDecision[];
   now: number;
   timeZone: string;
 }) {
@@ -73,33 +79,41 @@ export function RecordedUpdates({
   return (
     <Card title="Recorded updates" flush>
       <ul className={styles.recent}>
-        {updates.map(({ id, kind, context, createdAt }) => {
-          const saved = contextSchema.safeParse(context).data;
-          const worker = saved?.details?.tries.at(-1);
-          return (
-            <li key={id}>
-              <div className={styles.facts}>
-                <TextLink href={`/activity/${id}`}>
-                  {label(kind)}
-                  {saved?.details && <Name text={saved.details.task} />}
-                  {kind === SPEC_ACCEPTED && (
-                    <Name
-                      text={(context as { details: SpecReview }).details.path}
-                    />
+        {updates.map(
+          ({ id, kind, context, createdAt, requester, withdrawnBy }) => {
+            const saved = contextSchema.safeParse(context).data;
+            const worker = saved?.details?.tries.at(-1);
+            const from = withdrawnBy ?? saved?.from ?? requester;
+            return (
+              <li key={id}>
+                <div className={styles.facts}>
+                  <TextLink href={`/activity/${id}`}>
+                    {label(kind)}
+                    {saved?.details && <Name text={saved.details.task} />}
+                    {kind === SPEC_ACCEPTED && (
+                      <Name
+                        text={(context as { details: SpecReview }).details.path}
+                      />
+                    )}
+                  </TextLink>
+                  {worker?.model && <TaskModel model={worker.model} />}
+                  {from && (
+                    <>
+                      <AgentPortrait
+                        name={from.name}
+                        origin={from.returnsTo}
+                        picture={from.picture}
+                      />
+                      <Name text={from.name} />
+                      <AgentPlace text={from.returnsTo} />
+                    </>
                   )}
-                </TextLink>
-                {worker?.model && <TaskModel model={worker.model} />}
-                {saved?.from && (
-                  <>
-                    <Name text={saved.from.name} />
-                    <AgentPlace text={saved.from.returnsTo} />
-                  </>
-                )}
-              </div>
-              <Relative date={createdAt} now={now} timeZone={timeZone} />
-            </li>
-          );
-        })}
+                </div>
+                <Relative date={createdAt} now={now} timeZone={timeZone} />
+              </li>
+            );
+          },
+        )}
       </ul>
     </Card>
   );
@@ -110,13 +124,14 @@ export async function RecordedUpdate({
   now,
   timeZone,
 }: {
-  update: Decision;
+  update: PresentedDecision;
   now: number;
   timeZone: string;
 }) {
   const { context, userId, about, kind, createdAt } = update;
   if (kind === START_PLAN && update.ending?.withdrawal) {
     const { actor, reason } = update.ending.withdrawal;
+    const by = update.withdrawnBy ?? actor;
     return (
       <Card
         title="Plan request withdrawn"
@@ -127,11 +142,16 @@ export async function RecordedUpdate({
         }
       >
         <div className={styles.facts}>
-          {actor ? (
+          {by ? (
             <>
-              <Name text={actor.name} />
-              <AgentPlace text={actor.returnsTo} />{" "}
-              {actor.delegated
+              <AgentPortrait
+                name={by.name}
+                origin={by.returnsTo}
+                picture={update.withdrawnBy?.picture}
+              />
+              <Name text={by.name} />
+              <AgentPlace text={by.returnsTo} />{" "}
+              {actor?.delegated
                 ? "withdrew this for you."
                 : "withdrew their request."}
             </>
@@ -162,6 +182,7 @@ export async function RecordedUpdate({
   const detail = saved?.details;
   const worker = detail?.tries.at(-1);
   const run = kind === WORKER_UPDATE ? await findRun(userId, about) : undefined;
+  const from = saved?.from ?? update.requester;
   const words = worker?.words ?? saved?.words;
   return (
     <>
@@ -183,10 +204,15 @@ export async function RecordedUpdate({
             ) : (
               <Name text={detail.task} />
             ))}
-          {saved?.from && (
+          {from && (
             <>
-              <Name text={saved.from.name} isWhole />
-              <AgentPlace text={saved.from.returnsTo} isWhole />
+              <AgentPortrait
+                name={from.name}
+                origin={from.returnsTo}
+                picture={from.picture}
+              />
+              <Name text={from.name} isWhole />
+              <AgentPlace text={from.returnsTo} isWhole />
             </>
           )}
           {detail?.approvalId && (

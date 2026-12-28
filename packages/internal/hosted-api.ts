@@ -305,6 +305,7 @@ export const approvalAnswerSchema = z.object({
       notice: z.string(),
       answeredForOwner: z.object({
         by: z.string(),
+        pictureUrl: z.string().optional(),
         at: z.string(),
         text: z.string(),
         request: z.record(z.string(), z.unknown()),

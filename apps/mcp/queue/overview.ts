@@ -1,4 +1,5 @@
 import { ToolError } from "@agent-tools/internal";
+import { type AgentIdentity, agentIdentities } from "../db/agent-profiles";
 import { readPause } from "../db/pause";
 import {
   approvals,
@@ -302,6 +303,7 @@ export interface RunLine {
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
   readonly model: string;
+  readonly agent?: AgentIdentity;
   readonly since: Date;
   readonly cordonedMachines?: readonly string[];
   readonly holdsPlace?: boolean;
@@ -411,8 +413,13 @@ export async function overview(userId: string) {
     pausedPlans(userId),
     workerPlaces(userId),
   ]);
+  const identities = await agentIdentities(
+    userId,
+    runs.map(({ agentId }) => agentId),
+  );
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, issueId, task, model, createdAt: since } = run;
+    const agent = identities.get(run.agentId ?? "");
     const state = standOf(run);
     if (state === undefined) return [];
     const isUpdate =
@@ -427,6 +434,7 @@ export async function overview(userId: string) {
         state,
         isReader: run.reads !== null,
         model,
+        ...(agent && { agent }),
         since,
         ...(state === "cordoned" &&
           run.cordonedMachines && {

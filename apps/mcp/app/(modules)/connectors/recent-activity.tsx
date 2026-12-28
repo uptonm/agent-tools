@@ -63,6 +63,8 @@ export function RecentActivity({
                   <TextLink href={`/activity/${call.id}`}>
                     <AgentMark
                       model={call.model}
+                      name={call.agent}
+                      picture={call.agentPicture}
                       address={call.agentReturnsTo}
                     />
                     {label}

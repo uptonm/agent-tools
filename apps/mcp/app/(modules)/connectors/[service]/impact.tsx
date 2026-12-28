@@ -325,6 +325,8 @@ function RecentCalls({
                     <span className={styles.caller}>
                       <AgentMark
                         model={call.model}
+                        name={agent}
+                        picture={call.agentPicture}
                         address={agentReturnsTo}
                         decorative={!call.model}
                       />
@@ -407,9 +409,14 @@ function Agents({
         <p>{empty}</p>
       ) : (
         <ul className={styles.agents}>
-          {agents.map(({ id, name, returnsTo, tools }) => (
+          {agents.map(({ id, name, picture, returnsTo, tools }) => (
             <li key={id} data-list-row data-blocked={tools.length > 0}>
-              <AgentMark address={returnsTo} decorative />
+              <AgentMark
+                name={name}
+                picture={picture}
+                address={returnsTo}
+                decorative
+              />
               <div className={styles.agentInfo} data-list-title>
                 <TextLink href={`/agents/${id}`}>
                   <Name text={name} />

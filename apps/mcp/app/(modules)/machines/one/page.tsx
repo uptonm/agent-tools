@@ -588,13 +588,20 @@ function Unnamed({
 }
 
 function Agent({
-  agent: { id, name, returnsTo, inContainer, checkedAt, lastSeenAt },
+  agent: { id, name, picture, returnsTo, inContainer, checkedAt, lastSeenAt },
 }: {
   agent: AgentOn;
 }) {
   return (
     <ListRow
-      lead={<IdentityMark origin={returnsTo} decorative />}
+      lead={
+        <IdentityMark
+          origin={returnsTo}
+          name={name}
+          picture={picture}
+          decorative
+        />
+      }
       title={
         <TextLink href={`/agents/${id}`}>
           <Name text={name} />

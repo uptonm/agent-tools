@@ -30,13 +30,12 @@ import { OneOf } from "../../../design/one-of";
 import { Stack } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
-import { AgentIcon } from "../../../design/worker-provider";
 import { attempt } from "../../../server/attempt";
 import { ago, lengthOf } from "../../../server/time";
 import { iconOf, ToolboxTile } from "../../../services/toolbox-tile";
 import { titleOf } from "../../../services/words";
 import { type AnyToolbox, isOwn } from "../../../toolboxes";
-import { AgentPlace } from "../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../agent-place";
 import { isFolded, Name, Untrusted } from "../../untrusted";
 import { labelOf } from "../agents/permission-words";
 import { alwaysAllowRequest, approveRequest } from "./actions";
@@ -170,7 +169,7 @@ export async function Request({ request, notRun, isAlone, delegated }: Props) {
         <QuestionCard
           question={question}
           askedAt={request.changedAt}
-          approver={approver?.agentName}
+          approver={approver}
         />
       )}
       <Brief
@@ -321,6 +320,7 @@ function Frame({
     status,
     agentName,
     agentReturnsTo,
+    agentPicture,
     question,
   },
   action,
@@ -361,7 +361,11 @@ function Frame({
           </Badge>
           <div className={styles.end}>{end}</div>
           <div className={styles.agent}>
-            <AgentIcon origin={agentReturnsTo} />
+            <AgentPortrait
+              name={agentName}
+              origin={agentReturnsTo}
+              picture={agentPicture}
+            />
             <Name text={agentName} />
             <AgentPlace text={agentReturnsTo} isWhole isAfterName />
           </div>

@@ -24,8 +24,17 @@ const choiceFor = ({ id }: Pick<SavedMessage, "id">, answer: string) =>
 
 /** All of the agent's words are in one box: first what the notification had. */
 function shownOf(message: SavedMessage, title: string, { said }: Asked): Shown {
-  const { id, text, steps, answers, agentName, agentReturnsTo } = message;
-  const from = { name: agentName, returnsTo: agentReturnsTo };
+  const {
+    id,
+    agentId,
+    text,
+    steps,
+    answers,
+    agentName,
+    agentSignInName,
+    agentReturnsTo,
+  } = message;
+  const from = { agentId, name: agentName, returnsTo: agentReturnsTo };
   const choices = answers
     .map((words) => ({ value: choiceFor(message, words), words, from }))
     .filter(({ value }) => said?.answer !== "choice" || value === said.choice);
@@ -35,7 +44,7 @@ function shownOf(message: SavedMessage, title: string, { said }: Asked): Shown {
     words: steps === undefined ? text : `${text}\n\n${steps}`,
     ...(choices.length > 0 && { choices }),
     // Nothing that an agent wrote ever changes. What it calls itself can.
-    version: stamp(id, agentName, agentReturnsTo),
+    version: stamp(id, agentSignInName, agentReturnsTo),
   };
 }
 

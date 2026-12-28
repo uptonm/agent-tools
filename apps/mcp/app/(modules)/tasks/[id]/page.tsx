@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { requireOwner } from "../../../../auth/clerk";
 import { titleShown } from "../../../../calls/run-tool";
 import { listCalls } from "../../../../db/activity";
+import { agentIdentities } from "../../../../db/agent-profiles";
 import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
@@ -21,6 +22,7 @@ import { ownersMerge } from "../../../../queue/runs";
 import { taskDetailOf, taskRunModels } from "../../../../queue/task-detail";
 import { MOST_TEXT } from "../../../../queue/text";
 import { ago } from "../../../../server/time";
+import { AgentPortrait } from "../../../agent-place";
 import { TaskLabels } from "../../../task-labels";
 import { Name, UntrustedLine, UntrustedMarkdown } from "../../../untrusted";
 import { listAddress, taskAddress } from "../task-address";
@@ -51,13 +53,27 @@ async function Steps({
 }) {
   const { kind, author, reader, routing } = detail;
   const ids = [author, reader].flatMap((run) => (run ? [run.model] : []));
-  const offered = await taskRunModels(userId, ids);
+  const [offered, identities] = await Promise.all([
+    taskRunModels(userId, ids),
+    agentIdentities(userId, [author?.agentId, reader?.agentId]),
+  ]);
   const modelName = (run: NonNullable<Detail["author"]>) => {
     const model = offered.find((each) => each.id === run.model);
     const provider = taskModelProvider(run.model, model);
     const choice = run.routing?.choice;
+    const agent = identities.get(run.agentId ?? "");
     return (
       <>
+        {agent && (
+          <>
+            <AgentPortrait
+              name={agent.name}
+              picture={agent.picture}
+              origin={agent.returnsTo}
+            />{" "}
+            <Name text={agent.name} />
+          </>
+        )}
         <TaskModel model={run.model} offered={model} />
         <span className={styles.routing}>
           <Name text={provider.name} isWhole />
