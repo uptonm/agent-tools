@@ -651,8 +651,7 @@ export async function listEnded(userId: string): Promise<SavedRequest[]> {
         gt(approvals.changedAt, ago(1, "days")),
       ),
     )
-    .orderBy(desc(approvals.changedAt))
-    .limit(10);
+    .orderBy(desc(approvals.changedAt));
   return rows.map(openRequest);
 }
 

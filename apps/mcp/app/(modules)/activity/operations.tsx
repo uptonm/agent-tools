@@ -1,4 +1,4 @@
-import { EmptyState } from "@agent-tools/design-kit";
+import { EmptyState, TextLink } from "@agent-tools/design-kit";
 import {
   breakdown,
   type Entry,
@@ -9,10 +9,13 @@ import {
 import { readChosen, views } from "../../../activity/selection";
 import { ACTIVITY_WINDOW, activityWindow } from "../../../activity/window";
 import { requireOwner } from "../../../auth/clerk";
+import { listEnded } from "../../../db/approvals";
 import { drainActivity, progressOf } from "../../../db/drains";
+import { listOver } from "../../../decisions/look";
 import { SidePanel } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
+import { retiredCall, retiredDecision } from "../../../inbox/terminal";
 import { shortDayOf } from "../../../server/time";
 import { spelledOut } from "../../../texts/hidden";
 import { Name } from "../../untrusted";
@@ -70,13 +73,30 @@ export async function Operations({
       connector ||
       (view && view !== "all"),
   );
-  const [{ now, searched, filtered, windowSize }, drains, updates, timeZone] =
-    await Promise.all([
-      activityWindow(userId, chosen),
-      via || notVia ? [] : drainActivity(userId),
-      wasFiltered ? [] : activityUpdates(userId),
-      activityTimeZone(),
-    ]);
+  const [
+    { now, searched, filtered, windowSize },
+    drains,
+    updates,
+    timeZone,
+    expired,
+  ] = await Promise.all([
+    activityWindow(userId, chosen),
+    via || notVia ? [] : drainActivity(userId),
+    wasFiltered ? [] : activityUpdates(userId),
+    activityTimeZone(),
+    wasFiltered
+      ? []
+      : Promise.all([listEnded(userId), listOver(userId)]).then(
+          ([calls, decisions]) =>
+            [...calls, ...decisions].flatMap((row) => {
+              const terminal =
+                "tool" in row ? retiredCall(row) : retiredDecision(row);
+              return terminal?.state === "expired"
+                ? [{ id: row.id, ...terminal }]
+                : [];
+            }),
+        ),
+  ]);
   const matching = filtered.filter((entry) => matchesView(entry, view));
   const totals = totalsOf(matching);
   const counts = viewCounts(filtered);
@@ -172,6 +192,18 @@ export async function Operations({
           <div className={styles.desktopRail}>
             <SidePanel title="Breakdown">{rail()}</SidePanel>
           </div>
+        )}
+        {expired.length > 0 && (
+          <TitledCard title={`Expired approvals (${expired.length})`}>
+            <ul>
+              {expired.map(({ id, actor, reason }) => (
+                <li key={id}>
+                  <TextLink href={`/approvals/${id}`}>Expired request</TextLink>{" "}
+                  · {actor.name} · {reason}
+                </li>
+              ))}
+            </ul>
+          </TitledCard>
         )}
         <RecordedUpdates updates={updates} now={now} timeZone={timeZone} />
         {drains.length > 0 && (

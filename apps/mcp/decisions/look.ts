@@ -242,6 +242,9 @@ export async function notificationDecisionState(userId: string, id: string) {
   const row = await readDecisionState(userId, id);
   if (!row) return undefined;
   return {
+    ...(statusOf({ ...row, endsAt: row.endsAt ?? undefined }) === "late" && {
+      expired: true,
+    }),
     withdrawn: row.status === "withdrawn" && !row.successor,
     ...(row.successor && { superseded: true }),
     answered:

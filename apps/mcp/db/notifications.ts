@@ -197,6 +197,8 @@ export type NotificationEntry = Awaited<
 >[number] & {
   withdrawn?: boolean | undefined;
   superseded?: boolean | undefined;
+  expired?: boolean | undefined;
+  terminal?: { actor: { name: string }; reason: string } | undefined;
 };
 export const LOG_SIZE = 100;
 

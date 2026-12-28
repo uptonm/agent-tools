@@ -106,6 +106,10 @@ export function RecordedUpdates({
                       />
                     )}
                   </TextLink>
+                  {ending?.withdrawal && (
+                    <Name text={ending.withdrawal.reason} />
+                  )}
+                  {ending?.withdrawal && !ending.withdrawal.actor && "You"}
                   {worker?.model && <TaskModel model={worker.model} />}
                   {from && (
                     <>

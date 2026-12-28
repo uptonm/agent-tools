@@ -449,6 +449,48 @@ export async function addTasks(place: Place) {
   // A version from before one press takes no repo, and has no such request to show.
   if (asked.isFailure) unfit.add("tasks_ask_to_start with a repo");
 
+  if (canReplace) {
+    const name =
+      "Mobile publishing and accessibility checks for the international community newsletter and seasonal announcements";
+    await call("linear_create_project", { name, team: "ENG" });
+    await call("linear_create_issue", {
+      title: "Verify the publish flow with a screen reader",
+      team: "ENG",
+      project: name,
+      state: "Todo",
+    });
+    await insert(place, "agent_tools", [
+      { agent_id: ASSISTANT, tool: "approvals_withdraw", setting: "allow" },
+    ]);
+    const ask = () =>
+      callAs(place, ASSISTANT, "tasks_ask_to_start", {
+        plan: name,
+        repo: NEW_REPO,
+        confirm: true,
+      });
+    const first = await ask();
+    if (!first.isFailure) {
+      const { rows } = await database.query(
+        "select id from decisions where user_id=$1 and kind='start-plan' and status='waiting' order by created_at desc limit 1",
+        [OWNER],
+      );
+      const request = rows[0]?.id;
+      if (request) {
+        const read = await callAs(place, ASSISTANT, "approvals_get_approval", {
+          id: request,
+        });
+        if (!read.isFailure) {
+          await call("approvals_withdraw", {
+            id: request,
+            seen: JSON.parse(read.text).approval.seen,
+            reason: "This request used the old publishing schedule.",
+          });
+          await ask();
+        }
+      }
+    }
+  }
+
   // None of this is in the activity log: it would be "just now" there, and
   // take as long as it happened to.
   await database.query("delete from activity where id <> all($1::uuid[])", [

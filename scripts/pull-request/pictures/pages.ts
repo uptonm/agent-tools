@@ -262,6 +262,7 @@ export const PAGES: readonly PagePlan[] = [
   { name: "A preset", path: preset, state: "in use" },
   { name: "A new preset", path: "/agents/presets/new", state: "in use" },
   { name: "Approvals", path: "/approvals", state: "in use" },
+  { name: "Bulk plan withdrawal", path: "/approvals/bulk", state: "in use" },
   { name: "A request that waits", path: request("waiting"), state: "in use" },
   {
     name: "A service question after approval",
