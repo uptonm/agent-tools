@@ -92,6 +92,7 @@ export function mayHear(
         !onCallingMachine &&
         caller.kind === "agent" &&
         read.startsOff &&
+        !QUEUE_CONTROLS.includes(name) &&
         !caller.permissions.tools.has(read.name) &&
         part &&
         caller.permissions.columns.get(part.id)?.reads === "allow";

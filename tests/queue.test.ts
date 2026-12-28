@@ -12314,6 +12314,7 @@ async function proxyControls(agentId = muse) {
   await app.changePermissions(
     OWNER,
     agentId,
+    { tool: LIST_COMMENTS, setting: "allow" },
     ...QUEUE_CONTROLS.map((tool) => ({ tool, setting: "allow" as const })),
   );
 }
@@ -12406,7 +12407,7 @@ test("proxy controls steer, checkpoint and resume only the same run", async () =
   await startPlan();
   const run = await runOf(task);
   const thread = server.state.threads.find(({ id }) =>
-    run.workerRun?.endsWith("/" + id),
+    run.workerRun?.endsWith(`/${id}`),
   );
   if (!thread) throw new Error("Missing worker");
   const target = {
@@ -12460,4 +12461,56 @@ test("proxy controls steer, checkpoint and resume only the same run", async () =
     workerRun: run.workerRun,
     runPausedAt: null,
   });
+});
+
+test.each(["Idea", "Spike"])(
+  "proxy controls start %s as research only",
+  async (kind) => {
+    await proxyControls();
+    const task = issue("Measure throughput", { state: backlog });
+    task.labels.nodes.push({ ...testLabel, name: kind });
+    const input = {
+      task: task.identifier,
+      snapshot: (await dispatchOf(task)).dispatch?.snapshot,
+    };
+    expect(errorOf(await asMuse("tasks_build_now", input))).toBe(
+      "invalid_input",
+    );
+    ok(
+      await asMuse(
+        kind === "Idea" ? "tasks_spike_now" : "tasks_research_now",
+        input,
+      ),
+    );
+    await settle();
+    expect((await runOf(task)).text).toContain("Research only.");
+  },
+);
+
+test("proxy controls on Ask show the exact task and reject edits before the owner's approval", async () => {
+  await proxyControls();
+  await app.changePermissions(OWNER, muse, {
+    tool: "tasks_build_now",
+    setting: "ask",
+  });
+  const task = issue("Fix the hinge");
+  const input = {
+    task: task.identifier,
+    snapshot: (await dispatchOf(task)).dispatch?.snapshot,
+  };
+  const pending = await asMuse("tasks_build_now", input);
+  expect(errorOf(pending)).toBe("approval_required");
+  const [, id = ""] =
+    (pending.ok ? "" : pending.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, id);
+  if (!saved) throw new Error("Missing request");
+  const shown = await app.requests.describeRequest(saved);
+  if (!shown) throw new Error("Missing preview");
+  expect(shown.preview).toContain("How to: Fix the hinge");
+  expect(shown.action).toContain("approve");
+  task.description = "Replace the gate";
+  await expect(app.requests.approve(OWNER, id, shown.seen)).rejects.toThrow(
+    "has changed",
+  );
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
 });

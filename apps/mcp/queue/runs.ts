@@ -46,6 +46,7 @@ export async function steerWorker(
       },
       "works",
       run,
+      true,
     );
     if (!delivered)
       throw new Error("The originating worker is no longer active.");

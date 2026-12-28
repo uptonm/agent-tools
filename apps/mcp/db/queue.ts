@@ -1499,6 +1499,7 @@ export async function withWorkingRun<Result>(
   use: (worker: string) => Promise<Result>,
   state: "works" | "asks" = "works",
   answer?: Pick<Run, "agentId" | "workerTurn">,
+  steering = false,
 ): Promise<Result | undefined> {
   if (!workerRun) return;
   return db().transaction(async (transaction) => {
@@ -1514,7 +1515,11 @@ export async function withWorkingRun<Result>(
           isStill(runs.agentId, answer?.agentId),
           answer?.workerTurn
             ? eq(runs.workerTurn, answer.workerTurn)
-            : undefined,
+            : steering
+              ? isNull(runs.workerTurn)
+              : undefined,
+          steering ? isNull(runs.runPausedAt) : undefined,
+          steering ? isNull(runs.checkpointAskedAt) : undefined,
         ),
       )
       .for("update");

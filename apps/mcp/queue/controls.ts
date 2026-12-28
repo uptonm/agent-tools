@@ -51,6 +51,7 @@ const runSnapshot = (run: Run) =>
     run.state,
     run.workerRun,
     run.workerTurn,
+    run.heardAt,
     run.runPausedAt,
     run.checkpointAskedAt,
     run.checkpointedAt,
@@ -122,7 +123,7 @@ function dispatch(
   const action =
     kind === "Task"
       ? "approve this exact task on the owner's behalf and prioritize its build"
-      : "approve and prioritize research only on this " + kind.toLowerCase();
+      : `approve and prioritize research only on this ${kind.toLowerCase()}`;
   return defineTool({
     name,
     startsOff: true,
