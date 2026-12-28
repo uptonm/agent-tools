@@ -1,8 +1,8 @@
 # Machines sketch
 
-[UPT-357](https://linear.app/uptonm/issue/UPT-357) · [Tasks B reference](https://github.com/uptonm/agent-tools/blob/6207e857/docs/sketches/tasks/b.png)
+[Tasks B reference](https://github.com/uptonm/agent-tools/blob/6207e857/docs/sketches/tasks/b.png)
 
-This is the [reviewed Machines sketch](https://github.com/uptonm/agent-tools/commit/73545164). Akira's review asked for capacity totals that reconcile, a shorter phone header, and a clearer drain decision. Mike approved the revision with color alignment in the build. [The fleet board](https://github.com/uptonm/agent-tools/pull/142) and [machine detail](https://github.com/uptonm/agent-tools/pull/145) shipped separately.
+This is the [reviewed Machines sketch](https://github.com/uptonm/agent-tools/commit/73545164). The design review asked for capacity totals that reconcile, a shorter phone header, and a clearer drain decision. The approved revision left color alignment for the build. [The fleet board](https://github.com/uptonm/agent-tools/pull/142) and [machine detail](https://github.com/uptonm/agent-tools/pull/145) shipped separately.
 
 The fleet board shows where work can run and what needs attention. Each cluster is one machine. Filled slots are in use, solid outlines are free and dashed outlines are blocked. A stalled checkpoint goes in Needs you with the worker, resource pressure and the Undrain decision. Machine detail opens on its own page at every width with rerouting, resource history, checkpoints, the drain timeline, recorded skips and access controls.
 

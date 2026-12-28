@@ -1,6 +1,6 @@
 # Agents design sketch
 
-[UPT-355](https://linear.app/uptonm/issue/UPT-355/agents-page-looks-as-good-as-tasks) · [Tasks B desktop](https://github.com/uptonm/agent-tools/blob/6207e857/docs/sketches/tasks/b.png) · [Tasks B phone](https://github.com/uptonm/agent-tools/blob/6207e857/docs/sketches/tasks/b-phone.png)
+[Tasks B desktop](https://github.com/uptonm/agent-tools/blob/6207e857/docs/sketches/tasks/b.png) · [Tasks B phone](https://github.com/uptonm/agent-tools/blob/6207e857/docs/sketches/tasks/b-phone.png)
 
 The roster brings the pending sign-in to the top, then shows who is signed in, what they can do, and when they last used their access. The desktop rail groups queue controls and recent access. On phones that rail follows the roster, and one Menu opens the app navigation. Agent detail uses one open service at a time, with access bars and individual tool settings.
 

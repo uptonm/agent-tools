@@ -17,6 +17,21 @@ At the end is [Home Connection by hand](#home-connection-by-hand), for a machine
 
 Save each service's values at https://tools.uptonm.dev/connectors/add, on its own page. Saved keys are encrypted and never shown again.
 
+## Hosted app setup
+
+For a new instance, configure Clerk for web sign-in, PostgreSQL for storage and
+a Vercel project rooted at `apps/mcp`. The app uses Clerk and database settings,
+a 32-byte base64 key for encrypting stored credentials, a stable owner ID and
+the production hostname. See the [server settings](../apps/mcp/server/settings.ts)
+and [migration entry point](../apps/mcp/db/migrate.ts) for the configuration
+the app reads. Use the pooled database URL for app traffic and the direct URL
+for migrations.
+
+The [CI workflow](../.github/workflows/ci.yml) shows how GitHub authenticates to
+Vercel via OIDC, runs the checks and triggers deployment. Once the app is
+deployed, [register the server's apps](#register-the-servers-apps) for the
+connectors you intend to use.
+
 ## Install the CLI and sign in
 
 1. Open https://tools.uptonm.dev/machines and press **Make an install command**.
@@ -1061,7 +1076,14 @@ Two settings of the Vercel project make this work. Both are set already, for all
 - `WEB_PUSH_PUBLIC_KEY` is what a device gets when you turn notifications on. From then on, it only takes the ones that belong to this key. It isn't secret.
 - `WEB_PUSH_PRIVATE_KEY` is the other half, and signs each notification. It's secret: whoever has it and knows a device's address could send one in the site's name. Vercel doesn't show it again, and there's no copy.
 
-Leave them as they are, unless the private one got out. **If you replace them, every device has to turn notifications off and on again,** and gets none until then. Always replace both together. With only one, or two that don't belong together, the deploy stops. [README.md](../README.md#set-up-the-real-thing) has the command that makes a pair.
+Leave them as they are, unless the private one got out. **If you replace them, every device has to turn notifications off and on again,** and gets none until then. Always replace both together. With only one, or two that don't belong together, the deploy stops.
+
+Generate a pair locally and save both values directly in the hosted app's
+environment settings.
+
+```sh
+node -e 'const key = require("node:crypto").createECDH("prime256v1"); key.generateKeys(); console.log("WEB_PUSH_PUBLIC_KEY=" + key.getPublicKey("base64url")); console.log("WEB_PUSH_PRIVATE_KEY=" + key.getPrivateKey("base64url"))'
+```
 
 ## Check and clean up
 

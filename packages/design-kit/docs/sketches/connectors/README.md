@@ -1,7 +1,5 @@
 # Connectors sketch
 
-[UPT-354](https://linear.app/uptonm/issue/UPT-354)
-
 | View                                  | Desktop                        | Phone                      |
 | ------------------------------------- | ------------------------------ | -------------------------- |
 | Connected services                    | [Desktop](desktop.png)         | [Phone](phone.png)         |
@@ -14,7 +12,7 @@
 
 GitHub detail pairs grants with the tools they affect, shows recent calls, and groups blocked and unaffected agents. On phones, opening a connector takes the whole screen. Permission, activity, agent access, and account sections stack in reading order, with Connectors in the breadcrumb.
 
-Akira reviewed the incident-first layout against Tasks B and asked for quieter colors, named provider marks, and recent activity. The sketch carries forward the design-kit color pass from `1b19523b`. Claude and Codex marks come from the Tasks sketch, with their source license in `harnesses/`.
+The design review compared the incident-first layout with Tasks B and asked for quieter colors, named provider marks, and recent activity. The sketch carries forward the design-kit color pass from `1b19523b`. Claude and Codex marks come from the Tasks sketch, with their source license in `harnesses/`.
 
 ## Open the sketch
 

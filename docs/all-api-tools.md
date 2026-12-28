@@ -17,7 +17,7 @@ For whoever builds it. What Mike gets is in [the spec](specs/all-api-tools.md). 
 ## The five rules that make it safe
 
 1. **Off, always.** An API tool is Off for every agent that's there, every new one, and every preset that comes with Agent Tools. A call that an update of the description brings or changes is Off again, also in a group that's on.
-2. **MCP only.** A signed-in machine counts as Mike, so Off doesn't hold there. The CLI has no API tool, doesn't list one and refuses one by name. A test fails when one gets in.
+2. **Agent identities only.** Agents can discover permitted API tools over MCP or through the CLI with a scoped agent identity, including Unnamed. A machine sign-in that counts as the owner cannot use them. See [the access rules](specs/all-api-tools.md#off-until-you-turn-one-on).
 3. **No secret comes back.** One place takes passwords, keys and the values of variables out of every answer, whatever the description says.
 4. **What must not exist isn't generated.** The list is three lines long: see [below](#what-must-not-exist).
 5. **One call, and nothing else.** An API tool sends its one method and path, with the inputs that the description names. There's no tool that sends a request that the caller makes up.
