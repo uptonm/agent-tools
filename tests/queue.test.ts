@@ -3721,7 +3721,7 @@ test("a failed blocker write leaves the task out of the queue", async () => {
       message: expect.stringContaining(`${task?.identifier} was created`),
     },
   });
-  expect(task?.state.type).toBe("backlog");
+  expect(task?.state?.type).toBe("backlog");
   expect(
     (await app.waitingIn(OWNER, launch)).map(({ id }) => id),
   ).not.toContain(task?.id);
