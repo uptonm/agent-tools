@@ -97,6 +97,7 @@ import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
 const LIST = "tasks_list_tasks";
 const ASK = "tasks_ask_to_start";
+const PAUSE = "tasks_pause_task";
 const REPORT = "tasks_report";
 const ADD = "tasks_add_task";
 const RAISE = "tasks_raise_labels";
@@ -630,6 +631,7 @@ test("the queue's tools never answer an owner decision", () => {
   expect(tools.map(({ name }) => name)).toEqual([
     LIST,
     ASK,
+    PAUSE,
     REPORT,
     ADD,
     RAISE,
@@ -652,7 +654,7 @@ test("whichever file of the queue loads first, in a process of its own, the list
     const { toolboxes } = await import("./apps/mcp/toolboxes.ts");
     const { decisionKinds } = await import("./apps/mcp/decision-kinds.ts");
     const own = toolboxes.find(({ service }) => service === "tasks");
-    const kinds = ["${START_PLAN}", "${RUN_ASKS}", "${FAILED_TWICE}", "${READ_TWICE}", "${PLAN_PAUSED}", "${MERGE_YOURSELF}"];
+    const kinds = ["task-paused", "${START_PLAN}", "${RUN_ASKS}", "${FAILED_TWICE}", "${READ_TWICE}", "${PLAN_PAUSED}", "${MERGE_YOURSELF}"];
     const has = kinds.every((kind) => decisionKinds[kind]);
     console.log([...own.tools.map(({ name }) => name), has].join());
   `;
@@ -668,7 +670,7 @@ test("whichever file of the queue loads first, in a process of its own, the list
       return [file, (await child.exited) === 0 ? stdout.trim() : stderr.trim()];
     }),
   );
-  const all = [LIST, ASK, REPORT, ADD, RAISE, true].join();
+  const all = [LIST, ASK, PAUSE, REPORT, ADD, RAISE, true].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
 }, 60_000);
 
@@ -11818,7 +11820,7 @@ test("a paused epic child waits through edits and both priority actions until th
     title: epic.title,
   };
   await startPlan();
-  const tool = "tasks_pause_task";
+  const tool = PAUSE;
   const input = { task: child.identifier, reason: "Which design?" };
   expect((await asMuse(tool, input)).ok).toBe(false);
   await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
@@ -11866,13 +11868,13 @@ test("a delegated approver cannot release a task paused by someone else", async 
   await startPlan();
   const other = await addAgent(database, "Akira");
   await app.changePermissions(OWNER, other, {
-    tool: "tasks_pause_task",
+    tool: PAUSE,
     setting: "allow",
   });
   const agent = await app.findAgent(OWNER, other);
   if (!agent) throw new Error("Missing agent");
   ok(
-    await app.callTool(agent, "mcp", "tasks_pause_task", {
+    await app.callTool(agent, "mcp", PAUSE, {
       confirm: true,
       task: child.identifier,
       reason: "Review the design",
@@ -11891,7 +11893,7 @@ test("a pause after builder selection still wins before reservation", async () =
   await app.saveSettings(OWNER, { models: [] });
   await startPlan();
   await app.saveSettings(OWNER, { models: [SONNET] });
-  const tool = "tasks_pause_task";
+  const tool = PAUSE;
   await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
   const picked = Promise.withResolvers<void>();
   const reserve = Promise.withResolvers<void>();
