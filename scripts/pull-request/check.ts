@@ -44,6 +44,11 @@ const messageOf = (error: unknown) =>
 
 /** Everything that's wrong, in the template's own words. */
 export function problemsOf(body: string, commit: string): string[] {
+  return validate(body, commit).problems;
+}
+
+function validate(body: string, commit: string) {
+  let stale = 0;
   const text = readText(body);
   const problems = PARTS.filter(({ id }) => isEmpty(text[id])).map(
     ({ title, hint }) => `"${title}" is missing. ${hint}`,
@@ -68,6 +73,7 @@ export function problemsOf(body: string, commit: string): string[] {
   for (const { id, title } of PARTS) {
     const made = madeFor(text[id]);
     if (made && made !== commit) {
+      stale++;
       problems.push(
         `"${title}" was made for ${made.slice(0, 7)}, and this is ${commit.slice(0, 7)}. Run the command again.`,
       );
@@ -83,12 +89,15 @@ export function problemsOf(body: string, commit: string): string[] {
   if (body.length > MOST) {
     problems.push(`It's longer than the ${MOST} letters that GitHub takes.`);
   }
-  return problems;
+  return { problems, onlyStale: stale > 0 && stale === problems.length };
 }
 
 if (import.meta.main) {
   const { body, head } = JSON.parse(await Bun.stdin.text());
-  const problems = problemsOf(body ?? "", head.sha);
+  const { problems, onlyStale } = validate(body ?? "", head.sha);
+  if (onlyStale && process.argv.includes("--first")) {
+    process.exit(75);
+  }
   for (const problem of problems) {
     // GitHub shows this on the pull request itself. A line break would end it.
     console.log(`::error::${problem.replaceAll("\n", " ")}`);
