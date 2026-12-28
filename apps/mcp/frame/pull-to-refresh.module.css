@@ -1,23 +1,26 @@
 .root {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 100%;
 }
 
+.content,
+.statusBar,
+.reveal {
+  grid-area: 1 / 1;
+}
+
 .content {
-  position: relative;
-  /* Relative positioning keeps viewport-fixed bars and sheets anchored. */
-  top: var(--pull-offset);
-  flex: 1;
+  /* Keep the shell as the containing block for its side panels and preserve
+     the viewport anchoring of fixed bars and dialogs. */
+  margin-block-start: var(--pull-offset);
   display: flex;
   flex-direction: column;
-  transition: top var(--speed-regular) var(--ease-out);
+  transition: margin-block-start var(--speed-regular) var(--ease-out);
 }
 
 .statusBar {
-  position: absolute;
-  inset: 0 0 auto;
+  align-self: start;
   height: var(--safe-area-top);
   pointer-events: none;
   background: var(--bg-base);
@@ -25,8 +28,10 @@
 }
 
 .reveal {
-  position: absolute;
-  inset: var(--safe-area-top) var(--safe-area-right) auto var(--safe-area-left);
+  position: relative;
+  align-self: start;
+  margin-block-start: var(--safe-area-top);
+  margin-inline: var(--safe-area-left) var(--safe-area-right);
   height: 84px;
   overflow: clip;
   pointer-events: none;

@@ -671,6 +671,29 @@ export async function capturePullRefresh(
   }
 }
 
+async function checkDesktopPanel(browser: Browser, sample: Sample) {
+  const page = await session(browser, sample, 1440, "/agents", {
+    touchScreen: true,
+  });
+  const finger = await touch(page);
+  try {
+    const panel = page.getByRole("complementary", {
+      name: "Queue and activity",
+    });
+    const scroller = await page.locator(SCROLLER).boundingBox();
+    const before = await panel.boundingBox();
+    assert(scroller && before && before.x >= scroller.x + scroller.width);
+    const { x, y } = await gestureStart(page, finger);
+    await finger.at("touchMove", x, y + 135);
+    await page.locator(`${WRAPPER}[data-pull-refresh="ready"]`).waitFor();
+    assert.deepEqual(await panel.boundingBox(), before);
+    await finger.end("touchCancel");
+  } finally {
+    await finger.close();
+    await page.close();
+  }
+}
+
 export async function checkRefreshInteractions(
   sample: Sample,
   browser: Browser,
@@ -679,6 +702,7 @@ export async function checkRefreshInteractions(
     checkExclusions(browser, sample),
     checkScroll(browser, sample),
     checkAwayFromTop(browser, sample),
+    checkDesktopPanel(browser, sample),
     checkPage(browser, sample, 390, "/not-allowed"),
     checkPage(browser, sample, 1440, "/nothing/here", true),
     checkRecovery(browser, sample),

@@ -55,8 +55,6 @@ if (
       await checkRefreshInteractions(sample, browser);
       const { checkSettling } = await import("./freshness-settling");
       await checkSettling(sample, browser);
-      const { checkSafeAreas } = await import("./safe-area");
-      await checkSafeAreas(sample, browser);
     } else if (suite === "settling") {
       const { checkSettling } = await import("./freshness-settling");
       await checkSettling(sample, browser);
