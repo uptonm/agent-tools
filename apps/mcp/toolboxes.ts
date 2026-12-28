@@ -6,7 +6,7 @@ import { pauseTools } from "./agent-tools/pause";
 import { updateProfile } from "./agent-tools/profile";
 import { requestAccess } from "./agent-tools/request";
 import { agentsAnswer, agentTools } from "./agent-tools/roster";
-import { artifactTools } from "./artifacts/tools";
+import { artifactAnswer, artifactTools } from "./artifacts/tools";
 import { updateSettings } from "./connectors/settings";
 import { connectorsAnswer, connectorTools } from "./connectors/tools";
 import { homeConnectionTools, readHomeConnection } from "./home-box/tools";
@@ -162,9 +162,14 @@ const entries: readonly OwnEntry[] = [
   {
     service: "artifacts",
     label: "Artifacts",
-    about: "Set up private Cloudflare R2 storage for artifacts on Vercel",
+    about:
+      "Read private artifacts, share a version with owner approval, or revoke a link",
+    readsShow:
+      "private Markdown and HTML artifacts, including files made by other agents",
+    answerToShow: (...call) => artifactAnswer(...call),
     icon: "file",
-    writesChange: "Cloudflare and Vercel after your approval for each call",
+    writesChange:
+      "artifact download links and private Cloudflare and Vercel storage setup",
     tools: () => artifactTools,
   },
   {

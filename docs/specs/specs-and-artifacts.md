@@ -117,7 +117,14 @@ All of that goes when this is built. Nobody builds the earlier plan any more, in
 
 ## Artifacts
 
-**Not built yet:** saving and opening artifacts. The storage credentials can be provisioned separately.
+Agents with the individual tools enabled can list and read existing UTF-8 Markdown and HTML files in private storage. Both tools start Off. Artifacts are indexed under `artifacts/<owner user ID>/` in the provisioned bucket, with a single filename ending in `.md` or `.html`. The upload tool and the Artifacts page are planned separately.
+
+### Read and share an existing artifact
+
+- `artifacts_list` gives names in pages. `artifacts_get` gives the source text and the version for a file up to 1 MiB. With Reads on Ask, the owner sees the exact answer before releasing it, within the regular Approvals length limit.
+- `artifacts_share` takes that version and a lifetime of 1 to 1,440 minutes. Each link starts with the owner's approval of the exact source text, within the same limit. The link downloads only those bytes. It stops serving them when they change, the link expires, or the link is revoked.
+- `artifacts_revoke_share` takes the share ID. Agents can revoke their own links when given this tool. An owner machine sign-in can revoke any of the owner's links. The share ID is the approval request ID. Activity records the calls, and the share record keeps the revocation time.
+- Both tools start Off. The download is an attachment. The R2 bucket stays private. Anyone holding an active link can download its artifact, so send it only to the intended recipients. The link can be retrieved by the requesting agent when Artifacts Reads is on Allow.
 
 An agent hands over something to look at, and you get a link that opens it here. There are two kinds:
 
@@ -139,7 +146,7 @@ Turning on **Artifact token provisioning** adds two optional permissions to Clou
 
 The browser that starts Cloudflare Connect can finish it across deployments for up to ten minutes. If Cloudflare stops responding, return to the connector page and press **Connect Cloudflare** again. A callback from an older attempt leaves the latest attempt available to finish.
 
-The server uses the Cloudflare connector to create one Object Read & Write token for `agent-tools-artifacts`. It saves `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` directly as write-only Secrets in the Vercel project `agent-tools`, for Production, Preview and Development. Agents never carry the secret values. Approvals and Activity show who asked, when, the bucket, and the variables' names, environments and lengths. The agent's result contains the variable names, environments and lengths.
+The server uses the Cloudflare connector to create one Object Read & Write token for `agent-tools-artifacts`. It saves `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` directly as write-only Secrets in the Vercel project `agent-tools`, for Production, Preview and Development. Agents never carry the secret values. Approvals and Activity show who asked, when, the bucket, and the variables' names, environments and lengths. The agent's result contains the variable names, environments and lengths when Artifacts Reads is on Allow. Otherwise the agent hears whether the call worked.
 
 The call refuses if the variables already exist. If the write fails, it removes any variables from that attempt and checks whether it can revoke the original token. If a provider's response is lost or a run is interrupted, Agent Tools checks and retries cleanup before another run can create a token. See [Cloudflare setup](../setup.md#provision-artifact-storage).
 
