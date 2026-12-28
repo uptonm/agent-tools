@@ -234,7 +234,7 @@ test("the owner sees a suggestion, says yes, and it's saved once", async () => {
     title: "Change Backups",
     version: suggested.id,
     from: {
-      agentId: atlas,
+      agentId: atlas.agentId,
       name: "Atlas",
       returnsTo: "https://agent.example/callback",
     },

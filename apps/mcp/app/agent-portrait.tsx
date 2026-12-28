@@ -23,6 +23,8 @@ export function AgentPortrait({
     return (
       <span
         aria-hidden={decorative || undefined}
+        role={decorative ? undefined : "img"}
+        aria-label={decorative ? undefined : (name ?? "Agent")}
         style={{
           display: "inline-flex",
           flexShrink: 0,
