@@ -701,6 +701,27 @@ export async function listDecisions(
   return rows.map(tryRow);
 }
 
+/** Recently expired decisions whose deadline passed before the clock saved it. */
+export async function listPastDeadline(
+  userId: string,
+  kinds: string[],
+  since: Date,
+) {
+  const rows = await db()
+    .select()
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        inArray(decisions.kind, kinds),
+        eq(decisions.status, "waiting"),
+        gt(decisions.endsAt, since),
+        lte(decisions.endsAt, new Date()),
+      ),
+    );
+  return rows.map(tryRow);
+}
+
 /** How many need the owner: they still wait for an answer, or can't be carried out. */
 export const countOpen = (
   userId: string,
