@@ -1290,15 +1290,16 @@ export const SAMPLE_PROPOSAL = id(8750);
 
 /** An older proposal with its author on the suggestion row. */
 async function specProposal(place: Place) {
-  const repo = place.stack.github.repos.add("acme/web");
-  const { rows } = await place.database.query(
-    "select to_regclass('suggestions') as suggestions",
+  const { rows } = await place.database.query<{ repo_id: string }>(
+    "select repo_id from repo_folders where user_id = $1 and folder = 'docs/specs' and name = 'example/basement'",
+    [OWNER],
   );
-  if (!rows[0]?.suggestions) return;
+  const repo = rows[0];
+  if (!repo) return;
   const key = Buffer.from(place.stack.env.KEY_ENCRYPTION_KEY, "base64");
   const about = id(8751);
   const choice = id(8752);
-  const path = `${repo.id}/docs/specs/review-notes.md`;
+  const path = `${repo.repo_id}/docs/specs/review-notes.md`;
   const kind = "specs";
   const textDigest = createHmac("sha256", key)
     .update(JSON.stringify(["suggestions for", OWNER, kind, path]))
