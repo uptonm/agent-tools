@@ -1,5 +1,5 @@
 import type { Tool } from "@agent-tools/internal";
-import { REVOKE_ARTIFACT_SHARE } from "../artifacts/metadata";
+import { REVOKE_ARTIFACT_SHARE } from "../artifacts/tool-names";
 import { QUEUE_CONTROLS, TASK_COMMENT_TOOLS } from "../queue/tool-names";
 
 export const AGENTS_ONLY =

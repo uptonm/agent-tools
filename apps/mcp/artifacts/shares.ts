@@ -13,8 +13,8 @@ import {
 } from "../db/artifact-shares";
 import { ownAddress } from "../server/own-address";
 import { spelledOut } from "../texts/hidden";
-import { REVOKE_ARTIFACT_SHARE, SHARE_ARTIFACT } from "./metadata";
 import { artifactName, getArtifact, versionOf } from "./store";
+import { REVOKE_ARTIFACT_SHARE, SHARE_ARTIFACT } from "./tool-names";
 
 const tokenInput = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
@@ -60,7 +60,7 @@ export const shareArtifact = definePlannedTool(
               name,
               version,
               id: approvalId,
-              tokenHash: versionOf(token),
+              linkDigest: versionOf(token),
             },
             minutes,
           );
@@ -121,13 +121,13 @@ export const revokeShare = definePlannedTool(
 export async function sharedArtifact(id: string, token: string) {
   if (!z.uuid().safeParse(id).success || !tokenInput.safeParse(token).success)
     return;
-  const tokenHash = versionOf(token);
-  const share = await activeArtifactShare(id, tokenHash);
+  const linkDigest = versionOf(token);
+  const share = await activeArtifactShare(id, linkDigest);
   if (!share) return;
   const artifact = await getArtifact(share.userId, share.name);
   if (
     artifact.version === share.version &&
-    (await activeArtifactShare(id, tokenHash))
+    (await activeArtifactShare(id, linkDigest))
   )
     return artifact;
 }

@@ -8,8 +8,8 @@ export const artifactShares = pgTable("artifact_shares", {
   agentId: uuid("agent_id").notNull(),
   name: text("name").notNull(),
   version: text("version").notNull(),
-  tokenHash: text("token_hash").notNull(),
+  linkDigest: text("token_hash").notNull(),
   expiresAt: time("expires_at").notNull(),
   createdAt: time("created_at").notNull().defaultNow(),
-  revokedAt: time("revoked_at"),
+  linkRevokedAt: time("revoked_at"),
 });

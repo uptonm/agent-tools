@@ -4,8 +4,6 @@ import {
   ENVIRONMENTS,
 } from "@agent-tools/vercel/artifact-variables";
 
-export const REVOKE_ARTIFACT_SHARE = "artifacts_revoke_share";
-export const SHARE_ARTIFACT = "artifacts_share";
 export const PROVISION_R2 = "artifacts_provision_r2";
 
 export const ARTIFACT_LENGTHS = {

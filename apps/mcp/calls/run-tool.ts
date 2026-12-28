@@ -6,7 +6,7 @@ import {
   WITHDRAW,
   WITHDRAW_FOR_OWNER,
 } from "../approvals/delegation";
-import { SHARE_ARTIFACT } from "../artifacts/metadata";
+import { SHARE_ARTIFACT } from "../artifacts/tool-names";
 import type { AgentCaller } from "../auth/caller";
 import { claimRun, START_PENDING, workerRunFor } from "../db/queue";
 import { callOnHomeBox } from "../home-box/call";

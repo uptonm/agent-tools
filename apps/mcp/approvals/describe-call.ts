@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ToolSummary } from "@agent-tools/internal";
-import { SHARE_ARTIFACT } from "../artifacts/metadata";
+import { SHARE_ARTIFACT } from "../artifacts/tool-names";
 import type { FoundTool } from "../calls/run-tool";
 import { type CalledBy, ownContext, toolContext } from "../calls/tool-context";
 import type { SavedRequest } from "../db/approvals";

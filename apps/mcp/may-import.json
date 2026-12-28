@@ -1,6 +1,6 @@
 {
   "access": [
-    "artifacts/metadata",
+    "artifacts/tool-names",
     "queue/tool-names",
     "auth/caller",
     "auth/mcp-address",
@@ -34,7 +34,7 @@
   ],
   "approvals": [
     "access",
-    "artifacts/metadata",
+    "artifacts/tool-names",
     "auth/caller",
     "calls",
     "db",
@@ -70,6 +70,7 @@
   "calls": [
     "access",
     "artifacts/metadata",
+    "artifacts/tool-names",
     "approvals",
     "auth",
     "connect/oauth-tokens",

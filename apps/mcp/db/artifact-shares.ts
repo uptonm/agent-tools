@@ -17,7 +17,7 @@ export async function addArtifactShare(
   return saved;
 }
 
-export async function activeArtifactShare(id: string, tokenHash: string) {
+export async function activeArtifactShare(id: string, linkDigest: string) {
   const [share] = await db()
     .select({
       userId: shares.userId,
@@ -28,8 +28,8 @@ export async function activeArtifactShare(id: string, tokenHash: string) {
     .where(
       and(
         eq(shares.id, id),
-        eq(shares.tokenHash, tokenHash),
-        isNull(shares.revokedAt),
+        eq(shares.linkDigest, linkDigest),
+        isNull(shares.linkRevokedAt),
         sql`${shares.expiresAt} > now()`,
       ),
     );
@@ -45,7 +45,6 @@ export async function ownedArtifactShare(
     .select({
       name: shares.name,
       version: shares.version,
-      revokedAt: shares.revokedAt,
     })
     .from(shares)
     .where(
@@ -65,12 +64,12 @@ export async function revokeArtifactShare(
 ) {
   await db()
     .update(shares)
-    .set({ revokedAt: sql`now()` })
+    .set({ linkRevokedAt: sql`now()` })
     .where(
       and(
         eq(shares.id, id),
         eq(shares.userId, userId),
-        isNull(shares.revokedAt),
+        isNull(shares.linkRevokedAt),
         agentId ? eq(shares.agentId, agentId) : undefined,
       ),
     );
