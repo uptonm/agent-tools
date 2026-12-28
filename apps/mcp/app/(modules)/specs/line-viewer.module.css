@@ -47,7 +47,7 @@
   scroll-margin-block: calc(
     var(--bar) +
     var(--space-12) +
-    env(safe-area-inset-bottom)
+    var(--safe-area-bottom)
   );
   display: flex;
   gap: var(--space-10);

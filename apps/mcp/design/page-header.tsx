@@ -26,6 +26,7 @@ export function PageHeader({
 }) {
   return (
     <div
+      data-status-bar="page"
       className={
         wrapBreadcrumb
           ? `${styles.header} ${styles.wrapBreadcrumb}`

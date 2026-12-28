@@ -6,7 +6,9 @@
   z-index: var(--layer-header);
   flex: none;
   /* Below a phone's notch, when the page is opened from the home screen. */
-  padding-top: env(safe-area-inset-top);
+  padding: var(--safe-area-top) var(--safe-area-right) 0 var(--safe-area-left);
+  margin-left: calc(-1 * var(--safe-area-left));
+  margin-right: calc(-1 * var(--safe-area-right));
   background: var(--bg-base);
 }
 
