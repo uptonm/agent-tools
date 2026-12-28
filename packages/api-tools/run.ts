@@ -59,7 +59,7 @@ export function redactionsFor(
 }
 
 async function send(
-  api: ApiConnector,
+  dispatch: ApiConnector["send"],
   call: ApiCall,
   request: ApiRequest,
   context: ToolContext,
@@ -67,7 +67,7 @@ async function send(
 ) {
   for (let tryNumber = 1; ; tryNumber++) {
     try {
-      const reply = await api.send(request, context);
+      const reply = await dispatch(request, context);
       if (
         (call.method !== "GET" && call.method !== "HEAD") ||
         tryNumber === READ_TRIES ||
@@ -178,6 +178,7 @@ export async function runApi(
   context: ToolContext,
   extraRedactions?: Pick<Redactions, "marks" | "values">,
 ): Promise<unknown> {
+  const dispatch = api.bindSend?.(call, values) ?? api.send.bind(api);
   const request = requestOf(api, call, values);
   if (await api.own?.(request, context, call.effect)) {
     throw new ToolError(
@@ -187,7 +188,7 @@ export async function runApi(
   }
   const redactions = redactionsFor(api, call, values, extraRedactions);
   const { response, secrets = [] } = await send(
-    api,
+    dispatch,
     call,
     request,
     context,

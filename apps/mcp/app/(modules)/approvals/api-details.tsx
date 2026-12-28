@@ -42,6 +42,7 @@ export function ApiDetails({
         From {toolbox.label}'s API. Nobody made this tool by hand. Group:{" "}
         {details.groupLabel}.
       </p>
+      {details.authentication && <p>Uses {details.authentication}</p>}
       {tool.careful && (
         <p>
           <Badge tone="warning">{tool.careful}</Badge>

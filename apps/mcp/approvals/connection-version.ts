@@ -1,6 +1,6 @@
 import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
-import { NOTIFICATIONS, personalVersion } from "../db/github-personal";
+import { NOTIFICATIONS, personalMetadata } from "../db/github-personal";
 import { listSavedFields } from "../db/key-store";
 
 async function versionParts(userId: string) {
@@ -27,6 +27,29 @@ export async function artifactConnectionVersion(userId: string) {
   };
 }
 
+/** Pair the approval fingerprint and the exact token version from one metadata read. */
+export async function notificationsVersion(
+  userId: string,
+  apiVersion?: number,
+) {
+  const [{ versionOf }, metadata] = await Promise.all([
+    versionParts(userId),
+    personalMetadata(userId),
+  ]);
+  const version =
+    metadata?.expiry && Date.parse(metadata.expiry) > Date.now()
+      ? metadata.version
+      : undefined;
+  return {
+    version,
+    connection: JSON.stringify([
+      ...versionOf("github"),
+      version ?? null,
+      ...(apiVersion === undefined ? [] : [apiVersion]),
+    ]),
+  };
+}
+
 /** Changes when the owner reconnects or edits a service the request depends on. */
 export async function connectionVersion(
   userId: string,
@@ -36,12 +59,11 @@ export async function connectionVersion(
 ): Promise<string> {
   if (service === "artifacts")
     return (await artifactConnectionVersion(userId)).version;
+  if (service === "github" && tool === NOTIFICATIONS)
+    return (await notificationsVersion(userId, apiVersion)).connection;
   const { versionOf } = await versionParts(userId);
   return JSON.stringify([
     ...versionOf(service === "specs" ? "github" : service),
-    ...(service === "github" && tool === NOTIFICATIONS
-      ? [(await personalVersion(userId)) ?? null]
-      : []),
     ...(apiVersion === undefined ? [] : [apiVersion]),
   ]);
 }

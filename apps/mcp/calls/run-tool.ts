@@ -13,6 +13,7 @@ import {
   toolboxes,
 } from "../toolboxes";
 import { connectedConnectors } from "./connected";
+import { notificationsContext } from "./github-notifications";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
 import { type CalledBy, ownContext, toolContext } from "./tool-context";
@@ -89,6 +90,7 @@ export async function runTool(
   options?: {
     answer?: ToolContext["answer"];
     approvedConnection?: string;
+    dispatchedWith?: (mode: string) => void;
     execution?: ToolContext["execution"];
   },
 ): Promise<unknown> {
@@ -131,6 +133,16 @@ export async function runTool(
       ? await callOnHomeBox(userId, toolbox, tool, input)
       : await tool.run(input, {
           ...toolContext(userId, toolbox),
+          ...(toolbox.service === "github" && {
+            ...(await notificationsContext(
+              userId,
+              tool,
+              options?.approvedConnection,
+            )),
+            ...(options?.dispatchedWith && {
+              dispatchedWith: options.dispatchedWith,
+            }),
+          }),
           ...(options?.answer && { answer: options.answer }),
         });
   return markOutside(output);
