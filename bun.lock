@@ -87,6 +87,13 @@
         "zod": "4.6.7",
       },
     },
+    "packages/clerk": {
+      "name": "@agent-tools/clerk",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "packages/cloudflare": {
       "name": "@agent-tools/cloudflare",
       "dependencies": {
@@ -257,6 +264,8 @@
     "@agent-tools/beszel": ["@agent-tools/beszel@workspace:packages/beszel"],
 
     "@agent-tools/catalog": ["@agent-tools/catalog@workspace:packages/catalog"],
+
+    "@agent-tools/clerk": ["@agent-tools/clerk@workspace:packages/clerk"],
 
     "@agent-tools/cli": ["@agent-tools/cli@workspace:apps/cli"],
 

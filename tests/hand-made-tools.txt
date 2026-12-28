@@ -54,6 +54,11 @@ beszel_pause_system
 beszel_rename_system
 beszel_resume_system
 beszel_update_alert
+clerk_delete_test_user
+clerk_get_sign_in
+clerk_get_user
+clerk_list_sign_ins
+clerk_list_users
 cloudflare_add_tunnel_route
 cloudflare_change_tunnel_route
 cloudflare_change_zone_setting

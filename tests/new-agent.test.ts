@@ -224,6 +224,7 @@ test("a new agent starts as the owner decided", () => {
     "spotify",
   ]);
   expect(starting("off")).toEqual([
+    "clerk",
     "google/drive",
     "google/gmail",
     "protect",

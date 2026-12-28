@@ -292,3 +292,19 @@ test("the Standard preset cannot turn on a startOnAsk tool that starts Off", () 
     Reflect.set(spotify, "startOnAsk", startOnAsk);
   }
 });
+
+test("the five approved Clerk tools follow their new top-level row, absent from saved permissions", () => {
+  const clerk = toolboxes.find(({ service }) => service === "clerk");
+  if (!clerk) throw new Error("Missing Clerk");
+  const builder = firstPresets().find(({ name }) => name === "Builder");
+  if (!builder) throw new Error("Missing Builder");
+  expect(clerk.tools).toHaveLength(5);
+  for (const tool of clerk.tools) {
+    expect(mayCall(agent(withColumns), clerk, tool)).toBe("refuse");
+    expect(mayCall(agent(standard()), clerk, tool)).toBe("refuse");
+    expect(mayCall(agent(builder.permissions), clerk, tool)).toBe(
+      tool.effect === "read" ? "run" : "ask",
+    );
+    expect(mayCall(machine, clerk, tool)).toBe("run");
+  }
+});

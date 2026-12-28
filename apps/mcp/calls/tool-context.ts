@@ -11,6 +11,8 @@ import { readConnection } from "../db/connections";
 import { dispatchOnMachine } from "../db/cordons";
 import { neonKeyStore } from "../db/key-store";
 import { listPicks } from "../db/picks";
+import { clerkOwner } from "../server/clerk-owner";
+import { isSeparateClerkKey } from "../server/settings";
 import { ownHosts } from "./own-hosts";
 
 /** What the user approved. Of a sign-in, tools get only its access token. */
@@ -85,6 +87,10 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
   return {
     userId,
     ownHosts: () => ownHosts(userId),
+    ...(connector.service === "clerk" && {
+      clerkOwner,
+      isSeparateClerkKey,
+    }),
     ...(connector.service === "t3-code" && {
       dispatchOnMachine: <T>(
         machine: { id: string; name?: string },
