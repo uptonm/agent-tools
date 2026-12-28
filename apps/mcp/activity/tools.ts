@@ -1,6 +1,6 @@
 import { defineTool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { listCalls } from "../db/activity";
+import { listCalls, scanCalls } from "../db/activity";
 import {
   type Entry,
   ledgerOf,
@@ -66,7 +66,7 @@ async function listActivity(userId: string, input: z.output<typeof listInput>) {
   const { via, tool, limit } = input;
   const [at, id] = input.after?.split("/") ?? [];
   const [scan, page] = await Promise.all([
-    listCalls(userId, {
+    scanCalls(userId, {
       via,
       tool,
       limit: SCAN_SIZE + 1,

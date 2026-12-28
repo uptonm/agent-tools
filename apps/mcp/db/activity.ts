@@ -12,6 +12,7 @@ import {
   ne,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { displayName, profileJoin } from "./agent-profiles";
@@ -141,7 +142,18 @@ export interface Wanted {
 }
 
 /** The last 100 calls that are wanted. */
-export function listCalls(
+export function listCalls(userId: string, wanted?: Wanted) {
+  return callsWith(userId, wanted, {});
+}
+
+export function scanCalls(userId: string, wanted: Wanted) {
+  return callsWith(userId, wanted, {
+    positionAt: sql<string>`to_char(${activity.createdAt} at time zone 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+  });
+}
+
+function callsWith<Extra extends Record<string, SQL>>(
   userId: string,
   {
     limit = 100,
@@ -158,6 +170,7 @@ export function listCalls(
     through,
     after,
   }: Wanted = {},
+  extra: Extra,
 ) {
   return db()
     .select({
@@ -183,8 +196,7 @@ export function listCalls(
       taskIssueId: runs.issueId,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,
-      positionAt: sql<string>`to_char(${activity.createdAt} at time zone 'UTC',
-        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      ...extra,
     })
     .from(activity)
     .leftJoin(machines, eq(machines.id, activity.machineId))
