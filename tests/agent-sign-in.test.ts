@@ -981,6 +981,13 @@ test.each(["jwt", "opaque"] as const)(
       issuer: "https://tools.example.com/api/cli/sign-in",
       clientId: "agent-tools",
     });
+    // A Clerk token grants no access to a share. Only its download link does.
+    const share = await ask(
+      `/api/artifacts/share/11111111-1111-4111-8111-111111111111/${"x".repeat(43)}`,
+      token,
+      get,
+    );
+    expect(share.status).toBe(404);
     // A new route has to be added above, or to the ones that are tested elsewhere.
     const routes = [
       ...new Bun.Glob("**/route.ts").scanSync({ cwd: PAGES, dot: true }),
@@ -996,6 +1003,7 @@ test.each(["jwt", "opaque"] as const)(
         ".well-known/oauth-protected-resource/api/mcp",
         "api/clean-up",
         "api/clock",
+        "api/artifacts/share/[id]/[token]",
         "api/cli/install",
         "api/cli/sign-in",
         "api/mcp",
