@@ -491,9 +491,8 @@ test("every tool gives the same answer in the compiled CLI and over MCP", async 
 test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MCP and the CLI", async () => {
   const browser = createBrowser();
   await clients.setUpGithub(browser);
-  const expiry = new Date(Date.now() + 10 * 86400000)
-    .toISOString()
-    .slice(0, 10);
+  const grants = stack.github.personal;
+  const expiry = new Date(grants.expiry).toISOString();
   const first = `ghp_${"SentinelA".repeat(4)}`;
   const second = `ghp_${"SentinelB".repeat(4)}`;
   const clean = (value: unknown) => {
@@ -504,11 +503,9 @@ test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MC
     clean(html);
     return visible(html);
   };
-  const submit = async (label: string, token: string, date = expiry) => {
+  const submit = async (label: string, token: string) => {
     const { body, response } = await browser.submit(PAGE, `>${label}`, {
-      name: "Inbox",
       token,
-      expiry: date,
     });
     const location = response.headers.get("location");
     clean([location, await response.text()]);
@@ -519,29 +516,31 @@ test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MC
   };
   const enrollment = await page();
   expect(enrollment).toContain('type="password"');
-  expect(enrollment).toContain("Expiry date");
-  expect(enrollment).toContain("optional");
-  const expiryInput = enrollment.match(/<input\b[^>]*name="expiry"[^>]*>/)?.[0];
-  expect(expiryInput).toContain('type="date"');
-  expect(expiryInput).not.toContain("required");
-  const added = await submit("Add token", first, "");
-  expect(added.html).toContain("Inbox");
+  expect(enrollment).toContain(grants.scopes);
+  expect(enrollment).toContain("Agent Tools dual auth");
+  expect(enrollment).toContain("30 days or less");
+  expect(enrollment).not.toContain('name="expiry"');
+  const added = await submit("Add token", first);
   expect(added.html).toContain("40 characters");
-  expect(added.html).toContain("No expiry date saved");
+  expect(added.html).toContain(`Expires ${expiry}`);
   expect(added.html).toContain("Disconnect personal token");
   const version = async () =>
     (await database.query("select version from github_personal_tokens")).rows[0]
       ?.version;
   const initial = await version();
   expect(initial).toBeTruthy();
-  const rejected = await submit("Replace token", second, "2099-01-01");
-  expect(rejected.html).toContain("Token not saved");
+  const original = { ...grants };
+  grants.scopes = grants.scopes.replace("write:packages, ", "");
+  const rejected = await submit("Replace token", second);
+  expect(rejected.html).toContain("select write:packages");
   expect(await version()).toBe(initial);
-  const malformed = await submit("Replace token", second, "2026-02-30");
+  Object.assign(grants, original, { expiry: "2099-01-01T00:00:00Z" });
+  const malformed = await submit("Replace token", second);
   expect(malformed.html).toContain("Token not saved");
   expect(await version()).toBe(initial);
+  Object.assign(grants, original);
   const replacement = await submit("Replace token", second);
-  expect(replacement.html).toContain(`Expires ${expiry} (entered by you)`);
+  expect(replacement.html).toContain(`Expires ${expiry}`);
   const current = await version();
   expect(current).toBeTruthy();
   expect(current).not.toBe(initial);

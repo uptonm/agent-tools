@@ -40,7 +40,7 @@ export async function githubPersonalVersion(
     personalMetadata(userId),
   ]);
   const version =
-    metadata && !personalTokenExpired(metadata.expiry)
+    metadata?.scopes && !personalTokenExpired(metadata.expiry)
       ? metadata.version
       : undefined;
   return {

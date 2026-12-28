@@ -141,6 +141,7 @@ test("permission gates, credential isolation and rotation during an approved not
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
       const auth = new Headers(init?.headers).get("authorization") ?? "";
+      if (url.pathname === "/user") return original(input, init);
       if (url.pathname.endsWith("/access_tokens") && duringLookup) {
         const race = duringLookup;
         duringLookup = undefined;
@@ -215,12 +216,8 @@ test("permission gates, credential isolation and rotation during an approved not
     process.env.GITHUB_APP_ID = String(installed.id);
     process.env.GITHUB_PRIVATE_KEY = pem;
     const { saveConnection } = await import("../apps/mcp/db/connections");
-    const {
-      changePersonalToken,
-      personalMetadata,
-      personalVersion,
-      expiryRange,
-    } = await import("../apps/mcp/db/github-personal");
+    const { changePersonalToken, personalMetadata, personalVersion } =
+      await import("../apps/mcp/db/github-personal");
     const { findAgent, changePermissions } = await import(
       "../apps/mcp/db/agents"
     );
@@ -341,23 +338,15 @@ test("permission gates, credential isolation and rotation during an approved not
     expect(
       (await database.query("select id from approvals")).rows,
     ).toHaveLength(0);
-    const values = { token, name: "Inbox" };
-    const expiry = expiryRange().max;
-    expect(
-      await changePersonalToken(OWNER, undefined, {
-        ...values,
-        expiry: "invalid",
-      }),
-    ).toBe(false);
-    expect(
-      await changePersonalToken(OWNER, undefined, { ...values, expiry }),
-    ).toBe(true);
+    const values = { token };
+    const expiry = new Date(fake.personal.expiry).toISOString();
+    expect(await changePersonalToken(OWNER, undefined, values)).toBe(true);
     await set("allow");
     await discover("allow", "unchecked", "Token saved");
     try {
-      setSystemTime(new Date(`${expiry}T00:00:00Z`));
+      setSystemTime(new Date(expiry));
       await discover("allow", "blocked", "Replace token");
-      expect(await form()).toContain(`Expired ${expiry} (entered by you)`);
+      expect(await form()).toContain(`Expired ${expiry}`);
       expect(await call()).toMatchObject({
         ok: false,
         error: {
@@ -371,14 +360,17 @@ test("permission gates, credential isolation and rotation during an approved not
     }
     const savedForm = await form();
     expect(savedForm).toContain("Replace token");
-    expect(savedForm).toContain("Inbox");
-    expect(savedForm).toContain(`Expires ${expiry} (entered by you)`);
+    expect(savedForm).toContain("Agent Tools dual auth");
+    expect(savedForm).toContain(`Expires ${expiry}`);
     scan(savedForm);
     expect(
       await changePersonalToken(OWNER, await personalVersion(OWNER), values),
     ).toBe(true);
-    expect(await personalMetadata(OWNER)).toMatchObject({ expiry: null });
-    expect(await form()).toContain("No expiry date saved");
+    expect(await personalMetadata(OWNER)).toMatchObject({
+      expiry,
+      scopes: fake.personal.scopes,
+    });
+    expect(await form()).toContain("Verified scopes");
     await discover("allow", "unchecked", "Token saved");
     for (const other of [
       { ...input, Authorization: "fake" },

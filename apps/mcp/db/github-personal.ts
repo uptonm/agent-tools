@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { verifyPersonalToken } from "@agent-tools/github/client";
 import { personalNames } from "@agent-tools/github/personal";
 import {
+  GITHUB_PAT_SCOPES,
   type GitHubTokenObservation,
   githubTokenObservation,
 } from "@agent-tools/internal";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { appSetting } from "../server/settings";
 import { db } from "./client";
+import { connectionSnapshot } from "./connections";
 import { approvals } from "./schema/approvals";
 import {
   connections,
@@ -58,7 +62,7 @@ export async function personalMetadata(userId: string) {
     .from(tokens)
     .where(eq(tokens.userId, userId));
   if (!row) return;
-  const { name, length, expiry, observation } = openValues(
+  const { name, length, expiry, scopes, observation } = openValues(
     metadataLabel(userId, row.version),
     row.metadata,
   );
@@ -67,6 +71,7 @@ export async function personalMetadata(userId: string) {
     name,
     length,
     expiry: expiry ?? null,
+    scopes: scopes === GITHUB_PAT_SCOPES ? scopes : undefined,
     version: row.version,
     ...(observed && { observation: observed }),
   };
@@ -85,7 +90,7 @@ export async function observePersonalToken(
     current.observation === observation
   )
     return;
-  const { name, length, expiry } = current;
+  const { name, length, expiry, scopes } = current;
   if (!name || !length) return;
   await db()
     .update(tokens)
@@ -94,42 +99,22 @@ export async function observePersonalToken(
         name,
         length,
         ...(expiry !== null && { expiry }),
+        ...(scopes && { scopes }),
         observation,
       }),
     })
     .where(and(eq(tokens.userId, userId), eq(tokens.version, version)));
 }
 
-export function expiryRange() {
-  const today = new Date();
-  const day = (offset: number) =>
-    new Date(+today + offset * 86400000).toISOString().slice(0, 10);
-  return { min: day(1), max: day(30) };
-}
-
 export function personalTokenExpired(expiry: string | null) {
-  return expiry !== null && !(Date.parse(expiry) > Date.now());
+  return !expiry || !(Date.parse(expiry) > Date.now());
 }
 
-const input = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(80)
-    .refine((name) => !/gh[pousr]_|github_pat_/i.test(name)),
+const input = z.strictObject({
   token: z
     .string()
     .trim()
     .regex(/^ghp_[A-Za-z0-9]{36}$/),
-  expiry: z.iso
-    .date()
-    .nullish()
-    .refine((expiry) => {
-      if (expiry == null) return true;
-      const { min, max } = expiryRange();
-      return expiry >= min && expiry <= max;
-    }),
 });
 
 /** Lock the installation even on first save. A stale form cannot overwrite a replacement. */
@@ -140,29 +125,48 @@ export async function changePersonalToken(
 ) {
   const parsed = input.safeParse(values);
   if (values !== undefined && !parsed.success) return false;
+  const snapshot = parsed.success
+    ? await connectionSnapshot(userId, "github")
+    : undefined;
+  let verified;
+  if (parsed.success) {
+    const installationId = snapshot?.values.installationId;
+    const appId = appSetting("GITHUB_APP_ID");
+    const privateKey = appSetting("GITHUB_PRIVATE_KEY");
+    if (!installationId || !appId || !privateKey) return false;
+    const result = await verifyPersonalToken(
+      { appId, privateKey },
+      installationId,
+      parsed.data.token,
+    ).catch(() => false as const);
+    if (!result || typeof result === "string") return result;
+    verified = result;
+  }
+  const metadata = verified;
   return db().transaction(async (tx) => {
     const [app] = await tx
-      .select({ id: connections.userId })
+      .select({ sealed: connections.encryptedValues })
       .from(connections)
       .where(
         and(eq(connections.userId, userId), eq(connections.service, "github")),
       )
       .for("update");
-    if (!app) return false;
+    if (!app || (snapshot && snapshot.sealed !== app.sealed)) return false;
     const [saved] = await tx
       .select({ version: tokens.version })
       .from(tokens)
       .where(eq(tokens.userId, userId));
     if (saved?.version !== expected) return false;
     if (parsed.success) {
-      const { name, token, expiry } = parsed.data;
+      if (!metadata || personalTokenExpired(metadata.expiry)) return false;
+      const { token } = parsed.data;
       const version = randomUUID();
       const next = {
         version,
         encryptedToken: sealValues(tokenLabel(userId, version), { token }),
         encryptedMetadata: sealValues(metadataLabel(userId, version), {
-          name,
-          ...(expiry != null && { expiry }),
+          name: "Agent Tools dual auth",
+          ...metadata,
           length: String(token.length),
         }),
       };
