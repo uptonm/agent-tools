@@ -30,7 +30,7 @@ jobs:
       pull-requests: read
     strategy:
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +68,7 @@ jobs:
         run: |
           export CI_HOSTED_BUILD_DIR="$(mktemp -d "${RUNNER_TEMP}/hosted-fixture.XXXXXXXX")"
           trap 'rm -rf -- "$CI_HOSTED_BUILD_DIR"' EXIT
-          bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/6 --timings=tests/timings.json
+          bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/8 --timings=tests/timings.json
 
   # Also runs on pull requests, so a broken build shows up before the merge.
   build-cli:
