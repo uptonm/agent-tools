@@ -127,6 +127,7 @@ test("day and week reconcile approvals independently of deploys, and show the wa
   });
   expect(day.topConflictCauses).toEqual([["Migration overlap", 1]]);
   expect(day.mergeMainIn).toBe(1);
+  expect(day.redToNextAttempt.medianMs).toBe(20 * minute);
   expect(day.waits[0]?.resolvedWait.medianMs).toBe(15 * minute);
   expect(day.waits[1]?.openAge.medianMs).toBe(65 * minute);
   expect(day.pressure.map(({ blockedSamples }) => blockedSamples)).toEqual([
@@ -141,6 +142,19 @@ test("day and week reconcile approvals independently of deploys, and show the wa
         report.approved,
       );
     }
+});
+
+test("a duplicated approval or PR cannot increase delivery counts", () => {
+  const task = fixture.tasks[0];
+  if (!task) throw new Error("Missing fixture");
+  const report = throughput(
+    { ...fixture, tasks: [task, task, { ...task, id: "dup", task: "EX-4" }] },
+    at(120),
+    1,
+  );
+  expect(report.observedDeliveries).toBe(1);
+  expect(report.gaps).toContain("Duplicate approval approval-1");
+  expect(report.gaps).toContain("PR #3 is attributed more than once");
 });
 
 test("deliberately remove observed stages and activate strict failure in the normal command", async () => {

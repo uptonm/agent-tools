@@ -101,18 +101,26 @@ export function throughput(input: Evidence, until: number, days: 1 | 7) {
   const attemptIds = new Set<string>();
   const tasks = evidence.tasks
     .filter((task) => {
-      if (taskIds.has(task.id)) gaps.add(`Duplicate approval ${task.id}`);
+      if (taskIds.has(task.id)) {
+        gaps.add(`Duplicate approval ${task.id}`);
+        return false;
+      }
       taskIds.add(task.id);
       return task.approved < until;
     })
     .map((task) => {
       const pulls = task.pulls
-        .filter(({ opened }) => opened < until)
+        .filter(({ opened, number }) => {
+          if (opened >= until) return false;
+          if (numbers.has(number)) {
+            gaps.add(`PR #${number} is attributed more than once`);
+            return false;
+          }
+          numbers.add(number);
+          return true;
+        })
         .sort((a, b) => a.opened - b.opened);
       for (const pull of pulls) {
-        if (numbers.has(pull.number))
-          gaps.add(`PR #${pull.number} is attributed more than once`);
-        numbers.add(pull.number);
         for (const attempt of pull.ci) {
           if (attempt.target === "PR" && attemptIds.has(attempt.id))
             gaps.add(`CI attempt ${attempt.id} is attributed to multiple PRs`);
@@ -122,9 +130,10 @@ export function throughput(input: Evidence, until: number, days: 1 | 7) {
       const merged = pulls.filter(
         (item) => item.merged !== undefined && item.merged < until,
       );
-      if (merged.length > 1)
-        gaps.add(`${task.task} has multiple merged PRs under one approval`);
-      const landing = merged[0] ?? pulls.at(-1);
+      const landed = merged
+        .filter(({ deployed }) => deployed !== undefined && deployed < until)
+        .sort((a, b) => (a.deployed ?? Infinity) - (b.deployed ?? Infinity));
+      const landing = landed[0] ?? merged.at(-1) ?? pulls.at(-1);
       const latestGate = landing?.ci
         .filter(
           (run) =>

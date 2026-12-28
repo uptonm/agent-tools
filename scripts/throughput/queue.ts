@@ -118,6 +118,9 @@ export async function queueEvidence(
             const pickup = matching
               .flatMap(({ picked_up_at }) => picked_up_at ?? [])
               .sort((a, b) => a - b)[0];
+            const lastRunEnded = matching
+              .flatMap(({ ended_at }) => ended_at ?? [])
+              .sort((a, b) => b - a)[0];
             return {
               id,
               issueId: row.issue_id,
@@ -133,9 +136,7 @@ export async function queueEvidence(
               active: matching.length
                 ? matching.some(({ ended_at }) => ended_at === null)
                 : stillQueued.has(id),
-              lastRunEnded: matching
-                .flatMap(({ ended_at }) => ended_at ?? [])
-                .sort((a, b) => b - a)[0],
+              ...(lastRunEnded !== undefined && { lastRunEnded }),
             };
           }),
           waits: waits.map((row) => ({
