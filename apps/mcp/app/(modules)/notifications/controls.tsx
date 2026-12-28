@@ -1,9 +1,10 @@
 "use client";
 
 import { Button, Dialog, Icon, Switch } from "@agent-tools/design-kit";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import type { NotificationReason } from "../../../db/schema/notifications";
 import { useIsPhone } from "../../../design/use-is-phone";
+import { appBadgeAvailability } from "../../../frame/app-badge";
 import { reasonOptions, reasons } from "../../../notify/log-entries";
 import { Name } from "../../untrusted";
 import { muteReason } from "./actions";
@@ -19,6 +20,38 @@ interface Settings {
   mutedReasons: NotificationReason[];
 }
 
+const badgeHelp = {
+  install:
+    "Install Agent Tools and open it from its app icon to use the badge.",
+  permission:
+    "Allow notifications and enable Badges in your device settings to show the app icon badge.",
+  unsupported:
+    "This browser or operating system doesn’t display a numbered app icon badge.",
+  available:
+    "When badges are enabled on this device, the app icon shows how many approvals and decisions are waiting for you.",
+};
+
+function BadgeSettings() {
+  const [availability, setAvailability] = useState<keyof typeof badgeHelp>();
+  useEffect(() => {
+    const check = () => setAvailability(appBadgeAvailability());
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, []);
+  return (
+    <section>
+      <h2>App icon badge</h2>
+      {availability && <p>{badgeHelp[availability]}</p>}
+      <p>
+        If you answer on another device while this app is closed, reopen it to
+        check the current count. The next Agent Tools notification also carries
+        a fresh count from when it was sent.
+      </p>
+    </section>
+  );
+}
+
 export function SettingsContent({
   rows,
   publicKey,
@@ -31,6 +64,7 @@ export function SettingsContent({
   return (
     <div className={styles.settings}>
       <Devices rows={rows} publicKey={publicKey} repair={repair} />
+      <BadgeSettings />
       <section>
         <h2>Sound by reason</h2>
         <ul className={styles.soundSettings}>
