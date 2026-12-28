@@ -13,12 +13,19 @@ export const relayFor =
   (tool: string, input: Readonly<Record<string, unknown>>) =>
     withDaemonDatabase(async () => {
       const enrolled = await registry(userId);
-      const routes = enrolled.filter((d) => !d.legacy);
-      const peers = routes.filter(
+      const peers = enrolled.filter(
         (d) => d.environment !== null && d.environment === input.environmentId,
       );
-      const peer = peers.find((d) => !d.revoked) ?? peers[0];
-      if (!peer && !routes.some((d) => d.environment === null))
+      // A replacement or revoked binding takes precedence over an older
+      // rollback. Only an explicit rollback skips the default daemon.
+      const peer = peers.find((d) => !d.legacy && !d.revoked);
+      if (!peer && peers.some((d) => d.revoked))
+        throw new ToolError("unauthorized", "This daemon is unavailable.");
+      if (
+        !peer &&
+        (peers.length > 0 ||
+          !enrolled.some((d) => !d.legacy && d.environment === null))
+      )
         return undefined;
       const box = peer
         ? await peerTunnel(userId, peer.id)
