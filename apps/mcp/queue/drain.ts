@@ -2,7 +2,12 @@ import { MachineCordoned, NotSure } from "@agent-tools/internal";
 import { listCordons, resumeInPlace, whileDraining } from "../db/cordons";
 import { currentDrains, type Drain } from "../db/drains";
 import { destinationOf, powerStates } from "../db/fleet";
-import { changeRun, finishKilledRun, type Run } from "../db/queue";
+import {
+  changeRun,
+  ensureWorkerSession,
+  finishKilledRun,
+  type Run,
+} from "../db/queue";
 import { workersOf } from "../workers";
 import type { WorkerNow } from "../workers/workers";
 import { putBack } from "./linear";
@@ -68,6 +73,7 @@ export async function lookAtCheckpoint(
     )
       return true;
     try {
+      await ensureWorkerSession(run);
       await workers.resume(
         workerRun,
         `Continue this task from the checkpoint you saved.${run.checkpointBranch ? ` Your checkpoint was ${run.checkpointBranch} at ${run.checkpointCommit}.` : ""} ${WORKER_RULES}`,
@@ -142,6 +148,7 @@ export async function lookAtCheckpoint(
     );
     if (asked) {
       try {
+        await ensureWorkerSession(run);
         await workers.steer(
           workerRun,
           [

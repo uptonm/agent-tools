@@ -143,6 +143,8 @@ A standing security plan is a plan like any other, with these differences. See [
 
 A run is one try of one worker at one task. It works, waits for you, waits for its checks or for the main branch's, is done, has failed or was stopped.
 
+The queue keeps the T3 Code thread link for each try, including research and reviews. A retry keeps the earlier thread in the task’s history. A steer or a resume continues the same thread. When the queue sends a builder back to resolve a conflict, it records when the fixing began. Only a confirmed thread on the recorded machine supplies the link. Opening it still requires access in T3 Code.
+
 - **A task with a pull request is finished after the merge and the main branch checks.** A task without a pull request is done with its report. A pull request that the run named before counts too, also when "done" leaves it out.
 - **A worker works on its own branch and never pushes to the main branch.** Its brief and the answers it receives include the merge rules.
 - **A worker's copy of the repo is new, with nothing installed.** Its text says to install what the repo needs first, the way the repo says it.

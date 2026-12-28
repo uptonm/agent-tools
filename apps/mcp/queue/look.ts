@@ -26,6 +26,7 @@ import {
   changeObservedRun,
   changeRun,
   claimHandoffNotice,
+  confirmDispatch,
   deferUnsentStart,
   dispatchRun,
   doneByPlan,
@@ -42,7 +43,6 @@ import {
   type Picked,
   placeOf,
   type Run,
-  type RunChange,
   readSettings,
   recordSkips,
   rememberPickupLabels,
@@ -60,6 +60,7 @@ import { workerMachines } from "../machines/worker-machines";
 import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
+import type { Dispatch } from "../workers/workers";
 import { drainsOf, lookAtCheckpoint } from "./drain";
 import { effortOf } from "./effort";
 import { earlierPullOf, repoOf, reposOff } from "./github";
@@ -233,7 +234,7 @@ async function releaseHandoff(
       });
     }
     await putBack(userId, issueId);
-    return true;
+    return worker ?? true;
   }).catch(async (error) => {
     const task = await claimHandoffNotice(
       run,
@@ -296,8 +297,8 @@ async function send(
     await releaseHandoff(run, now);
     return "released";
   }
-  const dispatch = async (launch: () => Promise<string>) => {
-    const worker = await dispatchRun(run, launch);
+  const dispatch: Dispatch = async (launch, machine) => {
+    const worker = await dispatchRun(run, launch, machine);
     if (worker === undefined) throw LAUNCH_RELEASED;
     return worker;
   };
@@ -362,17 +363,9 @@ async function send(
       ? "released"
       : "holds";
   }
-  const works = {
-    state: "works",
-    workerRun,
-    pendingLaunches: 0,
-    startDeferred: false,
-    heardAt: now,
-    toldAt: null,
-    cordonedMachines: null,
-  };
-  if (await changeRun(run, ["waits"], works as RunChange)) return "holds";
-  if (await changeRun(run, ["handoff"], { workerRun })) {
+  const state = await confirmDispatch(run, workerRun, now);
+  if (state === "waits") return "holds";
+  if (state === "handoff") {
     await releaseHandoff(run, now);
     return "released";
   }

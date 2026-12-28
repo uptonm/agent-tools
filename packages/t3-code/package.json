@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./shown": "./shown.ts",
     "./serve": "./serve.ts",
     "./usage-history": "./usage-history.ts",
     "./workers": "./workers.ts"

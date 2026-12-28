@@ -36,7 +36,10 @@ export interface Workers {
 }
 
 /** The queue checks its reservation at the point the runner may create a thread. */
-export type Dispatch = (launch: () => Promise<string>) => Promise<string>;
+export type Dispatch = (
+  launch: () => Promise<string>,
+  machine: { id: string; name: string },
+) => Promise<string>;
 
 export interface ProviderUsage {
   readonly provider: string;

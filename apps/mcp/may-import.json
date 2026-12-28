@@ -120,6 +120,7 @@
     "access",
     "auth",
     "packages/cloudflare/home-box",
+    "packages/t3-code",
     "queue/tool-names",
     "server",
     "toolboxes"

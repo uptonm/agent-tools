@@ -355,8 +355,15 @@ test("join the GitHub responses by PR and exact merge SHA, retaining failed atte
 test("real queue writes survive withdrawal and are read in an owner-scoped snapshot", async () => {
   const { database, stop } = await startInProcess();
   try {
-    const { addTaskRun, changeRun, recordSkips, startPlan, approvals } =
-      await import("../apps/mcp/db/queue");
+    const {
+      addTaskRun,
+      changeRun,
+      dispatchRun,
+      confirmDispatch,
+      recordSkips,
+      startPlan,
+      approvals,
+    } = await import("../apps/mcp/db/queue");
     const owner = "user_throughput";
     const picked = {
       id: "test-plan",
@@ -400,10 +407,13 @@ test("real queue writes survive withdrawal and are read in an owner-scoped snaps
         async () => false,
       ),
     ).toBe("reserved");
-    await changeRun({ userId: owner, id }, ["waits"], {
-      state: "works",
-      workerRun: "fake-worker",
+    const run = { userId: owner, id, version };
+    await changeRun(run, ["waits"], { startedAt: new Date() });
+    await dispatchRun(run, async () => "worker", {
+      id: "fake",
+      name: "Test machine",
     });
+    await confirmDispatch(run, "fake/worker", new Date());
     await recordSkips(
       owner,
       [issueId],
