@@ -77,7 +77,10 @@ export async function logged(
   via: Via,
   name: string,
   input: unknown,
-  run: (activityId: string) => Promise<{
+  run: (
+    activityId: string,
+    dispatchedWith: (mode: string) => void,
+  ) => Promise<{
     result: ToolResult;
     approvalId?: string | undefined;
     previewOnly?: boolean;
@@ -113,7 +116,10 @@ export async function logged(
     );
   }
   const startedAt = performance.now();
-  const { result, approvalId, previewOnly } = await run(call.id);
+  const { result, approvalId, previewOnly } = await run(call.id, (mode) => {
+    if (tool?.fromApi && api?.toolbox.service === "github")
+      call.input = { ...Object(call.input), Authentication: mode };
+  });
   // The CLI is only collecting a preview. The approval request gets its own row.
   if (previewOnly && result.ok) return result;
   const durationMs = Math.round(performance.now() - startedAt);

@@ -11,6 +11,7 @@ import {
   requestedChange,
 } from "../access/requested";
 import type { AgentCaller } from "../auth/caller";
+import { notificationsContext } from "../calls/github-notifications";
 import { type FoundTool, findTool, runTool } from "../calls/run-tool";
 import { toolContext } from "../calls/tool-context";
 import {
@@ -108,6 +109,8 @@ export async function requestApproval(
     tool.fromApi?.since,
     tool.name,
   );
+  if (service === "github")
+    await notificationsContext(userId, tool, connection);
   const call: AskedCall = {
     userId,
     agentId,
@@ -153,6 +156,7 @@ export async function runUnlessAsked(
   rawInput: unknown,
   workerRunId?: string,
   execution?: ToolContext["execution"],
+  dispatchedWith?: (mode: string) => void,
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
   const { userId, agentId } = agent;
   const { toolbox, tool } = found;
@@ -170,7 +174,10 @@ export async function runUnlessAsked(
   if (same) return { request: toAnswer(same) };
   try {
     return {
-      output: await runTool(agent, found, rawInput, { execution }),
+      output: await runTool(agent, found, rawInput, {
+        execution,
+        ...(dispatchedWith && { dispatchedWith }),
+      }),
     };
   } catch (error) {
     if (!(error instanceof ServiceAsks) || !connection) throw error;

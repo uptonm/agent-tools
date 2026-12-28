@@ -123,6 +123,11 @@ export interface ApiConnector {
   readonly config: ApiConfig;
   readonly update: number;
   readonly scopes?: readonly string[];
+  /** Bind a sender to the catalog entry before its path inputs are interpolated. */
+  bindSend?(
+    call: ApiCall,
+    values: Readonly<Record<string, unknown>>,
+  ): ApiConnector["send"];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
   /** Presents connector-specific input formats while preserving the generated call. */
   present?(call: ApiCall, tool: Tool, help: PresentHelp): Tool;
