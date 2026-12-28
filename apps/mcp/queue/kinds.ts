@@ -1,4 +1,5 @@
 import { NotSure } from "@agent-tools/internal";
+import { z } from "zod";
 import { delegatedAnswers } from "../db/approval-answers";
 import { resumeInPlace } from "../db/cordons";
 import { fleet } from "../db/fleet";
@@ -765,5 +766,25 @@ export const mergeYourself: DecisionKind<ToMerge> = {
     await stopAndWithdraw(run, new Date(), () => putBack(userId, run.issueId));
     lookSoon(userId);
     return undefined;
+  },
+};
+
+const pauseSnapshot = z.object({
+  title: z.string(),
+  words: z.string(),
+  version: z.string(),
+});
+
+// The waiting decision itself holds the task. Only the owner's yes ends it.
+// Keep the original request readable even after Linear edits or a project move.
+export const taskPaused: DecisionKind = {
+  ownerOnly: true,
+  keepHistory: true,
+  async show({ context }) {
+    return pauseSnapshot.parse(context);
+  },
+  async yes({ userId }) {
+    lookSoon(userId);
+    return { line: "The task can start when the queue is ready" };
   },
 };

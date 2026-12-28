@@ -71,7 +71,9 @@ test("Connect finds an App that's installed already, and Disconnect only forgets
   const browser = createBrowser();
   const { app } = await clients.setUpGithub(browser);
   const page = await see();
-  expect(stateOn(page)).toBe("Working");
+  expect(page).toContain("Partially available");
+  expect(page).toContain("Needs GitHub PAT");
+  expect(stateOn(page)).not.toBe("Working");
   expect(factsOn(page)).toMatchObject({
     Account: "octo",
     App: app.slug,
@@ -179,7 +181,10 @@ test("Connectors puts missing write grants first and takes the owner to reauthor
 
   app.permissions = PERMISSIONS;
   const restored = await see("/connectors", browser);
-  expect(restored).toContain('id="working-connectors"');
+  expect(restored).toContain("Partially available");
+  expect(restored).toContain("Needs GitHub PAT");
+  expect(restored).toContain('href="/connectors/github#personal-access-token"');
+  expect(restored).not.toContain('id="working-connectors"');
   expect(restored).not.toContain("Needs reauthorization");
 });
 

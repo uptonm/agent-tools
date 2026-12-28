@@ -314,6 +314,7 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   { name: "Tasks", path: "/tasks", state: "in use" },
+  { name: "A paused task", path: decision("task-paused"), state: "in use" },
   { name: "Queue settings", path: "/tasks/settings", state: "in use" },
   {
     name: "A task",

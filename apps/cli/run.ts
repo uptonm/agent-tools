@@ -35,7 +35,10 @@ async function status(saved: SavedLogin): Promise<void> {
   console.log(JSON.stringify(statuses, null, 2));
   // A connector that nobody set up has no keys to check.
   const isBroken = statuses.some(
-    ({ status }) => !status.ok && status.error.code !== "missing_key",
+    ({ status, availability, githubCredentials }) =>
+      (!status.ok && status.error.code !== "missing_key") ||
+      (availability === "partial" &&
+        githubCredentials?.some(({ state }) => state === "blocked")),
   );
   if (isBroken) process.exitCode = 1;
 }

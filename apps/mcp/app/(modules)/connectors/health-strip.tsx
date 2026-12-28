@@ -2,6 +2,7 @@ import type {
   Connector,
   ConnectorGrant,
   ConnectorInspection,
+  GitHubCredential,
   ToolResult,
 } from "@agent-tools/internal";
 import type { HomeBoxState } from "../../../home-box/state";
@@ -20,6 +21,7 @@ export interface Listed {
   state: State;
   missing: readonly ConnectorGrant[];
   permissions: ConnectorInspection | undefined;
+  notifications?: GitHubCredential | undefined;
 }
 
 const labels = {
@@ -70,22 +72,28 @@ export function HealthStrip({
         </time>
       </div>
       <nav className={styles.track} aria-label="Connector status by service">
-        {all.map(({ connector, state }) => (
-          <a
-            key={connector.service}
-            data-state={state}
-            href={
-              state === "waiting"
-                ? "/home-connection"
-                : pathOf(connector.service)
-            }
-            title={`${connector.label} · ${labels[state]}`}
-          >
-            <span className="ls-sr">
-              {connector.label} · {labels[state]}
-            </span>
-          </a>
-        ))}
+        {all.map(({ connector, state, result, notifications }) => {
+          const label =
+            result.ok && notifications && notifications.state !== "usable"
+              ? "Partially available"
+              : labels[state];
+          return (
+            <a
+              key={connector.service}
+              data-state={state}
+              href={
+                state === "waiting"
+                  ? "/home-connection"
+                  : pathOf(connector.service)
+              }
+              title={`${connector.label} · ${label}`}
+            >
+              <span className="ls-sr">
+                {connector.label} · {label}
+              </span>
+            </a>
+          );
+        })}
       </nav>
     </section>
   );

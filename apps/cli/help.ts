@@ -142,11 +142,18 @@ export function overview(tools: CatalogTool[]): string {
   ].join("\n");
 }
 
+function describe(tool: CatalogTool) {
+  const { githubCredential, description, access } = tool;
+  if (!githubCredential) return description;
+  const { state, route, reason } = githubCredential;
+  return `${description}\n      Agent Tools access ${access}. GitHub credential ${state} (${route}). ${reason}`;
+}
+
 /** One service's tools, without their flags. */
 export function serviceHelp(service: string, tools: CatalogTool[]): string {
   return [
     `Usage: agent-tools ${service} <tool> [flags]\n`,
-    ...rows(tools.map((tool) => [commandOf(tool).action, tool.description])),
+    ...rows(tools.map((tool) => [commandOf(tool).action, describe(tool)])),
     `\nFor a tool's flags: agent-tools ${service} <tool> --help`,
   ].join("\n");
 }
@@ -157,7 +164,7 @@ export function toolHelp(tool: CatalogTool): string {
   const flags = flagsOf(tool);
   return [
     `Usage: ${["agent-tools", service, action, ...flags.map(usageOf)].join(" ")}\n`,
-    tool.description,
+    describe(tool),
     ...(flags.length > 0 ? ["\nFlags:"] : []),
     ...flags.map(
       ({ flag, description }) =>

@@ -1,4 +1,5 @@
 import type { Connector } from "@agent-tools/internal";
+import { notificationsCredential } from "../../../../calls/github-credentials";
 import { listAgentProfiles, profileName } from "../../../../db/agent-profiles";
 import { listAgents } from "../../../../db/agents";
 import { TitledCard } from "../../../../design/titled-card";
@@ -33,7 +34,16 @@ export async function WhoMayUseIt({
     >
       <ConnectorPermissions
         open={open}
-        items={await connectorPermissionItems({ connector, isConnected: true })}
+        items={
+          await connectorPermissionItems({
+            connector,
+            isConnected: true,
+            notifications:
+              connector.service === "github"
+                ? await notificationsCredential(userId)
+                : undefined,
+          })
+        }
         agents={agents.map(({ id, name, returnsTo, permissions }) => ({
           id,
           permissions,

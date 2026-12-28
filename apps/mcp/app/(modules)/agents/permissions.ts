@@ -12,6 +12,10 @@ import {
   withinMost,
 } from "../../../access/permissions";
 import { MANY_TOOLS, type ToolList } from "../../../access/tool-list";
+import {
+  appCredential,
+  credentialFor,
+} from "../../../calls/github-credentials";
 import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
 import { AGENTS, MODULES, NOTIFICATIONS } from "../../../frame/modules";
@@ -106,6 +110,7 @@ export const toolItems = (
     startsOff: tool.startsOff,
     fromApi: tool.fromApi,
     groupLabel: tool.apiDetails?.groupLabel,
+    githubCredential: tool.githubCredential,
     mostIs: tool.fromApi?.mostIs ?? tool.mostIs,
     title: tool.title ?? titleOf(service, tool.name),
     column: columnOf(tool),
@@ -210,19 +215,36 @@ export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
 
 /** Both sides of a saved agent–connector pair show the same catalog. */
 export async function connectorPermissionItems(
-  entry: Pick<Entry, "connector" | "isConnected">,
+  entry: Pick<Entry, "connector" | "isConnected" | "notifications">,
 ): Promise<PermissionItem[]> {
   const loaded = await loadApi(entry.connector)?.catch(() => null);
+  const { notifications } = entry;
+  const app = appCredential(entry.isConnected);
   return itemsFor(entry).map((item) => {
-    if (loaded === null) return { ...item, apiUnavailable: true };
-    if (!loaded) return item;
+    const standard = notifications
+      ? item.tools.map((tool) => ({ ...tool, githubCredential: app }))
+      : item.tools;
+    if (loaded === null)
+      return { ...item, tools: standard, apiUnavailable: true };
+    if (!loaded) return { ...item, tools: standard };
     const generated = loaded.tools.filter((tool) =>
       tool.fromApi?.group.startsWith(`${item.id}/`),
     );
     return {
       ...item,
       apiVersion: loaded.api.update,
-      tools: [...item.tools, ...toolItems(item.service, generated)],
+      tools: [
+        ...standard,
+        ...toolItems(
+          item.service,
+          notifications
+            ? generated.map((tool) => ({
+                ...tool,
+                githubCredential: credentialFor(tool, app, notifications),
+              }))
+            : generated,
+        ),
+      ],
     };
   });
 }

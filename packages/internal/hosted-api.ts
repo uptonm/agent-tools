@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TOOL_ERROR_CODES } from "./errors";
+import { githubCredentialSchema } from "./github-credential";
 
 /** What the CLI and the hosted app say to each other. */
 
@@ -183,6 +184,8 @@ const catalogToolSchema = z.object({
   name: z.string(),
   description: z.string(),
   effect: z.enum(["read", "write", "destructive"]),
+  access: z.enum(["allow", "ask", "off"]).optional(),
+  githubCredential: githubCredentialSchema.optional(),
   returnsFile: z.boolean().default(false),
   inputSchema: z.looseObject({
     type: z.literal("object"),
@@ -273,6 +276,8 @@ export type ToolResult = z.output<typeof toolResultSchema>;
 
 /** GET /api/connectors: asks each service whether its saved keys work. */
 const connectorStatusSchema = z.object({
+  availability: z.literal("partial").optional(),
+  githubCredentials: z.array(githubCredentialSchema).optional(),
   service: z.string(),
   status: toolResultSchema,
 });

@@ -12,6 +12,7 @@ import {
   READ_TWICE,
   RUN_ASKS,
   START_PLAN,
+  TASK_PAUSED,
   WORKER_UPDATE,
 } from "../../../../queue/runs";
 import { SPEC_ACCEPTED, type SpecReview } from "../../../../repo-texts/review";
@@ -168,6 +169,16 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     icon: "message",
     words: { heading: "Status update" },
     canTap: true,
+  },
+  [TASK_PAUSED]: {
+    group: "Paused tasks",
+    name: "Paused task",
+    icon: "checklist",
+    words: {
+      heading: "Task and reason for the pause",
+      yes: "Release task",
+      saidYes: "You released the task",
+    },
   },
   [START_PLAN]: view<PlanToStart>({
     group: "Plans",

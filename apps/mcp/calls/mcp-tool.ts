@@ -13,11 +13,24 @@ export const toMcpTool = ({
   description,
   effect,
   inputSchema,
-}: Pick<OurTool, "name" | "description" | "effect"> & {
+  access,
+  githubCredential,
+}: Pick<
+  OurTool,
+  "name" | "description" | "effect" | "access" | "githubCredential"
+> & {
   inputSchema: object;
 }): Tool => ({
   name,
-  description,
+  description: githubCredential
+    ? `${description} Agent Tools access ${access}. GitHub credential ${githubCredential.state} (${githubCredential.route}). ${githubCredential.reason}`
+    : description,
+  ...(githubCredential && {
+    _meta: {
+      "agent-tools/access": access,
+      "agent-tools/github-credential": githubCredential,
+    },
+  }),
   // Zod and the SDK have different types for the same JSON Schema.
   inputSchema: inputSchema as Tool["inputSchema"],
   annotations: ANNOTATIONS[effect],

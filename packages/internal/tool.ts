@@ -3,6 +3,10 @@ import { z } from "zod";
 import type { OwnPart } from "./access";
 import type { ApiInput } from "./api";
 import { ToolError } from "./errors";
+import type {
+  GitHubCredential,
+  GitHubTokenObservation,
+} from "./github-credential";
 import type { KeyStore, Service } from "./key-store/key-store";
 
 /**
@@ -16,6 +20,9 @@ export interface ToolContext {
   readonly keys: KeyStore;
   /** Only installed on the hosted GitHub repo notifications read. */
   githubNotificationsToken?(): Promise<string>;
+  observeGitHubNotifications?(
+    observation: GitHubTokenObservation,
+  ): Promise<void>;
   dispatchedWith?(authentication: string): void;
   /**
    * The host names that this server itself needs, such as its own. Throws when
@@ -138,6 +145,8 @@ export interface ApiToolAccess {
 
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
+  readonly access?: "allow" | "ask" | "off";
+  readonly githubCredential?: GitHubCredential;
   readonly fromApi?: ApiToolAccess | undefined;
   readonly mostIs?: "ask" | undefined;
   readonly apiDetails?: {

@@ -607,12 +607,30 @@ export async function rememberPickupLabels(
   });
 }
 
+/** Serialize a pause with reservation. A launch that won the lock is already committed to a worker. */
+export async function canPauseTask(
+  transaction: Transaction,
+  userId: string,
+  yes: Approved,
+) {
+  const [saved] = await transaction
+    .select({ id: tasks.issueId })
+    .from(tasks)
+    .where(currentApproval(userId, yes))
+    .for("update");
+  return (
+    !!saved &&
+    !(await openBuilders(userId, [yes.issueId], transaction)).has(yes.issueId)
+  );
+}
+
 /** Reserve the run only under the approval and classification used to pick it. */
 export async function addTaskRun(
   userId: string,
   yes: Approved,
   labels: TaskLabelState,
   run: NewRun,
+  paused: (transaction: Transaction) => Promise<boolean>,
 ): Promise<"reserved" | "changed" | "passed"> {
   return db().transaction(async (transaction) => {
     const [saved] = await transaction
@@ -622,7 +640,7 @@ export async function addTaskRun(
       .from(tasks)
       .where(currentApproval(userId, yes))
       .for("update");
-    if (!saved) return "passed";
+    if (!saved || (await paused(transaction))) return "passed";
     if (!saved.same) return "changed";
     const added = await addRun(
       userId,
