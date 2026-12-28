@@ -5,6 +5,7 @@ import type {
   ApiToolAccess,
   Column,
   Connector,
+  GitHubCredential,
   OwnPart,
   Part,
   Service,
@@ -39,6 +40,7 @@ import {
 } from "./permission-words";
 
 export interface ToolItem {
+  readonly githubCredential?: GitHubCredential | undefined;
   readonly name: string;
   readonly startsOff?: true | undefined;
   readonly groupLabel?: string | undefined;
@@ -664,7 +666,7 @@ function ToolsOfColumn({
 }
 
 const ToolRow = ({
-  tool: { name, title, careful, mostIs, fromApi, startsOff },
+  tool: { name, title, careful, mostIs, fromApi, startsOff, githubCredential },
   setting,
   isCustom,
   isChosen,
@@ -688,6 +690,12 @@ const ToolRow = ({
   >
     <div className={styles.about}>
       <span>{title}</span>
+      {githubCredential && (
+        <span className="ls-help">
+          {githubCredential.route} · {githubCredential.state}.{" "}
+          {githubCredential.reason}
+        </span>
+      )}
       {careful && (
         <span className={showName ? styles.a11y : styles.careful}>
           {careful}

@@ -1,15 +1,18 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { github } from "@agent-tools/github";
-import type { ToolContext } from "@agent-tools/internal";
+import { foundToolsSchema, type ToolContext } from "@agent-tools/internal";
 import type { ApiCall } from "@agent-tools/internal/api";
+import { renderToStaticMarkup } from "react-dom/server";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { bindSend, send } from "../packages/github/api/send";
+import { createAppClient } from "../packages/github/client";
 import { startInProcess } from "./app-in-process";
 import { addAgent, requestIn } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import { installedRepos, REPO } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { connectAs } from "./mcp-caller";
 import { switchReposOn } from "./switch-repos-on";
 
 const catalog = await loadApi(github);
@@ -21,7 +24,11 @@ const notifications = catalog.api.calls.find(
 const languages = catalog.api.calls.find(
   (c) => c.path === "/repos/{owner}/{repo}/languages",
 );
-if (!notifications || !languages) throw new Error("Missing GitHub tools.");
+const stargazers = catalog.api.calls.find(
+  (call) => call.path === "/repos/{owner}/{repo}/stargazers",
+);
+if (!notifications || !languages || !stargazers)
+  throw new Error("Missing GitHub tools.");
 const input = { owner: "octo", repo: "widgets" };
 const target = `/repos/${REPO}/notifications`;
 
@@ -88,6 +95,12 @@ test("permission gates, credential isolation and rotation during an approved not
   const original = globalThis.fetch;
   const sends: string[] = [];
   let status = 200;
+  let sentHeaders: Record<string, string> = {};
+  let collaborator = false;
+  const stargazerSends: string[] = [];
+  const consoleError = spyOn(console, "error");
+  const consoleWarn = spyOn(console, "warn");
+  const consoleLog = spyOn(console, "log");
   let duringLookup: (() => Promise<void>) | undefined;
   const token = `ghp_${"SentinelA".repeat(4)}`;
   globalThis.fetch = Object.assign(
@@ -98,6 +111,20 @@ test("permission gates, credential isolation and rotation during an approved not
         const race = duringLookup;
         duringLookup = undefined;
         await race();
+      }
+      if (url.pathname === `/repos/${REPO}/stargazers`) {
+        stargazerSends.push(
+          auth.startsWith("Bearer ghs_") ? "app" : "unexpected",
+        );
+        return collaborator
+          ? Response.json([{ login: "example-stargazer" }])
+          : Response.json(
+              {
+                message: "Resource not accessible by integration",
+                echo: token,
+              },
+              { status: 403 },
+            );
       }
       if (
         url.pathname === target ||
@@ -123,7 +150,10 @@ test("permission gates, credential isolation and rotation during an approved not
             echo: auth,
             ...(status !== 200 && { error: "upstream-private" }),
           },
-          { status, headers: { location: "https://redirect.invalid" } },
+          {
+            status,
+            headers: { location: "https://redirect.invalid", ...sentHeaders },
+          },
         );
       }
       if (url.hostname !== "api.github.com" || url.pathname === "/user")
@@ -156,13 +186,62 @@ test("permission gates, credential isolation and rotation during an approved not
     const repo = installedRepos.find((r) => r.full_name === REPO);
     if (!repo) throw new Error("Missing fixture");
     await switchReposOn(database, OWNER, repo);
+    const { dispatchTool } = await import("../apps/mcp/calls/dispatch-tool");
+    const { listTools } = await import("../apps/mcp/agent-tools/catalog");
+    const { PersonalToken } = await import(
+      "../apps/mcp/app/(modules)/connectors/[service]/personal-token"
+    );
+    const { State } = await import(
+      "../apps/mcp/app/(modules)/connectors/[service]/state"
+    );
+    const findCaller = async () => {
+      const caller = await findAgent(OWNER, agentId);
+      if (!caller) throw new Error("Missing agent");
+      return caller;
+    };
+    const scan = (value: unknown) => {
+      expect(JSON.stringify(value)).not.toContain(token);
+      expect(JSON.stringify(value)).not.toContain("upstream-private");
+    };
+    const discover = async (
+      access: "allow" | "ask",
+      state: string,
+      reason: string,
+    ) => {
+      const caller = await findCaller();
+      const cli = await dispatchTool(caller, "cli", "find_tools", {
+        query: notifications.name,
+      });
+      if (!cli.ok) throw new Error(cli.error.message);
+      expect(foundToolsSchema.parse(cli.output).tools[0]).toMatchObject({
+        name: notifications.name,
+        access,
+        githubCredential: { state, reason: expect.stringContaining(reason) },
+      });
+      const client = await connectAs(caller);
+      try {
+        const mcp = await client.callTool({
+          name: "find_tools",
+          arguments: { query: notifications.name },
+        });
+        expect(JSON.stringify(mcp)).toContain(
+          `Agent Tools access ${access}. GitHub credential ${state}`,
+        );
+        expect(JSON.stringify(mcp)).toContain(reason);
+        scan([cli, mcp]);
+      } finally {
+        await client.close();
+      }
+    };
+    const connectorState = async () =>
+      renderToStaticMarkup(await State({ connector: github, userId: OWNER }));
+    const form = async () =>
+      renderToStaticMarkup(await PersonalToken({ userId: OWNER }));
     const call = async (
       tool: ApiCall = notifications,
       values: Record<string, unknown> = input,
     ) => {
-      const caller = await findAgent(OWNER, agentId);
-      if (!caller) throw new Error("Missing agent");
-      return callTool(caller, "mcp", tool.name, values);
+      return callTool(await findCaller(), "mcp", tool.name, values);
     };
     const set = async (setting: "ask" | "allow" | "off") =>
       changePermissions(OWNER, agentId, {
@@ -174,10 +253,40 @@ test("permission gates, credential isolation and rotation during an approved not
       ok: false,
       error: { code: "not_allowed" },
     });
+    const off = await listTools.run(
+      { tool: notifications.name },
+      {
+        userId: OWNER,
+        calledBy: { agentId },
+        keys: { read: async () => ({}) },
+      },
+    );
+    expect(off).toMatchObject({
+      groups: [
+        {
+          tools: [
+            {
+              access: "off",
+              githubCredential: {
+                state: "blocked",
+                reason: expect.stringContaining("Needs GitHub PAT"),
+              },
+            },
+          ],
+        },
+      ],
+    });
     await set("ask");
+    await discover("ask", "blocked", "Needs GitHub PAT");
+    expect(await connectorState()).toContain("Partially available");
+    expect(await connectorState()).not.toContain("Working");
+    expect(await form()).toContain("Add token");
     expect(await call()).toMatchObject({
       ok: false,
-      error: { code: "missing_key" },
+      error: {
+        code: "missing_key",
+        message: expect.stringContaining("Needs GitHub PAT"),
+      },
     });
     expect(
       (await database.query("select id from approvals")).rows,
@@ -185,6 +294,11 @@ test("permission gates, credential isolation and rotation during an approved not
     const values = { token, name: "Inbox", expiry: expiryRange().max };
     expect(await changePersonalToken(OWNER, undefined, values)).toBe(true);
     await set("allow");
+    await discover("allow", "unchecked", "Token saved");
+    const savedForm = await form();
+    expect(savedForm).toContain("Replace token");
+    expect(savedForm).toContain("Inbox");
+    scan(savedForm);
     for (const other of [
       { ...input, Authorization: "fake" },
       { ...input, headers: { authorization: "fake" } },
@@ -211,6 +325,72 @@ test("permission gates, credential isolation and rotation during an approved not
         ]);
       }
     }
+    await discover("allow", "blocked", "Replace token");
+    expect(await connectorState()).toContain("Partially available");
+
+    for (const [http, headers, code, reason] of [
+      [403, { "x-ratelimit-remaining": "0" }, "rate_limited", "rate-limited"],
+      [429, {}, "rate_limited", "rate-limited"],
+      [
+        403,
+        { "x-github-sso": `required; url=https://example.invalid/${token}` },
+        "not_allowed",
+        "SSO",
+      ],
+      [404, {}, "not_found", "could not find the repository"],
+      [
+        403,
+        { "x-oauth-scopes": "repo" },
+        "unauthorized",
+        "lacks the notifications scope",
+      ],
+    ] as const) {
+      status = http;
+      sentHeaders = headers;
+      const result = await call();
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code, message: expect.stringContaining(reason) },
+      });
+      scan(result);
+      expect(sends.splice(0)).toHaveLength(1);
+    }
+    sentHeaders = {};
+    status = 200;
+    scan(await call());
+    expect(sends.splice(0)).toHaveLength(1);
+    await discover("allow", "usable", "GitHub accepted");
+
+    await changePermissions(OWNER, agentId, {
+      tool: stargazers.name,
+      setting: "allow",
+      since: stargazers.since,
+    });
+    // The sample deliberately holds the target fixed and tests a fresh
+    // Metadata-read installation credential alongside the existing sender.
+    expect(await call(stargazers)).toMatchObject({
+      ok: false,
+      error: {
+        code: "not_allowed",
+        message: expect.stringContaining("admin or collaborator"),
+      },
+    });
+    const metadata = await createAppClient({
+      appId: String(installed.id),
+      privateKey: pem,
+    }).createToken(String(installed.id * 10), {
+      repository_ids: [repo.id],
+      permissions: { metadata: "read" },
+    });
+    const withMetadata = () =>
+      fetch(`https://api.github.com/repos/${REPO}/stargazers`, {
+        headers: { authorization: `Bearer ${metadata.token}` },
+      });
+    expect((await withMetadata()).status).toBe(403);
+    collaborator = true;
+    expect((await withMetadata()).status).toBe(200);
+    expect(stargazerSends).toEqual(["app", "app", "app"]);
+
     const log = await database.query(
       "select input->>'Authentication' as mode, agent_id from activity where error_code is null",
     );
@@ -240,6 +420,7 @@ test("permission gates, credential isolation and rotation during an approved not
       if (!request) throw new Error("Missing approval");
       const shown = await describeRequest(request);
       if (!shown) throw new Error(`No preview ${action} ${request.status}`);
+      scan([request, shown]);
       const version = await personalVersion(OWNER);
       if (action === "approve") {
         const decision = await approve(OWNER, id, shown.seen);
@@ -272,7 +453,17 @@ test("permission gates, credential isolation and rotation during an approved not
       if (action === "off") await set("ask");
     }
     expect(await personalVersion(OWNER)).toBeUndefined();
+    scan([
+      (await database.query("select * from activity")).rows,
+      (await database.query("select * from approvals")).rows,
+      consoleError.mock.calls,
+      consoleWarn.mock.calls,
+      consoleLog.mock.calls,
+    ]);
   } finally {
+    consoleError.mockRestore();
+    consoleWarn.mockRestore();
+    consoleLog.mockRestore();
     globalThis.fetch = original;
     undo();
     delete process.env.GITHUB_APP_ID;

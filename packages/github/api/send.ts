@@ -1,4 +1,9 @@
-import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
+import {
+  REPLACE_GITHUB_PAT,
+  readFields,
+  type ToolContext,
+  ToolError,
+} from "@agent-tools/internal";
 import type {
   ApiCall,
   ApiConnector,
@@ -97,6 +102,12 @@ const jsonHeaders = {
 };
 const repoIdentity = z.object({ id: z.int(), full_name: z.string() });
 
+const rateLimited = (response: Response) =>
+  response.status === 429 ||
+  (response.status === 403 &&
+    (response.headers.get("x-ratelimit-remaining") === "0" ||
+      response.headers.has("retry-after")));
+
 const unconfirmedChange = () =>
   new ToolError(
     "upstream",
@@ -131,6 +142,18 @@ async function enabledRepo(
     const { data } = repoIdentity.safeParse(await response.json());
     if (data?.full_name.toLowerCase() === wanted && enabled.includes(data.id))
       return data.id;
+  } else {
+    await response.body?.cancel().catch(() => {});
+    if (rateLimited(response))
+      throw new ToolError(
+        "rate_limited",
+        `GitHub rate-limited the repository lookup (HTTP ${response.status}). Wait for the GitHub rate limit to reset, then try again.`,
+      );
+    if (response.status !== 404)
+      throw new ToolError(
+        "upstream",
+        `GitHub refused the App’s repository lookup (HTTP ${response.status}). Check that the installation can see this repository and GitHub is available.`,
+      );
   }
   throw isOff(repo);
 }
@@ -228,15 +251,52 @@ async function dispatch(
     });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
+      const http = `HTTP ${response.status}`;
+      if (rateLimited(response))
+        throw new ToolError(
+          "rate_limited",
+          `GitHub rate-limited the notifications read (${http}). Wait for the GitHub rate limit to reset, then try again.`,
+        );
+      if (response.status === 401) {
+        await context.observeGitHubNotifications?.("rejected");
+        throw new ToolError(
+          "unauthorized",
+          `GitHub rejected the token (${http}). ${REPLACE_GITHUB_PAT}`,
+        );
+      }
+      if (response.headers.has("x-github-sso"))
+        throw new ToolError(
+          "not_allowed",
+          `GitHub requested organization SSO authorization (${http}). Check Configure SSO for this token in GitHub Settings → Developer settings → Personal access tokens → Tokens (classic).`,
+        );
+      const scopes = response.headers.get("x-oauth-scopes");
+      if (
+        response.status === 403 &&
+        scopes !== null &&
+        !scopes.split(",").some((scope) => scope.trim() === "notifications")
+      ) {
+        await context.observeGitHubNotifications?.("missing_scope");
+        throw new ToolError(
+          "unauthorized",
+          `GitHub reported that the token lacks the notifications scope (${http}). ${REPLACE_GITHUB_PAT}`,
+        );
+      }
+      if (response.status === 404)
+        throw new ToolError(
+          "not_found",
+          `GitHub could not find the repository for this token (${http}). Check the repository name and whether the account that created the token can open it on GitHub.`,
+        );
+      if (response.status === 403)
+        throw new ToolError(
+          "not_allowed",
+          `GitHub refused the notifications read (${http}). Check the token’s notifications scope, the token owner’s access to this repository, and whether the organization allows classic tokens.`,
+        );
       throw new ToolError(
-        response.status === 401 || response.status === 403
-          ? "unauthorized"
-          : response.status === 429
-            ? "rate_limited"
-            : "upstream",
-        `GitHub did not return notifications (HTTP ${response.status}).`,
+        "upstream",
+        `GitHub did not return notifications (${http}). Check GitHub Status and try the read again on a switched-on repository.`,
       );
     }
+    await context.observeGitHubNotifications?.("accepted");
     return { response, secrets: [token, credential.privateKey] };
   }
   const { token } = await app.createToken(installationId, {
@@ -279,11 +339,24 @@ async function dispatch(
     await response.body?.cancel().catch(() => {});
     throw unconfirmedChange();
   }
-  if (response.status === 401 || response.status === 403) {
+  if (rateLimited(response)) {
     await response.body?.cancel().catch(() => {});
     throw new ToolError(
-      "unauthorized",
-      `GitHub refused the App request (HTTP ${response.status}).`,
+      "rate_limited",
+      `GitHub rate-limited the App request (HTTP ${response.status}). Wait for the GitHub rate limit to reset, then try again.`,
+    );
+  }
+  if (response.status === 401 || response.status === 403) {
+    await response.body?.cancel().catch(() => {});
+    const check =
+      response.status === 401
+        ? "Check the GitHub App installation in Connectors → GitHub."
+        : /^\/repos\/[^/]+\/[^/]+\/stargazers$/.test(request.path)
+          ? "Check the App’s Metadata read grant and GitHub’s admin or collaborator restriction on listing stargazers."
+          : "Check the GitHub App grant for this endpoint, access to the target, and any GitHub policy for this endpoint.";
+    throw new ToolError(
+      response.status === 401 ? "unauthorized" : "not_allowed",
+      `GitHub refused the App request (HTTP ${response.status}). ${check}`,
     );
   }
   return { response, secrets: [token, credential.privateKey] };

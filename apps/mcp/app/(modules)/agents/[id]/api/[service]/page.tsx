@@ -2,6 +2,12 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { loadApi } from "../../../../../../access/api-catalog";
 import { requireOwner } from "../../../../../../auth/clerk";
+import { connectedConnectors } from "../../../../../../calls/connected";
+import {
+  appCredential,
+  credentialFor,
+  notificationsCredential,
+} from "../../../../../../calls/github-credentials";
 import { offeredConnectors } from "../../../../../../calls/offered";
 import { findAgentWithName } from "../../../../../../db/agents";
 import type { Wanted } from "../../../api-tools/model";
@@ -27,12 +33,27 @@ export default async function ApiToolsPage({
   if (!agent || agent.isWaiting || !connector) notFound();
   const loaded = await loadApi(connector);
   if (!loaded) notFound();
+  const tools =
+    service === "github"
+      ? await Promise.all([
+          connectedConnectors(user),
+          notificationsCredential(user),
+        ]).then(([connected, personal]) => {
+          const app = appCredential(
+            connected.some(({ service }) => service === "github"),
+          );
+          return loaded.tools.map((tool) => ({
+            ...tool,
+            githubCredential: credentialFor(tool, app, personal),
+          }));
+        })
+      : loaded.tools;
   return (
     <ApiToolsView
       agent={id}
       agentName={agent.name}
       returnsTo={agent.returnsTo}
-      loaded={loaded}
+      loaded={{ ...loaded, tools }}
       permissions={agent.permissions}
       wanted={await searchParams}
     />

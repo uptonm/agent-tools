@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+  type GitHubTokenObservation,
+  githubTokenObservation,
+} from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./client";
@@ -53,11 +57,46 @@ export async function personalMetadata(userId: string) {
     .from(tokens)
     .where(eq(tokens.userId, userId));
   if (!row) return;
-  const { name, length, expiry } = openValues(
+  const { name, length, expiry, observation } = openValues(
     metadataLabel(userId, row.version),
     row.metadata,
   );
-  return { name, length, expiry, version: row.version };
+  const observed = githubTokenObservation.safeParse(observation).data;
+  return {
+    name,
+    length,
+    expiry,
+    version: row.version,
+    ...(observed && { observation: observed }),
+  };
+}
+
+/** Only the result of using this exact token can change its credential status. */
+export async function observePersonalToken(
+  userId: string,
+  version: string,
+  observation: GitHubTokenObservation,
+) {
+  const current = await personalMetadata(userId);
+  if (
+    !current ||
+    current.version !== version ||
+    current.observation === observation
+  )
+    return;
+  const { name, length, expiry } = current;
+  if (!name || !length || !expiry) return;
+  await db()
+    .update(tokens)
+    .set({
+      encryptedMetadata: sealValues(metadataLabel(userId, version), {
+        name,
+        length,
+        expiry,
+        observation,
+      }),
+    })
+    .where(and(eq(tokens.userId, userId), eq(tokens.version, version)));
 }
 
 export function expiryRange() {

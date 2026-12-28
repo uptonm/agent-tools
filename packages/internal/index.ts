@@ -72,6 +72,13 @@ export {
   fileOutputSchema,
   toolFile,
 } from "./file";
+export {
+  type GitHubCredential,
+  type GitHubTokenObservation,
+  githubTokenObservation,
+  NEEDS_GITHUB_PAT,
+  REPLACE_GITHUB_PAT,
+} from "./github-credential";
 export { hideSecrets, hideUrlTokens } from "./hide-secrets";
 export {
   API_MOST_BYTES,

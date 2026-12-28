@@ -9,6 +9,11 @@ import {
   ownToolboxes,
 } from "../toolboxes";
 import { connectedConnectors } from "./connected";
+import {
+  appCredential,
+  credentialFor,
+  notificationsCredential,
+} from "./github-credentials";
 import { offeredToolboxes } from "./run-tool";
 
 const ASKS_FIRST = "The owner has to approve each call before it runs.";
@@ -17,8 +22,15 @@ const ASKS_FIRST = "The owner has to approve each call before it runs.";
 function show(caller: Caller, toolbox: AnyToolbox, tool: Tool): Tool[] {
   const verdict = mayCall(caller, toolbox, tool);
   if (verdict === "refuse") return [];
-  if (verdict === "run") return [tool];
-  return [{ ...tool, description: `${tool.description} ${ASKS_FIRST}` }];
+  const described =
+    toolbox.service === "github"
+      ? {
+          ...tool,
+          access: verdict === "run" ? ("allow" as const) : ("ask" as const),
+        }
+      : tool;
+  if (verdict === "run") return [described];
+  return [{ ...described, description: `${tool.description} ${ASKS_FIRST}` }];
 }
 
 /** The parts of Agent Tools itself are always there. Nothing has to be connected for them. */
@@ -73,5 +85,21 @@ export async function toolboxesFor(
       ],
     })),
   );
+  const github = boxes.find(
+    ({ service, tools }) => service === "github" && tools.length,
+  );
+  if (github) {
+    const [connected, personal] = await Promise.all([
+      isMachine ? connectedConnectors(caller.userId) : boxesForCaller,
+      notificationsCredential(caller.userId),
+    ]);
+    const app = appCredential(
+      connected.some(({ service }) => service === "github"),
+    );
+    github.tools = github.tools.map((tool) => ({
+      ...tool,
+      githubCredential: credentialFor(tool, app, personal),
+    }));
+  }
   return boxes.filter(({ tools }) => tools.length > 0);
 }

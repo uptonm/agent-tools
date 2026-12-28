@@ -42,6 +42,7 @@ export async function notificationsVersion(
       : undefined;
   return {
     version,
+    metadata,
     connection: JSON.stringify([
       ...versionOf("github"),
       "Personal access token",

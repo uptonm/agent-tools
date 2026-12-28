@@ -12,6 +12,7 @@
     "access/api-catalog",
     "access/may-call",
     "calls/connected",
+    "calls/github-credentials",
     "db/agent-profiles",
     "db/agents",
     "toolboxes"
