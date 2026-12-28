@@ -58,6 +58,14 @@ Priority first, then the number, smallest first. Difficulty and risk do not chan
 
 **Build all** approves and prioritizes the task texts shown under the epic in one press. Blocked tasks wait for the tasks that block them. The usual project, machine, model and pause rules still apply. A priority press leaves running workers in place.
 
+### Control the queue through a proxy
+
+Each control starts Off. Give a trusted proxy its own MCP sign-in. On Ask, only you can approve the call. On Allow the proxy can act for you without another press. Worker CLI sign-ins cannot use these controls, even over MCP.
+
+- Use `queue_get_settings` to see capacity and model IDs. With `queue_update_settings`, a proxy can set primary worker capacity and edit one tier together. Putting a model first breaks ties. The first pool edit activates all five pools.
+- `tasks_get_dispatch` shows the current task, including unapproved text. On Ask you see exactly what the agent will read. **Giving a proxy Allow on `tasks_build_now` lets it approve unapproved work for you.** Tasks added by workers still require your own approval. The proxy must use the snapshot for the exact task it read. An edit requires another look. `tasks_spike_now` and `tasks_research_now` start research only.
+- `tasks_steer_run` sends words to the active worker. `tasks_pause_run` asks it to save a checkpoint and stop. It keeps its place until it does. `tasks_resume_run` releases this hold, subject to the same machine and queue checks. None of these releases a task held for your review.
+
 ### Pause a task for review
 
 Turn on `tasks_pause_task` for an agent to let it pause an approved task before a worker takes it. It starts Off. On Ask you decide whether to apply the pause. On Allow the pause takes effect immediately. The agent gives the task number and a reason. Pausing it again keeps the first reason.

@@ -488,15 +488,17 @@ test("internal permissions follow the sidebar labels, icons and order while reta
     "self",
     "machines",
     "messages",
+    "queue",
   ]);
-  expect(own.map(({ label, icon }) => ({ label, icon }))).toEqual(
-    destinations.flatMap(({ path, label, icon }) => [
+  expect(own.map(({ label, icon }) => ({ label, icon }))).toEqual([
+    ...destinations.flatMap(({ path, label, icon }) => [
       { label, icon },
       ...(path === "/agents"
         ? [{ label: "Agent profile and access", icon }]
         : []),
     ]),
-  );
+    { label: "Queue", icon: "checklist" },
+  ]);
   for (const item of own) {
     expect(String(item.id)).toBe(item.service);
     expect(

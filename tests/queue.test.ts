@@ -46,6 +46,7 @@ import {
   EDIT_COMMENT,
   GET_TASK,
   LIST_COMMENTS,
+  QUEUE_CONTROLS,
   SEARCH_TASKS,
   TASK_COMMENT_TOOLS,
   WORKER_RUN_TOOLS,
@@ -481,6 +482,8 @@ async function asMuse(tool: string, input: object = {}) {
   // A read takes no confirm.
   const isRead =
     tool === LIST ||
+    tool === "tasks_get_dispatch" ||
+    tool === "queue_get_settings" ||
     tool === LIST_COMMENTS ||
     tool === GET_TASK ||
     tool === SEARCH_TASKS ||
@@ -649,6 +652,7 @@ test("the queue's tools never answer an owner decision", () => {
     ADD,
     RAISE,
     ...TASK_COMMENT_TOOLS,
+    ...QUEUE_CONTROLS.filter((name) => name.startsWith("tasks_")),
     GET_TASK,
     SEARCH_TASKS,
     CREATE_TASK,
@@ -696,6 +700,7 @@ test("whichever file of the queue loads first, in a process of its own, the list
     ADD,
     RAISE,
     ...TASK_COMMENT_TOOLS,
+    ...QUEUE_CONTROLS.filter((name) => name.startsWith("tasks_")),
     GET_TASK,
     SEARCH_TASKS,
     CREATE_TASK,
@@ -12284,11 +12289,11 @@ test("A marked Clerk session cannot press Build now or change queue settings", a
     expect(
       errorOf(
         await asMuse("tasks_build_now", {
-          id: task.id,
+          task: task.identifier,
           snapshot: action.snapshot,
         }),
       ),
-    ).toBe("invalid_input");
+    ).toBe("not_allowed");
   } finally {
     await mock.module(clerkPath, () => clerk);
     await mock.module(navigationPath, () => navigation);
@@ -12605,6 +12610,253 @@ test("plan withdrawal and an answer contend for one waiting row", async () => {
   }
 });
 
+async function proxyControls(agentId = muse) {
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    { tool: LIST_COMMENTS, setting: "allow" },
+    { tool: GET_TASK, setting: "allow" },
+    { tool: SEARCH_TASKS, setting: "allow" },
+    ...QUEUE_CONTROLS.map((tool) => ({ tool, setting: "allow" as const })),
+  );
+}
+
+async function dispatchOf(task: { identifier: string }) {
+  return ok(await asMuse("tasks_get_dispatch", { task: task.identifier })) as {
+    dispatch?: { snapshot: string };
+    run?: { snapshot: string; paused: boolean };
+  };
+}
+
+test("proxy controls start Off and even explicit grants cannot make a CLI worker a dispatcher", async () => {
+  const task = issue("Check the release");
+  const settings = {
+    workers: 3,
+    pool: "Standard",
+    change: "first",
+    model: SOL,
+  };
+  const worker = await unnamed();
+  const owner = await machine();
+  await proxyControls(worker.agentId);
+  const snapshot = (await offeredNow(task)).snapshot;
+  for (const name of QUEUE_CONTROLS) {
+    const input =
+      name === "queue_update_settings"
+        ? settings
+        : name === "queue_get_settings"
+          ? {}
+          : name === "tasks_get_dispatch"
+            ? { task: task.identifier }
+            : {
+                task: task.identifier,
+                snapshot,
+                ...(name === "tasks_steer_run" && { message: "Change scope" }),
+              };
+    expect(errorOf(await asMuse(name, input)), name).toBe("not_allowed");
+    expect(errorOf(await worker.call(name, input)), name).toBe("not_allowed");
+    expect(errorOf(await owner(name, input)), name).toBe("not_allowed");
+  }
+  expect((await app.readSettings(OWNER)).workers).toBe(2);
+  expect((await app.approvals(OWNER)).size).toBe(0);
+  await proxyControls();
+  const agent = await app.findAgent(OWNER, muse);
+  if (!agent) throw new Error("Missing proxy");
+  expect(
+    errorOf(
+      await app.callTool(agent, "mcp", "queue_update_settings", settings),
+    ),
+  ).toBe("confirmation_required");
+  expect(
+    errorOf(
+      await asMuse("queue_update_settings", { ...settings, model: "missing" }),
+    ),
+  ).toBe("invalid_input");
+  expect((await app.readSettings(OWNER)).workers).toBe(2);
+  ok(await asMuse("queue_update_settings", settings));
+  await settle();
+  const saved = await app.readSettings(OWNER);
+  expect(saved.workers).toBe(3);
+  expect(saved.pools?.Standard[0]?.model).toBe(SOL);
+  const { listCalls } = await import("../apps/mcp/db/activity");
+  expect(await listCalls(OWNER)).toContainEqual(
+    expect.objectContaining({ agentId: muse, tool: "queue_update_settings" }),
+  );
+});
+
+test("proxy controls bind dispatch to one action and the exact Linear text", async () => {
+  await proxyControls();
+  const task = issue("Build the gate");
+  const input = {
+    task: task.identifier,
+    snapshot: (await dispatchOf(task)).dispatch?.snapshot,
+  };
+  expect(errorOf(await asMuse("tasks_spike_now", input))).toBe("invalid_input");
+  task.description = "Edited after review";
+  expect(errorOf(await asMuse("tasks_build_now", input))).toBe("invalid_input");
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+  input.snapshot = (await dispatchOf(task)).dispatch?.snapshot;
+  ok(await asMuse("tasks_build_now", input));
+  await settle();
+  expect((await runOf(task)).text).toContain(task.description);
+  expect((await app.approvals(OWNER)).get(task.id)?.nowAt).toBeInstanceOf(Date);
+});
+
+test("proxy controls steer, checkpoint and resume only the same run", async () => {
+  await proxyControls();
+  const { server } = await testFleet();
+  const task = issue("Check the hinges");
+  await startPlan();
+  const run = await runOf(task);
+  const thread = server.state.threads.find(({ id }) =>
+    run.workerRun?.endsWith(`/${id}`),
+  );
+  if (!thread) throw new Error("Missing worker");
+  const target = {
+    task: task.identifier,
+    snapshot: (await dispatchOf(task)).run?.snapshot,
+  };
+  expect(JSON.stringify(target)).not.toContain(run.id);
+  const steer = { ...target, message: "Check both hinges" };
+  const worker = await unnamed();
+  await proxyControls(worker.agentId);
+  expect(errorOf(await worker.call("tasks_steer_run", steer))).toBe(
+    "not_allowed",
+  );
+  expect(thread.items.at(-1)?.text).not.toContain(steer.message);
+  ok(await asMuse("tasks_steer_run", steer));
+  expect(thread.items.at(-1)?.text).toContain(steer.message);
+  ok(await asMuse("tasks_pause_run", target));
+  await settle();
+  expect(thread.items.at(-1)?.text).toContain("Report the checkpoint");
+  expect(errorOf(await asMuse("tasks_steer_run", steer))).toBe("invalid_input");
+  githubSays = (request) =>
+    request.url.endsWith("/commits/refs%2Fheads%2Fhinges")
+      ? new Response(HEAD)
+      : undefined;
+  ok(
+    await (await machine())(REPORT, {
+      run: run.id,
+      is: "checkpoint",
+      branch: "hinges",
+      commit: HEAD,
+      words: "One hinge left",
+    }),
+  );
+  thread.status = "completed";
+  await look();
+  await look();
+  expect((await runOf(task)).state).toBe("checkpoint");
+  expect(errorOf(await asMuse("tasks_resume_run", target))).toBe(
+    "invalid_input",
+  );
+  ok(
+    await asMuse("tasks_resume_run", {
+      ...target,
+      snapshot: (await dispatchOf(task)).run?.snapshot,
+    }),
+  );
+  await settle();
+  expect(await runOf(task)).toMatchObject({
+    id: run.id,
+    state: "works",
+    workerRun: run.workerRun,
+    runPausedAt: null,
+  });
+});
+
+test.each(["Idea", "Spike"])(
+  "proxy controls start %s as research only",
+  async (kind) => {
+    await proxyControls();
+    const task = issue("Measure throughput", { state: backlog });
+    task.labels.nodes.push({ ...testLabel, name: kind });
+    const input = {
+      task: task.identifier,
+      snapshot: (await dispatchOf(task)).dispatch?.snapshot,
+    };
+    expect(errorOf(await asMuse("tasks_build_now", input))).toBe(
+      "invalid_input",
+    );
+    ok(
+      await asMuse(
+        kind === "Idea" ? "tasks_spike_now" : "tasks_research_now",
+        input,
+      ),
+    );
+    await settle();
+    expect((await runOf(task)).text).toContain("Research only.");
+  },
+);
+
+test("proxy controls on Ask show the exact task and reject edits before the owner's approval", async () => {
+  await proxyControls();
+  await app.changePermissions(OWNER, muse, {
+    tool: "tasks_build_now",
+    setting: "ask",
+  });
+  const task = issue("Fix the hinge");
+  const input = {
+    task: task.identifier,
+    snapshot: (await dispatchOf(task)).dispatch?.snapshot,
+  };
+  const pending = await asMuse("tasks_build_now", input);
+  expect(errorOf(pending)).toBe("approval_required");
+  const [, id = ""] =
+    (pending.ok ? "" : pending.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, id);
+  if (!saved) throw new Error("Missing request");
+  const shown = await app.requests.describeRequest(saved);
+  if (!shown) throw new Error("Missing preview");
+  expect(shown.preview).toContain("How to: Fix the hinge");
+  expect(shown.action).toContain("approve");
+  task.description = "Replace the gate";
+  await expect(app.requests.approve(OWNER, id, shown.seen)).rejects.toThrow(
+    "has changed",
+  );
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+});
+
+test("proxy controls on Ask cannot be granted by a delegated approver", async () => {
+  await app.changePermissions(OWNER, muse, {
+    tool: "queue_update_settings",
+    setting: "ask",
+  });
+  const request = requestIn(
+    await asMuse("queue_update_settings", { workers: 3 }),
+  );
+  const other = await addAgent(database, "Proxy");
+  await app.changePermissions(
+    OWNER,
+    other,
+    { tool: "approvals_answer", setting: "allow" },
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
+  const actor = await app.findAgent(OWNER, other);
+  if (!actor) throw new Error("Missing agent");
+  const { approvalToAnswer } = await import("../apps/mcp/inbox/for-agents");
+  const shown = await approvalToAnswer(OWNER, request);
+  if (!shown?.seen) throw new Error("Missing settings preview");
+  expect(
+    await callAs(actor, "approvals_answer", {
+      id: request,
+      seen: shown.seen,
+      decision: "always-allow",
+      confirm: true,
+    }),
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("Only the owner"),
+  });
+  expect((await settings()).workers).toBe(2);
+  expect(await approveIt(request)).toBe("done");
+  expect((await settings()).workers).toBe(3);
+  expect(errorOf(await asMuse("queue_update_settings", { workers: 4 }))).toBe(
+    "approval_required",
+  );
+});
+
 test("a replacement keeps the brief, rejects foreign callers and races a denial for one revision", async () => {
   issue("Original task");
   ok(await asMuse(ASK, { plan: "Launch", reason: "Check the gate" }));
@@ -12714,4 +12966,25 @@ test("Ask for a replacement binds both reviews and starts neither plan", async (
     1,
   );
   expect((await app.approvals(OWNER)).size).toBe(0);
+});
+
+test("proxy controls cannot approve worker-created work even with the owner page snapshot", async () => {
+  await proxyControls();
+  const task = issue("Inspect the gate");
+  const { rememberWorkerTask } = await import("../apps/mcp/db/queue");
+  await rememberWorkerTask(OWNER, task.id, randomUUID());
+  const page = await offeredNow(task);
+  expect((await dispatchOf(task)).dispatch).toBeUndefined();
+  expect(
+    errorOf(
+      await asMuse("tasks_build_now", {
+        task: task.identifier,
+        snapshot: page.snapshot,
+      }),
+    ),
+  ).toBe("invalid_input");
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+  await app.startNow(OWNER, task.id, page.snapshot);
+  await settle();
+  expect((await app.approvals(OWNER)).has(task.id)).toBe(true);
 });

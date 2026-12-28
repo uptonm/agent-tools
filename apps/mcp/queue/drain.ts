@@ -40,7 +40,7 @@ export async function lookAtCheckpoint(
     run;
   if (!workerRun) return false;
   const environment = destinationOf(run, "");
-  const takingCheckpoint = drains.held.has(environment);
+  const takingCheckpoint = !!run.runPausedAt || drains.held.has(environment);
   const workers = workersOf(userId);
   if (run.state === "checkpoint" || resumedAt) {
     if (
@@ -69,7 +69,7 @@ export async function lookAtCheckpoint(
     try {
       await workers.resume(
         workerRun,
-        `The machine is available again. Continue this task from the checkpoint you saved.${run.checkpointBranch ? ` Your checkpoint was ${run.checkpointBranch} at ${run.checkpointCommit}.` : ""} ${WORKER_RULES}`,
+        `Continue this task from the checkpoint you saved.${run.checkpointBranch ? ` Your checkpoint was ${run.checkpointBranch} at ${run.checkpointCommit}.` : ""} ${WORKER_RULES}`,
         `resume-${run.id}-${checkpointedAt.getTime()}`,
       );
     } catch (error) {
@@ -130,6 +130,7 @@ export async function lookAtCheckpoint(
       { checkpointAskedAt: now },
       {
         checkpointAskedAt: null,
+        runPausedAt: run.runPausedAt,
       },
     );
     if (asked) {
@@ -137,7 +138,10 @@ export async function lookAtCheckpoint(
         await workers.steer(
           workerRun,
           [
-            "This machine is draining. Save your work immediately. Commit your changes on your own branch and push it. Never push to the default branch.",
+            (run.runPausedAt
+              ? "This run is pausing. "
+              : "This machine is draining. ") +
+              "Save your work immediately. Commit your changes on your own branch and push it. Never push to the default branch.",
             "Include progress and next steps in the private report. The queue will note the verified commit on the issue.",
             `Report the checkpoint: agent-tools tasks report --run ${run.id} --is checkpoint --words 'progress and next step' --branch YOUR_BRANCH --commit PUSHED_COMMIT --confirm`,
             "A reader with no changed files may omit the branch and commit. After the checkpoint is accepted, end this turn. Do not continue or start more work.",
