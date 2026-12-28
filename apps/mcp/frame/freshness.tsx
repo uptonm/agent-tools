@@ -251,7 +251,6 @@ export function useFreshness({ pollPage = true } = {}) {
         return;
       }
       setHeld(undefined);
-      if (manual && !navigator.onLine) return;
       if (manual) {
         // The refreshed server frame includes the badges, even if polling fails.
         setCount(undefined);
@@ -456,10 +455,6 @@ export function useFreshness({ pollPage = true } = {}) {
 
     retry.current = () => {
       if (rendering.current || document.hidden) return;
-      if (!navigator.onLine) {
-        setProblem(true);
-        return;
-      }
       manual = true;
       setRequested(true);
       apply();
@@ -470,7 +465,7 @@ export function useFreshness({ pollPage = true } = {}) {
     setExpiredSource(undefined);
     const watch = setInterval(() => {
       if (document.hidden) return;
-      if (manual && navigator.onLine) apply();
+      if (manual) apply();
       if (!pollPage) return;
       const now = performance.now();
       if (now - last > STALE_MS) setProblem(true);
