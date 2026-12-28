@@ -43,8 +43,14 @@ test.skipIf(process.getuid?.() === 0)("does nothing without root", () => {
 describe.skipIf(!isThrowaway)("a worker without sudo, for real", () => {
   const modes: [string, string][] = [];
 
-  /** GitHub's machine has open home folders, which the script rightly refuses. */
+  /**
+   * GitHub's machine has open home folders, which the script rightly refuses.
+   * It also has all of Rust in /etc/skel, which every new home gets a copy of:
+   * that can take longer than a test may.
+   */
   beforeAll(() => {
+    asRoot("mv", "/etc/skel", "/etc/skel.kept");
+    asRoot("mkdir", "-m", "755", "/etc/skel");
     for (const line of asRoot("getent", "passwd").split("\n")) {
       const [, , uid, , , home] = line.split(":");
       if (Number(uid) < 1000 || Number(uid) >= 65534 || !home) continue;
@@ -60,6 +66,8 @@ describe.skipIf(!isThrowaway)("a worker without sudo, for real", () => {
     }
     asRoot("rm", "-f", "/etc/agent-tools/host-worker");
     for (const [home, mode] of modes) asRoot("chmod", mode, home);
+    asRoot("rm", "-rf", "/etc/skel");
+    asRoot("mv", "/etc/skel.kept", "/etc/skel");
   });
 
   test("makes a user with no way to root, and checks it again", () => {
