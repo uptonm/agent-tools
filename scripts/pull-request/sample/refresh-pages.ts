@@ -101,7 +101,7 @@ async function gestureStart(
   throw new Error("No starting point for the page gesture");
 }
 
-async function pull(page: Page) {
+export async function pull(page: Page) {
   const finger = await touch(page);
   try {
     const { x, y } = await gestureStart(page, finger);

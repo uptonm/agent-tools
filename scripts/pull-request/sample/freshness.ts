@@ -11,6 +11,7 @@ import { checkOut, newWork, skipTypes } from "../versions";
 const [, , repo, executable, suite] = process.argv;
 if (
   !repo ||
+  repo === "settling" ||
   repo === "refresh" ||
   repo === "refresh-interactions" ||
   repo === "safe-area"
@@ -32,6 +33,18 @@ const { startSample } = await import("./start");
 const { checkPages } = await import("./freshness-pages");
 const sample = await startSample(repo, { realTime: true });
 const browser = await launchBrowser(executable);
+if (suite === "settling") {
+  try {
+    const { checkSettling } = await import("./freshness-settling");
+    await sample.states["home only"]();
+    await sample.states["in use"]();
+    await checkSettling(sample, browser);
+  } finally {
+    await browser.close();
+    await sample.stop();
+  }
+  process.exit(0);
+}
 if (suite === "safe-area") {
   try {
     const { checkSafeAreas } = await import("./safe-area");

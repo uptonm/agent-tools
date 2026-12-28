@@ -79,15 +79,14 @@ export async function Inbox({
   showRequests?: boolean;
   justAnswered?: string | undefined;
 }) {
+  await tidyRequests();
   const version = await pageVersion(userId, "approvals");
   const refresh = <Refresh page="approvals" version={version} />;
   const [[waitingItems, uncertain], specAnswers] = await Promise.all([
-    tidyRequests().then(() =>
-      Promise.all([
-        listWaiting(userId),
-        listRequests(userId, ["running", "unknown"]),
-      ]),
-    ),
+    Promise.all([
+      listWaiting(userId),
+      listRequests(userId, ["running", "unknown"]),
+    ]),
     delegatedSpecs(userId),
     // The next notification can make a sound once the owner has looked.
     seen(userId),

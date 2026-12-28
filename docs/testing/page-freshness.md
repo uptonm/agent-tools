@@ -2,6 +2,8 @@
 
 The signed-in frame checks its waiting count, pause indicator, and the open page's owner-scoped database version once a second. The route returns only counts, a pause flag, a timestamp and a version. The target from a committed database change to paint is about two seconds. A failed check shows “Updates paused. Reconnecting…” and retries with backoff. A foreground tab without a successful check for 25 seconds shows the same warning. Hidden tabs suspend checks and catch up when visible.
 
+If a render still hasn't caught up to the same version after an automatic refresh, the page shows “This page may be out of date.” It keeps checking, can refresh for a different version, and still lets the owner refresh by hand. Approvals clears expired contents and captures its page version before reading the inbox. Clearing a row that is already empty leaves its version alone.
+
 The keyboard-accessible Refresh button and a single downward pull of 90 CSS pixels from the top of the page request the same refresh. The page stays in place while the gesture shows how to complete it. When a refresh starts, a spinner shows while the page renders. Touches from code, controls, dialogs, or inner scrollers do not start it. An unsaved draft or an open dialog defers the refresh. A scrolled view shows “Changes available” and lets the owner apply the update explicitly. At the top, automatic updates can put a new row first after the current interaction ends.
 
 Manual refresh requests a new page render and reads the waiting count and pause flag with it. The foreground target for that render is five seconds, with a slow-refresh message after that. It works while background polling is unavailable if the page itself is reachable. The reconnecting warning returns while the polling outage continues.
@@ -25,6 +27,8 @@ The 20-second cadence leaves time for a provider to answer before the 25-second 
 ## Synthetic browser proof
 
 Run `bun scripts/pull-request/sample/freshness.ts` after committing the change. The fixture builds the commit, runs all providers on a private loopback network, and measures the time from a synthetic write to visible content. It covers phone at 390 px and desktop at 1440 px. Report each measurement with the commit that was actually tested. Run `bun scripts/pull-request/sample/freshness.ts refresh` for the UPT-474 browser matrix. It uses the screenshot catalog to check the same pages at both widths. The checks block the freshness route and keep it blocked while the phone gesture or keyboard Refresh requests a new render. A separate check changes an approval while polling is blocked, then verifies that the approval and its navigation badge both update after a pull.
+
+Run `bun scripts/pull-request/sample/freshness.ts settling` for UPT-512. It checks Approvals in light and dark at both widths, with an old, cleared request in the database. It watches seven unchanged polls, changes a waiting request, then pulls to refresh on the phone or uses the Refresh button on desktop. On Agents, it also checks a persistent version mismatch, hiding and showing the page, and network recovery with a fake browser clock.
 
 ### Measured on the synthetic fixture
 
