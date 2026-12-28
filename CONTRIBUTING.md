@@ -54,6 +54,22 @@ GitHub runs the full suite on the pull request's merge checkout and again on `ma
 4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
+On a PR, part 2 compares the merge checkout with its main parent while part 1 checks types and lint. It runs affected tests with no timing yet or a recorded time of at most one second. All six parts still run their full assignments. A failed step groups repeated Bun errors by message and first source frame and TypeScript errors by diagnostic. Look at the full log for the remaining details. Only stale generated PR text gets a second look after 15 seconds, labelled in the log. Tests never retry automatically.
+
+To compare equal samples before and after a CI change, use the last 100 completed PR runs before the merge and repeat once 100 runs have finished on the new workflow. Check the date range and keep cancellations separate from failures. Elapsed time includes queueing and any reruns. Use the throughput report below to investigate individual attempts.
+
+```sh
+gh api 'repos/{owner}/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=completed&per_page=100' | jq '
+  .workflow_runs |
+  def median: sort | length as $n | if $n > 0 then
+    (.[($n/2|floor)] + .[(($n-1)/2|floor)]) / 2 else null end;
+  {first: map(.created_at)|min, last: map(.created_at)|max,
+   results: group_by(.conclusion)|map({result: .[0].conclusion, count:length}),
+   reruns: map(.run_attempt-1)|add,
+   successfulSeconds: [ .[] | select(.conclusion=="success") |
+     (.updated_at|fromdate) - (.created_at|fromdate) ] | median}'
+```
+
 ## Measure queue throughput
 
 Run on an operator machine with an existing database connection in `DATABASE_URL`, an existing `gh` sign-in for the repo, and a current `origin/main`. The report opens a read-only database transaction scoped to the owner ID. Use the disk watcher's `sample.json` from the worker machine with `--disk` if it isn't in `~/.local/state/agent-tools-disk/` on this machine.

@@ -35,6 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.part == 2 && github.event_name == 'pull_request' && 2 || 1 }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
@@ -48,8 +49,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          check() { gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" | bun scripts/pull-request/check.ts; }
-          check > /dev/null || { sleep 15; check; }
+          check() { gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" | bun scripts/pull-request/check.ts "$@"; }
+          set -o pipefail
+          check --first || {
+            status=$?
+            if [ "$status" != 75 ]; then exit "$status"; fi
+            echo "::notice::Retry 1/1 — generated PR text still refers to the previous push"
+            sleep 15
+            check
+          }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: apps/mcp/package.json
@@ -57,10 +65,15 @@ jobs:
         run: bun ci
       - if: matrix.part == 1
         name: Typecheck and lint
-        run: bun run check:code
+        run: bash scripts/ci-check.sh bun run check:code
       # Whoever may use Docker is as good as root. The CLI says so about the
       # machine it's on, and its tests need one where it finds nothing.
       - run: sudo chmod 600 /var/run/docker.sock
+      - name: Short affected tests
+        if: matrix.part == 2 && github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci-check.sh bun scripts/check-quick.ts --ci "$BASE"
       # timings.json says how long each file took here, so that all parts take
       # equally long. A file that isn't in it runs too. When the parts drift
       # apart, take the times from the logs of a run.
@@ -68,7 +81,7 @@ jobs:
         run: |
           export CI_HOSTED_BUILD_DIR="$(mktemp -d "${RUNNER_TEMP}/hosted-fixture.XXXXXXXX")"
           trap 'rm -rf -- "$CI_HOSTED_BUILD_DIR"' EXIT
-          bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/6 --timings=tests/timings.json
+          bash scripts/ci-check.sh bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/6 --timings=tests/timings.json
 
   # Also runs on pull requests, so a broken build shows up before the merge.
   build-cli:
