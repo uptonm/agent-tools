@@ -22,7 +22,7 @@ export async function PersonalToken({ userId }: { userId: string }) {
           <p>
             <strong>Repository notifications · {credential.state}</strong>
           </p>
-          <p>{credential.reason}</p>
+          <p>{saved ? credential.reason : "Needs GitHub PAT."}</p>
           <p className="ls-help">
             Repository notifications, stargazers, subscribers, user Codespaces,
             user Projects, Packages and user billing reports use this token.
