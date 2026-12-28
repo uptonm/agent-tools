@@ -26,6 +26,7 @@ export type OwnPart =
   | "graphite"
   | "machines"
   | "messages"
+  | "queue"
   | "self"
   | "specs"
   | "tasks"

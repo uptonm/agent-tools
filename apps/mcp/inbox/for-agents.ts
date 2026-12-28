@@ -25,6 +25,7 @@ import {
   type Unreadable,
 } from "../decisions/look";
 import { quoted } from "../notify/quoted";
+import { QUEUE_CONTROLS } from "../queue/tool-names";
 import { pathOfSpec } from "../repo-texts/address";
 import type { Listed, Opened } from "../repo-texts/read";
 import {
@@ -495,6 +496,13 @@ export async function getApproval(
     );
   }
   const { approval, seen } = found;
+  if (found.source === "call" && QUEUE_CONTROLS.includes(found.request.tool))
+    return {
+      approval: {
+        ...approval,
+        previewProblem: "Only the owner can decide a queue control request.",
+      },
+    };
   if (found.source === "call" && found.request.tool === REQUEST_ACCESS)
     return {
       approval: {
