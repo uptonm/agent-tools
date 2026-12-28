@@ -10,6 +10,8 @@ On iPhone, Safari and the installed app follow the system appearance and extend 
 
 Page titles and actions share one header. Related views use a short underline for the active choice. A second pane, when needed, sits beside the main workspace. On lists with guided search, scroll to the top on a phone or use the search button to reveal the field. Saved filters belong to this browser and list. A link with explicit filters takes precedence.
 
+Open pages check for changes while visible. An unchanged page stays quiet. If a refresh cannot catch up to a change, the page says it may be out of date and keeps checking. Use **Refresh**, or pull down from the top on a phone, to check again yourself. The page waits if you have a draft or an open dialog.
+
 ## Who is calling
 
 The site can show a page's title and loading state while the server gets its data. The server checks who can see each page before it reads the owner's data. The browser can prepare the route ahead of a visit. The page reads the current decisions and permissions when it opens.

@@ -1294,7 +1294,10 @@ test("a look says whether there's anything new to show", async () => {
   repo.push({ "src/a.ts": "b" });
   fake.repos.before = failing;
   expect(await hasNews()).toBe(true);
+  const { moduleVersion } = await import("../apps/mcp/db/page-versions");
+  const failedVersion = await moduleVersion(OWNER, "specs");
   expect(await hasNews()).toBe(false);
+  expect(await moduleVersion(OWNER, "specs")).toBe(failedVersion);
   fake.repos.before = undefined;
   expect(await hasNews()).toBe(true);
   expect(await hasNews()).toBe(false);

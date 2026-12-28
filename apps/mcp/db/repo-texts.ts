@@ -562,11 +562,12 @@ export const noteSkipped = (turn: Turn, repoIds: readonly number[]) =>
   inTurn(turn, async (transaction) => {
     await transaction
       .update(repoFolders)
-      .set({ skippedAt: sql`coalesce(${repoFolders.skippedAt}, now())` })
+      .set({ skippedAt: now })
       .where(
         and(
           onShelf(repoFolders, turn),
           inArray(repoFolders.repoId, [...repoIds]),
+          isNull(repoFolders.skippedAt),
         ),
       );
     return true;
@@ -578,7 +579,15 @@ export const noteProblem = (turn: Turn, repoId: number, problem: string) =>
     await transaction
       .update(repoFolders)
       .set({ problem, skippedAt: null })
-      .where(isFolder(turn, repoId));
+      .where(
+        and(
+          isFolder(turn, repoId),
+          or(
+            sql`${repoFolders.problem} is distinct from ${problem}`,
+            isNotNull(repoFolders.skippedAt),
+          ),
+        ),
+      );
     return true;
   });
 

@@ -11,6 +11,7 @@ import { checkOut, newWork, skipTypes } from "../versions";
 const [, , repo, executable, suite] = process.argv;
 if (
   !repo ||
+  repo === "settling" ||
   repo === "refresh" ||
   repo === "refresh-interactions" ||
   repo === "safe-area" ||
@@ -36,14 +37,19 @@ const sample = await startSample(repo, {
   olderHomeCli: suite === "home-connection-width",
 });
 const browser = await launchBrowser(executable);
-if (suite === "home-connection-width") {
+if (suite === "settling" || suite === "home-connection-width") {
   try {
     await sample.states["home only"]();
     await sample.states["in use"]();
-    const { checkHomeConnectionWidth } = await import(
-      "./home-connection-width"
-    );
-    await checkHomeConnectionWidth(sample, browser);
+    if (suite === "settling") {
+      const { checkSettling } = await import("./freshness-settling");
+      await checkSettling(sample, browser);
+    } else {
+      const { checkHomeConnectionWidth } = await import(
+        "./home-connection-width"
+      );
+      await checkHomeConnectionWidth(sample, browser);
+    }
   } finally {
     await browser.close();
     await sample.stop();
