@@ -11885,3 +11885,34 @@ test("a delegated approver cannot release a task paused by someone else", async 
   });
   expect(await waiting("task-paused")).toEqual([held]);
 });
+
+test("a pause after builder selection still wins before reservation", async () => {
+  const task = issue("Paint the gate");
+  await app.saveSettings(OWNER, { models: [] });
+  await startPlan();
+  await app.saveSettings(OWNER, { models: [SONNET] });
+  const tool = "tasks_pause_task";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const picked = Promise.withResolvers<void>();
+  const reserve = Promise.withResolvers<void>();
+  beforeSpecs = async () => {
+    picked.resolve();
+    await reserve.promise;
+  };
+  const pickup = app.look(OWNER, new Date());
+  try {
+    await picked.promise;
+    ok(
+      await asMuse(tool, {
+        task: task.identifier,
+        reason: "Check the paint colour.",
+      }),
+    );
+  } finally {
+    beforeSpecs = undefined;
+    reserve.resolve();
+    await pickup;
+  }
+  expect(await runs()).toEqual([]);
+  expect(jobs()).toEqual([]);
+});
