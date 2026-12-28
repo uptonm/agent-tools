@@ -2,6 +2,7 @@ import { type Tool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { apiNamed } from "../access/api-catalog";
 import {
   DELEGATED_ANSWER_TOOL,
+  UPDATE,
   WITHDRAW,
   WITHDRAW_FOR_OWNER,
 } from "../approvals/delegation";
@@ -111,6 +112,7 @@ export async function runTool(
       await tool.run(input, {
         ...ownContext(caller),
         ...((tool.name === DELEGATED_ANSWER_TOOL ||
+          tool.name === UPDATE ||
           tool.name === WITHDRAW ||
           tool.name === WITHDRAW_FOR_OWNER) &&
           options?.execution && {

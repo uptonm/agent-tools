@@ -75,7 +75,11 @@ function toSave({
   return { kind, about, title, endsAt, askedBy, context };
 }
 
-function tell(userId: string, { notice, endsAt }: NewDecision, id: string) {
+export function tell(
+  userId: string,
+  { notice, endsAt }: NewDecision,
+  id: string,
+) {
   // Nobody waits for that: it can take 4 seconds, and never throws.
   if (endsAt) waitUntil(somethingIsDue(endsAt));
   notify(userId, async () => {

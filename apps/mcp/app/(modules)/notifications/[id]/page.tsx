@@ -169,6 +169,7 @@ export default async function NotificationDetail({
     ...entry,
     answered,
     withdrawn: decision?.withdrawn,
+    superseded: decision?.superseded,
   });
   const delivered = entry.deliveries.filter(
     ({ result }) => result === "sent",
@@ -232,6 +233,7 @@ export default async function NotificationDetail({
                   <p>
                     <Name text={requestOf(entry)} />
                   </p>
+                  {decision?.superseded && <p>Superseded</p>}
                   {decision?.withdrawn && <p>Withdrawn</p>}
                   {answered && <p>Answered</p>}
                   {!answered && waiting && <p>Waiting for you</p>}
