@@ -1050,6 +1050,8 @@ test.each(["jwt", "opaque"] as const)(
       portrait,
       "activity",
       "approvals",
+      "freshness?page=approvals",
+      "freshness?page=tasks",
       file,
       "notifications/00000000-0000-4000-8000-000000000001/open",
       "home-box",

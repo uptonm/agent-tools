@@ -73,16 +73,25 @@ export function useFreshness() {
   const [held, setHeld] = useState(false);
   const [linearFailed, setLinearFailed] = useState(false);
   const [busy, start] = useTransition();
+  const [slow, setSlow] = useState(false);
   const retry = useRef(() => {});
   const rendering = useRef(false);
   useEffect(() => {
     rendering.current = busy;
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const timeout = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(timeout);
   }, [busy]);
 
   useEffect(() => {
     let stopped = false;
     let pointer = false;
     let last = performance.now();
+    let staleSince: number | undefined;
+    // Start-to-start leaves about a second for the changed view to paint.
     let delay = 1000;
     let timer: ReturnType<typeof setTimeout>;
     let flight: AbortController | undefined;
@@ -99,7 +108,7 @@ export function useFreshness() {
 
     function apply() {
       if (stopped || document.hidden || rendering.current || !changed) return;
-      if (pointer || (!manual && editing())) {
+      if (pointer || editing()) {
         setHeld(true);
         return;
       }
@@ -160,7 +169,11 @@ export function useFreshness() {
         setCount(waiting);
         last = performance.now();
         delay = 1000;
-        setProblem(false);
+        if (view && view.version !== version) staleSince ??= last;
+        else staleSince = undefined;
+        setProblem(
+          staleSince !== undefined && last - staleSince > 5000 && !editing(),
+        );
         changed ||= manual || (!!view && view.version !== version);
         apply();
         if (!rendering.current) void linear();
@@ -225,13 +238,14 @@ export function useFreshness() {
   }, [view, router]);
 
   const refresh = () => retry.current();
-  const notice = problem
-    ? "Updates paused. Reconnecting…"
-    : linearFailed
-      ? "Linear may be out of date."
-      : held
-        ? "Changes available. Finish editing to update."
-        : null;
+  const notice =
+    problem || slow
+      ? "Updates paused. Reconnecting…"
+      : linearFailed
+        ? "Linear may be out of date."
+        : held
+          ? "Changes available. Finish editing to update."
+          : null;
   return {
     count,
     controls: { show, refresh, busy },
@@ -240,9 +254,11 @@ export function useFreshness() {
         <Banner
           tone="warning"
           actions={
-            <Button size="sm" disabled={busy} onClick={refresh}>
-              Refresh
-            </Button>
+            !held && (
+              <Button size="sm" disabled={busy} onClick={refresh}>
+                Refresh
+              </Button>
+            )
           }
         >
           {notice}

@@ -421,7 +421,7 @@ export async function Inbox({
       <PageHeader title="Approvals" isRepeated>
         {refresh}
         <Button href="/approvals/bulk" variant="ghost">
-          Withdraw plan requests
+          Withdraw plans
         </Button>
         <div className={styles.requestsLink}>
           {!showRequests && (
