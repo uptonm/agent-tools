@@ -139,6 +139,7 @@ const graphqlSchema = z.object({
 async function send(path: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(`${API}${path}`, {
+      redirect: "error",
       ...init,
       headers: {
         accept: JSON_TYPE,

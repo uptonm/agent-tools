@@ -104,7 +104,7 @@ async function run(
     via,
     tool,
     input,
-    async (activityId) => {
+    async (activityId, dispatchedWith) => {
       const result = await attempt(async () => {
         if (shown !== undefined) return markOutside(shown);
         try {
@@ -113,6 +113,7 @@ async function run(
             : await runTool(allowed.caller, allowed, input, {
                 answer,
                 approvedConnection: request.connection,
+                dispatchedWith,
                 execution: {
                   activityId,
                   approvedRequest: id,

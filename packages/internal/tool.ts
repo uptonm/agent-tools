@@ -14,6 +14,9 @@ export type ToolEffect = "read" | "write" | "destructive";
 export interface ToolContext {
   readonly userId: string;
   readonly keys: KeyStore;
+  /** Only installed on the hosted GitHub repo notifications read. */
+  githubNotificationsToken?(): Promise<string>;
+  dispatchedWith?(authentication: string): void;
   /**
    * The host names that this server itself needs, such as its own. Throws when
    * it can't work out all of them. Left out where nobody knows them, and then a
@@ -140,6 +143,7 @@ export interface Tool {
     readonly missing: readonly string[];
     readonly hasCurrent: boolean;
     readonly groupLabel: string;
+    readonly authentication?: string;
     requestOf(input: unknown): string;
     previewForApproval?(
       preview: string,

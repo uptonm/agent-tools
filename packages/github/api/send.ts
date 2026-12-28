@@ -1,5 +1,9 @@
-import { readFields, ToolError } from "@agent-tools/internal";
-import type { ApiCall, ApiConnector } from "@agent-tools/internal/api";
+import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
+import type {
+  ApiCall,
+  ApiConnector,
+  ApiRequest,
+} from "@agent-tools/internal/api";
 import { z } from "zod";
 import { type AppClient, createAppClient } from "../client";
 import { appFields, fields } from "../connect";
@@ -11,6 +15,7 @@ import {
   readReposOn,
   type Some,
 } from "../repos-on";
+import { bindPersonal, refuseRoute } from "./auth";
 import saved from "./calls.json";
 import { never } from "./never";
 import { checkBranch } from "./own";
@@ -130,7 +135,35 @@ async function enabledRepo(
   throw isOff(repo);
 }
 
-export const send: ApiConnector["send"] = async (request, context) => {
+export const bindSend: NonNullable<ApiConnector["bindSend"]> = (
+  call,
+  values,
+) => {
+  const verify = bindPersonal(call, values);
+  return verify
+    ? (request, context) => dispatch(request, context, verify)
+    : send;
+};
+
+export const send: ApiConnector["send"] = (request, context) =>
+  dispatch(request, context);
+
+async function dispatch(
+  request: ApiRequest,
+  context: ToolContext,
+  verify?: ReturnType<typeof bindPersonal>,
+) {
+  const personalPath = verify?.(request);
+  if (
+    Object.keys(request.headers ?? {}).some(
+      (name) => name.trim().toLowerCase() === "authorization",
+    ) ||
+    (!personalPath &&
+      (context.githubNotificationsToken ||
+        (request.method === "GET" &&
+          /^\/repos\/[^/]+\/[^/]+\/notifications\/?$/i.test(request.path))))
+  )
+    refuseRoute();
   if (!request.path.startsWith("/") || request.path.startsWith("//")) {
     throw new ToolError("invalid_input", "Invalid GitHub API path.");
   }
@@ -172,6 +205,40 @@ export const send: ApiConnector["send"] = async (request, context) => {
         ),
       ]
     : enabled;
+  if (personalPath) {
+    const address = new URL(personalPath, "https://api.github.com");
+    address.search = request.query.toString();
+    if (
+      address.origin !== "https://api.github.com" ||
+      address.pathname !== personalPath ||
+      verify?.(request) !== personalPath ||
+      !context.githubNotificationsToken
+    )
+      refuseRoute();
+    const token = await context.githubNotificationsToken();
+    if (!token) refuseRoute();
+    context.dispatchedWith?.("Personal access token");
+    const response = await fetch(address, {
+      method: "GET",
+      headers: { ...jsonHeaders, authorization: `Bearer ${token}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new ToolError("upstream", "GitHub did not answer.");
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new ToolError(
+        response.status === 401 || response.status === 403
+          ? "unauthorized"
+          : response.status === 429
+            ? "rate_limited"
+            : "upstream",
+        `GitHub did not return notifications (HTTP ${response.status}).`,
+      );
+    }
+    return { response, secrets: [token, credential.privateKey] };
+  }
   const { token } = await app.createToken(installationId, {
     repository_ids,
     permissions: permissionsOf(request.method, request.path),
@@ -189,6 +256,7 @@ export const send: ApiConnector["send"] = async (request, context) => {
   const changingGet =
     request.method === "GET" &&
     (effect === "write" || effect === "destructive");
+  context.dispatchedWith?.("GitHub App installation");
   const response = await fetch(address, {
     method: request.method,
     headers: {
@@ -211,5 +279,12 @@ export const send: ApiConnector["send"] = async (request, context) => {
     await response.body?.cancel().catch(() => {});
     throw unconfirmedChange();
   }
+  if (response.status === 401 || response.status === 403) {
+    await response.body?.cancel().catch(() => {});
+    throw new ToolError(
+      "unauthorized",
+      `GitHub refused the App request (HTTP ${response.status}).`,
+    );
+  }
   return { response, secrets: [token, credential.privateKey] };
-};
+}
