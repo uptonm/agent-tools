@@ -231,6 +231,7 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
         version,
         labels,
         issue.identifier,
+        issue.labels,
         issue.waitsFor,
       ]),
       ...(ownerOnly ? ["owner only"] : []),
@@ -384,6 +385,8 @@ export const startPlan: DecisionKind<PlanToStart> = {
       { ...picked, adds },
       texts,
       new Date(),
+      [],
+      now.settings.taskEdit?.id,
     );
     if (!isSaved) throw changedSince("This plan");
     lookSoon(asked.userId);

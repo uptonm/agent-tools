@@ -68,6 +68,11 @@ export interface TaskLabelState {
 /** What the owner set for the queue. One row each. */
 export const queueSettings = pgTable("queue_settings", {
   userId: text("user_id").primaryKey(),
+  /** Changes on both sides of a Linear task edit. An interrupted write holds its task past the host timeout. */
+  taskEdit: json("task_edit").$type<{
+    id: string;
+    pending: { id: string; issueId: string; until: number }[];
+  }>(),
   /** How many workers run at once. The rest waits in line. */
   workers: integer("workers").notNull(),
   /** The models' IDs, in the order that they're tried in. */

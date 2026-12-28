@@ -3,6 +3,7 @@ import { z } from "zod";
 import { catalogTools } from "./catalog-tools";
 import { commentTools } from "./comments";
 import { controlTools } from "./controls";
+import { editTools } from "./edits";
 
 import { plansForAgents } from "./overview";
 import { pauseTask } from "./pause-task";
@@ -199,4 +200,5 @@ export const taskTools: readonly Tool[] = [
   ...commentTools,
   ...controlTools,
   ...catalogTools,
+  ...editTools,
 ];

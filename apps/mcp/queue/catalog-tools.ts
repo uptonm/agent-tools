@@ -40,7 +40,7 @@ const runId = z
 const contextOf = (context: ToolContext) => Promise.resolve(context);
 type Caller = Pick<ToolContext, "userId" | "calledBy">;
 
-async function workerRun(
+export async function workerRun(
   { userId, calledBy }: Caller,
   run: string | undefined,
 ) {
@@ -194,7 +194,10 @@ const searchTasksTool = defineTool({
   run: (input, { userId }) => searchCatalog(userId, input),
 });
 
-async function byline({ userId, calledBy }: Caller, run?: { task: string }) {
+export async function byline(
+  { userId, calledBy }: Caller,
+  run?: { task: string },
+) {
   if (!calledBy || !("agentId" in calledBy)) {
     throw new ToolError("not_allowed", "Use an agent sign-in.");
   }
