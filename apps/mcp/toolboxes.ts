@@ -11,7 +11,13 @@ import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskCommentsAnswer } from "./queue/comments";
 import { DISPATCH, LIST_COMMENTS } from "./queue/tool-names";
-import { dispatchAnswer, queueTools, taskTools } from "./queue/tools";
+import {
+  dispatchAnswer,
+  isTaskCatalogRead,
+  queueTools,
+  taskCatalogAnswer,
+  taskTools,
+} from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
 import { usageAnswer, usageTools } from "./usage/tools";
 
@@ -178,14 +184,17 @@ const entries: readonly OwnEntry[] = [
     about: "the queue that gives the owner's plans to workers, task by task",
     icon: "checklist",
     readsShow:
-      "tasks including unapproved text and comments from your Linear, also while Linear is off",
+      "task and project titles, comments and approved text from Linear, even while Linear is off. Get dispatch also shows unapproved task text",
     writesChange:
-      "approvals, Linear comments, worker plans and active runs. Build now approves unapproved work on your behalf",
-    showsAnswerFor: (tool) => tool === LIST_COMMENTS || tool === DISPATCH,
+      "approvals, Linear projects, tasks, comments and active runs. Build now approves unapproved work on your behalf",
+    showsAnswerFor: (tool) =>
+      tool === LIST_COMMENTS || tool === DISPATCH || isTaskCatalogRead(tool),
     answerToShow: (...call) =>
       call[0] === DISPATCH
         ? dispatchAnswer(...call)
-        : taskCommentsAnswer(...call),
+        : call[0] === LIST_COMMENTS
+          ? taskCommentsAnswer(...call)
+          : taskCatalogAnswer(...call),
     tools: () => taskTools,
   },
   {

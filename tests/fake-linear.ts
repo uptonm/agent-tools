@@ -258,6 +258,37 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
       ),
     },
   }),
+  SearchTaskProjects: (variables) => ({ projects: page(projects, variables) }),
+  TaskBlocker: ({ id }) => ({ issue: find("Issue", issues, id) }),
+  TaskBlocks: ({ id, ...variables }) => {
+    const issue = find("Issue", issues, id);
+    return {
+      issue: {
+        links: page(
+          issue.relations.nodes.map(({ relatedIssue, type }) => ({
+            type,
+            other: find("Issue", issues, relatedIssue.id),
+          })),
+          variables,
+        ),
+      },
+    };
+  },
+  TaskBlockedBy: ({ id, ...variables }) => {
+    const issue = find("Issue", issues, id);
+    return {
+      issue: {
+        links: page(
+          issue.inverseRelations.nodes.map(({ issue, type }) => ({
+            type,
+            other: find("Issue", issues, issue.id ?? issue.identifier),
+          })),
+          variables,
+        ),
+      },
+    };
+  },
+  TaskBlock: (variables) => OPERATIONS.LinkIssues?.(variables) ?? {},
   TaskProjects: (variables) => ({ projects: page(projects, variables) }),
   TaskState: ({ id }) => ({ issue: find("Issue", issues, id) }),
   // In the order of the board, which is the order of the list here.

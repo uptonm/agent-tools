@@ -8,6 +8,7 @@ import {
   readersOf,
   readSettings,
   startPlan,
+  workerTasks,
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { linearLabelsOf, pickupLabels, reviewedLabels } from "./labels";
@@ -153,6 +154,18 @@ export async function taskDetailOf(userId: string, id: string) {
   };
 }
 
+/** A proxy can prioritize a worker's task only after the owner approved its current text. */
+export async function proxyTaskDetail(userId: string, id: string) {
+  const detail = await taskDetailOf(userId, id);
+  if (
+    detail?.action &&
+    !detail.approved &&
+    (await workerTasks(userId, [detail.task.id])).has(detail.task.id)
+  )
+    return { ...detail, action: undefined };
+  return detail;
+}
+
 /** Recheck the exact snapshot shown on the page or supplied by a proxy. */
 export async function startNow(
   userId: string,
@@ -160,7 +173,7 @@ export async function startNow(
   snapshot: string,
   expected?: "Task" | "Idea" | "Spike",
 ) {
-  const detail = await taskDetailOf(userId, id);
+  const detail = await (expected ? proxyTaskDetail : taskDetailOf)(userId, id);
   const nowAction = detail?.action;
   const plan = detail?.plan;
   const changed = () =>

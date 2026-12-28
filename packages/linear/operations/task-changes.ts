@@ -106,6 +106,8 @@ const CREATE = `
 `;
 
 export interface NewTaskIssue {
+  readonly id?: string;
+  readonly labelIds?: readonly string[];
   readonly title: string;
   readonly description: string;
   /** The team's ID. */
@@ -115,26 +117,27 @@ export interface NewTaskIssue {
 }
 
 /**
- * Makes an issue in the team's first unstarted state, and returns it as
+ * Makes an issue in the team's first state of the requested kind, and returns it as
  * Linear has it now: its text can differ a little from what was sent. Refuses
  * a team without such a state: Linear would put it wherever that team starts.
  */
 export async function createIssueIn(
   client: LinearClient,
-  { title, description, teamId, projectId }: NewTaskIssue,
+  issueInput: NewTaskIssue,
+  type: "backlog" | "unstarted" = "unstarted",
 ) {
-  const state = await firstState(client, teamId, "unstarted");
+  const state = await firstState(client, issueInput.teamId, type);
   if (!state) {
     throw new ToolError(
       "upstream",
-      "This team has no unstarted state in Linear, so a new task has no place there.",
+      `This team has no ${type} state in Linear, so a new task has no place there.`,
     );
   }
   const { issue } = await save(client, {
     document: CREATE,
     field: "issueCreate",
     variables: {
-      input: { title, description, teamId, projectId, stateId: state.id },
+      input: { ...issueInput, stateId: state.id },
     },
     result: z.object({ issue: planIssueSchema }),
     toDo: "create the issue",

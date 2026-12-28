@@ -58,7 +58,11 @@ async function detailOf(
   };
 }
 
-export async function taskDetail(client: LinearClient, id: string) {
+export async function taskDetail(
+  client: LinearClient,
+  id: string,
+  includeDescendants: boolean,
+) {
   const warnings = client.warnings.length;
   const { issue } = await client.query(DETAIL, { id }, detailResult);
   if (!issue) return undefined;
@@ -88,7 +92,7 @@ export async function taskDetail(client: LinearClient, id: string) {
       await visit(child);
     }
   };
-  await visit(task);
+  if (includeDescendants) await visit(task);
   if (client.warnings.length !== warnings) {
     throw new ToolError(
       "upstream",

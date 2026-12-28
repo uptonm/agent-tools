@@ -122,6 +122,11 @@ export async function answer(
   if (lookedUp.status !== "waiting")
     return alongside ? "changed" : lookedUp.status;
   if (lookedUp.seen === undefined) throw new ToolError("upstream", NOT_NOW);
+  if (alongside && lookedUp.shown?.ownerOnly)
+    throw new ToolError(
+      "not_allowed",
+      "Only the owner can decide this request.",
+    );
   const isSame = lookedUp.seen === seen;
   if (isSame && !isOffered(lookedUp, said)) {
     throw new ToolError("invalid_input", NOT_OFFERED);

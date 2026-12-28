@@ -1,5 +1,5 @@
 {
-  "id": "d37ed528-2925-4fb9-b199-3588059e8ce0",
+  "id": "0d9350e4-688b-4f9c-a7fb-3b9ca848559b",
   "prevId": "e4bfcfea-a33c-4620-98c7-d465ada446f2",
   "version": "7",
   "dialect": "postgresql",
@@ -2725,12 +2725,6 @@
           "notNull": true,
           "default": false
         },
-        "run_paused_at": {
-          "name": "run_paused_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "checkpoint_asked_at": {
           "name": "checkpoint_asked_at",
           "type": "timestamp with time zone",
@@ -3083,6 +3077,59 @@
       "indexes": {
         "tasks_user_id_issue_id_index": {
           "name": "tasks_user_id_issue_id_index",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "issue_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.worker_task_origins": {
+      "name": "worker_task_origins",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_id": {
+          "name": "issue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "worker_task_origins_user_id_issue_id_index": {
+          "name": "worker_task_origins_user_id_issue_id_index",
           "columns": [
             {
               "expression": "user_id",

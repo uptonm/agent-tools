@@ -63,7 +63,7 @@ Priority first, then the number, smallest first. Difficulty and risk do not chan
 Each control starts Off. Give a trusted proxy its own MCP sign-in. On Ask, only you can approve the call. On Allow the proxy can act for you without another press. Worker CLI sign-ins cannot use these controls, even over MCP.
 
 - Use `queue_get_settings` to see capacity and model IDs. With `queue_update_settings`, a proxy can set primary worker capacity and edit one tier together. Putting a model first breaks ties. The first pool edit activates all five pools.
-- `tasks_get_dispatch` shows the current task, including unapproved text. On Ask you see exactly what the agent will read. **Giving a proxy Allow on `tasks_build_now` lets it approve unapproved work for you.** The proxy must use the snapshot for the exact task it read. An edit requires another look. `tasks_spike_now` and `tasks_research_now` start research only.
+- `tasks_get_dispatch` shows the current task, including unapproved text. On Ask you see exactly what the agent will read. **Giving a proxy Allow on `tasks_build_now` lets it approve unapproved work for you.** Tasks added by workers still require your own approval. The proxy must use the snapshot for the exact task it read. An edit requires another look. `tasks_spike_now` and `tasks_research_now` start research only.
 - `tasks_steer_run` sends words to the active worker. `tasks_pause_run` asks it to save a checkpoint and stop. It keeps its place until it does. `tasks_resume_run` releases this hold, subject to the same machine and queue checks. None of these releases a task held for your review.
 
 ### Pause a task for review
@@ -103,11 +103,11 @@ A plan request has its own Approvals page. The decision details show the reposit
 - **Your yes counts for the exact text:** the issue's title, its text and its project. A task starts only while Linear still has exactly that. Anything else waits for a new yes, whoever changed it, you included.
 - **The worker gets the very text that was compared.** Nothing is read a second time.
 - **A project's name can't give a worker orders.** Where the queue's own words name the plan, they have one line of its name, at most 60 characters, in quotes that it can't end. That's so for a project that you picked yourself too. Nothing is refused because of a long or odd name.
-- An agent you grant [the approval answer tool](agent-identities.md#an-agent-that-reads-approvals) can answer another agent's plan start request for the exact version it read. The workers' briefs say who answered for you and include their approved task text. An agent that asks twice for the same plan makes one request.
-- What comes later waits for a new yes, unless a worker of that plan added it. Such a task starts by itself, and you read it before anything of it is merged: see [the merge](#from-a-pull-request-to-the-main-branch).
+- An agent you grant [the approval answer tool](agent-identities.md#an-agent-that-reads-approvals) can answer another agent's plan start request for the exact version it read. If the plan includes tasks that workers added and you haven't approved, only you can answer it. The workers' briefs say who answered for you and include their approved task text. An agent that asks twice for the same plan makes one request.
+- What comes later waits for a new yes. A task added by a worker needs your own yes to start and your own press to [merge its pull request](#from-a-pull-request-to-the-main-branch).
 - **Taking a project out takes its yeses back.** Its runs that have no worker end, also those that wait for your merge. A reservation with an unanswered Linear move or worker start keeps its place until cleanup settles it. Those that work go on. If a worker reports done with a pull request, including one left by an earlier builder, the run stops and the task goes back to unstarted while its yes is withdrawn, even if you pick the project again. A merge that the queue has noted or made is left alone, and the main branch is watched to the end. Their workers can't add tasks to it any more. A pause of that plan ends with it, and its request leaves Approvals: "Go on" would start nothing there. What waits there about starting it ends too, with a repo and without. Picked again, nothing of it starts without a new yes.
 - **A finished plan leaves the queue by itself,** so you never have to clean up. That's when the queue did at least one task of it, Linear has no open issue of it, no run of it is still open, and it isn't paused. It goes as when you take it out: a yes that's left goes with it, and what waits in Approvals about starting it ends. You get no message about it, and it doesn't vanish without a word either: for seven days after its last task, Tasks shows it below your plans in one quiet line: its name, which leads to the project in Linear, and "3 tasks done, 2d ago". A project that never had a task done stays, because it may be one that's still being filled. So does [a standing security plan](#a-standing-security-plan). A paused one stays until you say to go on. When it gets new tasks later, one press starts it again, and Tasks counts on from what was done, such as "9 of 12 done".
-- **Only your own yes passes on.** What a worker adds while it's on a task that a worker added waits for your yes, and the worker hears that. "Try again" is no yes to a text, so it changes nothing here.
+- **Only your own yes can start a worker-added task.** A yes applies to the exact task text you reviewed. "Try again" gives the existing task another attempt under its current approval and gives no approval to tasks its workers add.
 
 What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
 
@@ -201,19 +201,23 @@ The worker merges its own pull request once the required checks are green. The q
 | Tool | Who | What |
 | --- | --- | --- |
 | `tasks_list_tasks` | Any agent with Reads | The plans with their tasks and where each stands |
+| `tasks_search` | An agent with this read enabled | Finds task or project references and titles in Linear, including outside the queue |
+| `tasks_get_task` | An agent with this read enabled | Reads current approved task text, labels, blockers, project, and queue, run and pull request state |
+| `tasks_create_project` | An agent in MCP with this write enabled | Creates a Linear project with its plan overview |
+| `tasks_create_task` | An agent in MCP or a worker using the CLI on its own run, with this write enabled | Creates an unapproved task, idea or spike with Difficulty, optional Sensitive and blockers |
 | `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you, with its repo when it isn't in your queue yet |
 | `tasks_report` | A worker using the CLI as its run's agent or as you | Checks an open PR before merging, records a merge or other completion, reports a failure or question, or waits for your yes to a call |
 | `tasks_add_task` | A worker using the CLI as its run's agent or as you | A task in the plan of its own run |
 | `tasks_raise_labels` | A task's worker using the CLI as its run's agent, when enabled | Raises the difficulty or adds Sensitive for its own run and later tries |
 
-- **An agent gets a task's title and link only where your own yes stands for that text.** Any other title can be any agent's words, also one that a worker added. For those it gets the task's name, where it stands and what it waits for. Your page shows everything.
+- **The task detail and queue list show task text only while the approval matches.** Search can return titles and links for work you haven't approved, including work outside the queue. The new reads start Off. On Ask, you approve the exact answer before the agent receives it. The new writes start Off and record who created the project or task in Activity and in Linear.
 - **An agent with Approvals' Reads on Allow gets more:** every plan that waits for your yes with the text of each task, and what workers ask you. That's [an exception that only you can make](agent-identities.md#an-agent-that-reads-approvals).
 - **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for each call, with its run in it. A connector is told to use the CLI.
 - **The first agent that names a run with its CLI sign-in makes that run its own.** This holds while the run can still report. If two agents name it together, only one gets it. Another agent hears the same words as for a run that doesn't exist, even after the run ends. Your own CLI can still name the run and leaves its agent as it was.
 - **An open run goes on when you guard the machine where T3 Code runs.** Set Tasks' Reads and Writes to Allow for Unnamed before you guard it. The same sign-in then counts as Unnamed for good. Its next report can make the run Unnamed's. On Ask, a report waits in Approvals. Once you approve it, the report arrives, and the run is that agent's. The same for a task it adds. A call that came in through a connector still can't name a run.
 - When two of your plans have the same name, an agent has to name the one it means by its ID.
 
-- **A worker adds a task only to the plan of its own run.** A task the worker adds starts by itself, with the text that Linear says it has. When Linear's answer gets lost, the task waits for your yes. When Linear refuses it, such as at the limit of its free plan, the worker writes it into its pull request, under "Left to do".
+- **A worker adds a task only to the plan of its own run.** A task the worker adds waits for your own approval of the text that Linear has, including if its answer gets lost. When Linear refuses it, such as at the limit of its free plan, the worker writes it into its pull request, under "Left to do".
 - **A run's ID is the queue's own.** It's in the worker's text, and no tool shows one. What T3 Code calls a run never leaves the queue: not to an agent, a page or an address.
 - What a worker writes is never your yes, and is shown as somebody else's words.
 
@@ -247,7 +251,7 @@ The worker merges its own pull request once the required checks are green. The q
   - Any machine of yours can say that a run waits for any request of yours. That run then reads which tool the request was for, whether you said yes, and the command for its answer, which only the agent that asked can get.
   - **A revert doesn't take a migration back.** The deploy runs the migrations, so after a merge was taken back the database still has the change, and the next try may fail on it or skip it. No task that needs a migration goes into the first loops.
   - When none of the 5 commits before the merge has any checks, nothing is taken back. Approvals says so.
-  - A task that a worker added is only read by you when its pull request is ready. Until then its worker works on it.
+  - You read and approve a worker-added task before a worker can start it. When its pull request is ready, you merge it yourself.
   - When a worker adds a task whose text has the queue's own line between a task and its instructions, you only see what's before that line. It would have to guess the task's name for that. The pull request shows everything.
   - Tasks shows no mark on a plan that's paused after a merge. The request is in Approvals.
   - With Tasks' Writes on Ask, an agent's request to start a plan takes two presses: one for its call, and one for the plan. On Allow it's one. Ask means that you're asked, and no rule stands behind that.

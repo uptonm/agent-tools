@@ -9,7 +9,7 @@ import { lookSoon } from "./look";
 import { set } from "./overview";
 import { DEFAULT_POOLS, POOL_NAMES } from "./pools";
 import { isHeld, steerWorker } from "./runs";
-import { startNow, taskDetailOf } from "./task-detail";
+import { proxyTaskDetail, startNow } from "./task-detail";
 import { stamp } from "./text";
 import { DISPATCH } from "./tool-names";
 
@@ -38,7 +38,7 @@ const changed = () =>
 
 async function detail(userId: string, task: string) {
   const issue = await commentIssue(userId, task);
-  const found = await taskDetailOf(userId, issue.id);
+  const found = await proxyTaskDetail(userId, issue.id);
   if (!found?.plan || found.task.id !== issue.id) throw changed();
   return { ...found, plan: found.plan };
 }

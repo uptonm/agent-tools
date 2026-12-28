@@ -17,6 +17,7 @@ import {
   runIsApproved,
   type Stops,
   takeBack,
+  workerTasks,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { hubOf, repoOf, reposOff } from "./github";
@@ -53,7 +54,7 @@ const decidesChecks = (path: string) =>
 async function askToMerge({ userId, id, task, addedBy }: Run) {
   if (await isUnfinished(userId, MERGE_YOURSELF, id)) return;
   const text = addedBy
-    ? "A worker added this task, and you haven't read it. Only you can merge its pull request."
+    ? "A worker added this task. Only you can merge its pull request."
     : "Its pull request changes the repo's checks or its deploy, or GitHub can't show every file it changes. Only you can merge it.";
   const notice = { title: `Task: ${task}`, text };
   await ask(userId, { kind: MERGE_YOURSELF, about: id, notice });
@@ -85,6 +86,7 @@ export async function checkWorkerPull(
   const addedBy =
     run.addedBy ??
     (await approvals(run.userId)).get(run.issueId)?.addedByRunId ??
+    (await workerTasks(run.userId, [run.issueId])).get(run.issueId) ??
     null;
   const paths = addedBy
     ? undefined

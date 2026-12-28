@@ -891,7 +891,9 @@ test("a secret inside the body of an API's call is only there with its length", 
 
 test("whoever knows a run can report for it, so an agent never gets one to know", async () => {
   const { taskTools } = await import("../apps/mcp/queue/tools");
-  const { TASK_COMMENT_TOOLS } = await import("../apps/mcp/queue/tool-names");
+  const { CREATE_TASK, GET_TASK, TASK_COMMENT_TOOLS } = await import(
+    "../apps/mcp/queue/tool-names"
+  );
   const withRun = taskTools.filter(({ inputSchema }) =>
     Object.hasOwn(Object(inputSchema.properties), "run"),
   );
@@ -900,6 +902,8 @@ test("whoever knows a run can report for it, so an agent never gets one to know"
     "tasks_add_task",
     "tasks_raise_labels",
     ...TASK_COMMENT_TOOLS,
+    GET_TASK,
+    CREATE_TASK,
   ]);
   for (const tool of withRun) {
     const raises = tool.name === "tasks_raise_labels";
