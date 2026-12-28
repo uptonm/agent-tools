@@ -46,20 +46,31 @@ export async function startServe(
     home,
     port,
     path,
+    capabilities,
     env,
   }: {
     home: string;
     port?: number;
     path?: string;
+    capabilities?: string;
     env?: Record<string, string>;
   },
 ) {
   const onPort = port ?? (await freePort());
-  const child = Bun.spawn([cli, "serve", "--port", String(onPort)], {
-    env: { HOME: home, ...(path && { PATH: path }), ...env },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const child = Bun.spawn(
+    [
+      cli,
+      "serve",
+      "--port",
+      String(onPort),
+      ...(capabilities ? ["--capabilities", capabilities] : []),
+    ],
+    {
+      env: { HOME: home, ...(path && { PATH: path }), ...env },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
   let output = "";
   const read = async (stream: ReadableStream<Uint8Array>) => {
     for await (const chunk of stream) output += Buffer.from(chunk).toString();

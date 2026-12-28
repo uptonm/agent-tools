@@ -62,6 +62,17 @@ export async function answer(
   search: Search,
   ownAddresses: readonly string[],
 ): Promise<{ known: boolean; result: ToolResult }> {
+  if (ask.kind === "relay") {
+    // Build only a tools/call. The hosted adapter opens the arguments and
+    // supplies protocol metadata and OAuth after verifying the reply.
+    const output = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: ask.tool, arguments: ask.payload },
+    };
+    return { known: true, result: { ok: true, output } };
+  }
   if (ask.kind === "hello") {
     return { known: true, result: { ok: true, output: null } };
   }

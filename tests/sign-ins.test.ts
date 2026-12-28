@@ -51,6 +51,8 @@ const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
  * tested by what it means at its address.
  */
 const CELLS = `
+  POST /api/daemons              all   no    no    no    no    out   out
+  POST /api/daemons/heartbeat    out   same  out   out   out   out   out
   GET /api/tools                 all   no    own   own   own   out   out
   POST /api/tools/[name]         all   no    own   own   own   out   out
   POST /api/tools/[name]/answer  all   no    no    no    no    out   out
@@ -136,7 +138,11 @@ async function loadApp() {
   const power = await import("../apps/mcp/app/api/worker-power/route");
   const ask = await import("../apps/mcp/app/api/sign-ins/route");
   const asMachine = await import("../apps/mcp/app/api/machines/route");
+  const daemon = await import("../apps/mcp/app/api/daemons/route");
+  const beat = await import("../apps/mcp/app/api/daemons/heartbeat/route");
   const handlers: Record<Address, Handler> = {
+    "POST /api/daemons": daemon.POST,
+    "POST /api/daemons/heartbeat": beat.POST,
     "GET /api/tools": tools.GET,
     "POST /api/tools/[name]": call.POST,
     "POST /api/tools/[name]/answer": answer.POST,
@@ -444,6 +450,16 @@ const LET_IN: Record<
     expect(response.status).toBe(200);
   },
 
+  async "POST /api/daemons"(_, token) {
+    expect(
+      (await send("POST /api/daemons", token, { action: "list" })).status,
+    ).toBe(200);
+  },
+  async "POST /api/daemons/heartbeat"(_, token) {
+    expect((await send("POST /api/daemons/heartbeat", token, {})).status).toBe(
+      400,
+    );
+  },
   async "POST /api/home-box/token"(_, token) {
     const response = await send("POST /api/home-box/token", token);
     expect(response.status).toBe(200);
@@ -2380,8 +2396,9 @@ test("a sign-in only ever loses rights: nothing makes an Unnamed one the owner's
       if (!file.startsWith("db/schema/")) setting.push(`${file} ${found}`);
     }
   }
-  // Two read it, a new sign-in starts with or without it, and two set a time.
+  // Two read it, a new sign-in starts with or without it, and three set a time.
   expect(setting.map((found) => found.trim()).sort()).toEqual([
+    "db/daemons.ts revokedAt: new Date()",
     "db/home-box.ts revokedAt: machine.revokedAt",
     'db/machines.ts revokedAt: as === "unnamed" ? new Date() : null',
     "db/machines.ts revokedAt: machines.revokedAt",

@@ -11,6 +11,7 @@ import {
 } from "../db/cordons";
 import { fleet } from "../db/fleet";
 import { callOnHomeBox } from "../home-box/call";
+import { relayFor } from "../home-box/relay";
 import { workerMachines } from "../machines/worker-machines";
 import type { Workers } from "./workers";
 
@@ -34,6 +35,7 @@ const limits = z.object({
 
 const runner = (userId: string) =>
   t3CodeWorkers(toolContext(userId, t3Code), {
+    relay: relayFor(userId),
     isCordoned: (machine) => isCordoned(userId, machine),
     admit: (request, machine) => admitStart(userId, request, machine),
     releaseRefused: (request, machine) =>

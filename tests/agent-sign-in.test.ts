@@ -936,6 +936,13 @@ test.each(["jwt", "opaque"] as const)(
         ],
       ],
       "api/connectors": [["/api/connectors", get]],
+      "api/daemons": [["/api/daemons", post({ action: "list" })]],
+      "api/daemons/heartbeat": [
+        [
+          "/api/daemons/heartbeat",
+          post({ capabilities: ["queue-worker"], code: "test", release: 1 }),
+        ],
+      ],
       "api/home-box/token": [["/api/home-box/token", post({})]],
       "api/home-box/status": [["/api/home-box/status", get]],
       "api/worker-power": [["/api/worker-power", post({ available: true })]],

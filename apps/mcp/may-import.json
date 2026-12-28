@@ -329,6 +329,7 @@
     "db/cordons",
     "db/fleet",
     "home-box/call",
+    "home-box/relay",
     "machines/worker-machines",
     "packages/t3-code"
   ]
