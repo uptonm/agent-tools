@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch T3 worker completions and disk pressure
+
+[Service]
+EnvironmentFile=%h/.config/agent-tools-disk.env
+ExecStart=/usr/bin/python3 -I %h/.local/lib/agent-tools-disk/watch.py --watch
+Restart=always
+RestartSec=15
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

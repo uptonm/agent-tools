@@ -146,45 +146,90 @@ The pictures of 75, 76 and 77 are attachments too. But those three texts also li
 
 ## Disk space on the T3 worker machine
 
-The [worker disk timer](scripts/worker-disk/) samples free space every five minutes.
-It warns at 20% free and again at 10%. Below 40% free it also warns if the
-last 30–60 minutes of growth would fill the disk within six hours. After
-recovery to at least 25% free with no forecast warning, a new warning can
-fire. A failed send retries on the next check. Mike gets a task in Approvals
-and a notification on devices where he enabled them.
+The [disk watcher](scripts/worker-disk/) reads T3's local database every ten
+seconds. When a worker run ends, its PR merges or the thread settles, it
+starts the same service as the five-minute timer. A sweep also runs on
+startup. There are no T3 scheduled tasks. The timer catches missed events,
+including a later change to Done in Linear.
 
-The timer clears only the top-level `node_modules` and `apps/mcp/.next/cache`
-in registered Agent Tools worker checkouts. Linear must say Done. T3 must
-show a completed run, no pending request and one merged PR. The task branch
-tip must be the merged commit's second parent on the local copy of
-`origin/main`. A stale ref can delay cleanup until the next fetch. The
-checkout must be clean and idle, with no tracked file in either ignored
-directory. A change to T3's local database format can stop cleanup. Check
-the journal after upgrading T3. Keep the checkouts, scratch files, PR evidence
-and shared caches.
+At 20% free the watcher warns Mike and requests a sweep every minute. It
+also warns below 40% if the last 30–60 minutes of growth would fill the
+disk within six hours. At 10% it tries to cordon the configured destination
+and sends one urgent task in Approvals saying whether the stop succeeded.
+Failed sends and stops retry. Running workers continue. A recovery to 25%
+free without a forecast warning resets the alerts. **Check the cause and
+any maintenance first, then uncordon by hand in Machines.** A sample never
+releases a cordon. This uses the queue's existing dispatch check and sets
+no worker count or quota.
 
-On the Linux VM as the T3 user, with Python 3.11 or later, Git and the
-signed-in Agent Tools CLI, run this read-only check from the repo.
+On December 28 the VM had dependency trees of about 819 MiB, much of it
+hard-linked, and Next.js builds up to 404 MiB. Turbopack and server chunks
+accounted for most of the build. The only candidates are top-level
+`node_modules`, `apps/mcp/.next/cache/turbopack` and
+`apps/mcp/.next/server/chunks`. A unique dependency file or an unknown
+output file keeps its directory. No substantial separate test, coverage,
+dist or scratch directory was found. Keep those, shared caches, evidence
+and the checkout itself. Even an ended T3 thread can be resumed.
+
+A failed, cancelled or interrupted turn can trigger a check just like a
+successful one. All require a unique settled worker, an ended successful
+PR watch on that head, one merged PR, no outstanding request or run,
+Linear Done and the exact second parent of that PR's merge on local
+`origin/main`. A stale ref delays cleanup. Changes, untracked files,
+a stash for this branch or tip, a busy checkout, locks, links in the path
+or mounts stop cleanup. The service isolates each ignored directory by
+rename and checks it again before deletion. A lost race restores it without
+overwriting a new directory. If restoration fails, look for the isolated
+directory named in the journal under the worktree root. Never purge these
+by age. Check the journal after T3 upgrades because its database can change.
+
+### Enable and verify on boris-t3
+
+Use the T3 user, Linux with Python 3.11 or later, Git and the installed CLI.
+The normal machine sign-in must read Linear. Check the reviewed merged
+checkout without changing anything first.
 
 ```sh
 python3 -I scripts/worker-disk/watch.py
 ```
 
-Before enabling the timer, Mike must authorize the separate `worker-disk`
-sign-in with only `messages_ask_owner` on Allow. The normal machine sign-in
-reads Linear. The separate sign-in sends warnings and needs no Reads.
-After approval, install the reviewed version from the merged checkout.
-Starting the timer enables deletion of eligible outputs on its first run.
+**Mike must authorize the sign-in and grants.** Run
+`agent-tools agent add worker-disk` as the T3 user if the sign-in is
+missing. Mike opens the printed link, compares the code and allows only
+`messages_ask_owner` and `machines_stop_dispatch`. Leave Reads and all
+other tools Off. This grant can stop new work on any named destination
+with its exact ID. It cannot drain or uncordon one. In
+`~/.config/agent-tools-disk.env` put two lines, `WORKER_NAME="..."`
+and `WORKER_ENVIRONMENT="..."`, copying the exact T3 destination name
+and environment ID from Machines. Neither is a key.
+
+**Starting either unit enables deletion on its first sweep.** After the
+grants and the dry run, record free bytes and install from the merged repo.
 
 ```sh
+df -B1 ~/.t3/worktrees/agent-tools
 agent-tools --as worker-disk who &&
+agent-tools --as worker-disk machines stop-dispatch --help &&
 install -Dm700 scripts/worker-disk/watch.py ~/.local/lib/agent-tools-disk/watch.py &&
-install -Dm600 -t ~/.config/systemd/user scripts/worker-disk/agent-tools-disk.{service,timer} &&
+install -Dm600 -t ~/.config/systemd/user scripts/worker-disk/agent-tools-disk{.service,.timer,-events.service} &&
 systemctl --user daemon-reload &&
-systemctl --user enable --now agent-tools-disk.timer
+systemctl --user enable --now agent-tools-disk.timer agent-tools-disk-events.service
 ```
 
-Check `systemctl --user list-timers agent-tools-disk.timer` and
-`journalctl --user -u agent-tools-disk.service -n 30` for the next run,
-space samples, failures and cleared paths. To stop future runs, use
-`systemctl --user disable --now agent-tools-disk.timer`.
+Check both units, then compare the free bytes after the next eligible
+completion. Look for the issue, output path and net change in free bytes.
+Other disk activity and hard links affect that number. Confirm the next
+sweep leaves it alone. The journal also records skips and errors.
+Outside disk pressure, a failed sweep or 10 GiB of remaining candidate
+directories triggers one request to investigate until a clean sweep below
+that limit. Shared files count in each directory.
+
+```sh
+systemctl --user is-active agent-tools-disk-events.service agent-tools-disk.timer
+systemctl --user list-timers agent-tools-disk.timer
+journalctl --user -u agent-tools-disk.service -u agent-tools-disk-events.service -n 60
+df -B1 ~/.t3/worktrees/agent-tools
+```
+
+To stop future sweeps, run
+`systemctl --user disable --now agent-tools-disk.timer agent-tools-disk-events.service`.
