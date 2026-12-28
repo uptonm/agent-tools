@@ -101,7 +101,7 @@ Nothing that a reader needs is only in an artifact, so nothing breaks. The comma
 
 `bun run pull-request` publishes `coverage`, with the table of every changed file, tied to the commit, and links it under the figure in the text.
 
-- With a fake GitHub: the call has the commit; publishing again uses the same name; a 404 or 500 leaves the pull request's text whole and the command successful; no `--skip coverage` run publishes anything.
+- With a fake GitHub: the call has the commit; publishing again uses the same name; a 404 or 500 leaves the pull request's text whole and the command successful; a run with `--skip coverage` publishes nothing.
 - Seen once: the tab of a real pull request shows the table.
 - Then `pictures` and `calls`, the same way.
 
