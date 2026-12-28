@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
 import { requireOwner } from "../../../auth/clerk";
+import { pageVersion } from "../../../db/freshness";
 import { PageHeader } from "../../../design/page-header";
 import { LoadingPage } from "../../../design/page-skeleton";
 import { StreamOnOpen } from "../../../design/stream-on-open";
+import { Refresh } from "../../../frame/freshness";
 import { readTaskList } from "../../../queue/linear";
 import { overview } from "../../../queue/overview";
 import * as press from "./actions";
@@ -40,6 +43,7 @@ async function TaskResults({
   const { after, find, searchShortened, cursorInvalid } = shortcutsOf(params);
   const filter: Filter =
     show === "ideas" || show === "done" || show === "all" ? show : "open";
+  const version = await pageVersion(userId, "tasks");
   const queue = overview(userId);
   const queuedIds = queue.then(
     ({ plans, runs }) => [
@@ -54,9 +58,20 @@ async function TaskResults({
     queue,
     readTaskList(userId, { find, queuedIds, after }).catch(() => undefined),
   ]);
+  const ids = await queuedIds;
+  const saved = digest(list);
+  async function checkLinear() {
+    "use server";
+    const owner = await requireOwner();
+    return (
+      digest(await readTaskList(owner, { find, queuedIds: ids, after })) !==
+      saved
+    );
+  }
   return (
     <>
       <PageHeader title="Tasks">
+        <Refresh page="tasks" version={version} checkLinear={checkLinear} />
         <QueueShortcut>
           <QueueSettings overview={shown} press={settingsPress} />
         </QueueShortcut>
@@ -88,4 +103,10 @@ async function lookup(term: string) {
   return readTaskList(owner, { find: term, queuedIds: [] }).catch(
     () => undefined,
   );
+}
+
+function digest(value: unknown) {
+  return createHash("sha256")
+    .update(JSON.stringify(value ?? null))
+    .digest("hex");
 }

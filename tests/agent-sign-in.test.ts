@@ -993,6 +993,7 @@ test.each(["jwt", "opaque"] as const)(
         "api/cli/sign-in",
         "api/mcp",
         "agents/[id]/picture/[version]",
+        "freshness",
         "approvals/[id]/file/[name]",
         "connectors/[service]/callback",
         "home-box/cloudflare/callback",

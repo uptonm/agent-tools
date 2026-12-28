@@ -27,6 +27,7 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../../../db/approvals";
+import { pageVersion } from "../../../db/freshness";
 import {
   askerOf,
   findDecision,
@@ -34,6 +35,7 @@ import {
   listOver,
 } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
+import { Refresh } from "../../../frame/freshness";
 import { listWaiting } from "../../../inbox/list";
 import { retiredCall, retiredDecision } from "../../../inbox/terminal";
 import { seen } from "../../../notify/notify";
@@ -75,6 +77,8 @@ export async function Inbox({
   showRequests?: boolean;
   justAnswered?: string | undefined;
 }) {
+  const version = await pageVersion(userId, "approvals");
+  const refresh = <Refresh page="approvals" version={version} />;
   const [[waitingItems, uncertain], specAnswers] = await Promise.all([
     tidyRequests().then(() =>
       Promise.all([
@@ -206,7 +210,7 @@ export async function Inbox({
   if (!type && !request && !decision) {
     return (
       <>
-        <PageHeader title="Approvals" />
+        <PageHeader title="Approvals">{refresh}</PageHeader>
         <div className={styles.nothing}>
           <NoNotifications userId={userId} />
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
@@ -415,6 +419,7 @@ export async function Inbox({
   return (
     <>
       <PageHeader title="Approvals" isRepeated>
+        {refresh}
         <Button href="/approvals/bulk" variant="ghost">
           Withdraw plan requests
         </Button>
