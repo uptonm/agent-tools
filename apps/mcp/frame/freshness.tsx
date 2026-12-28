@@ -1,6 +1,6 @@
 "use client";
 
-import { Banner, Button, IconButton, Spinner } from "@agent-tools/design-kit";
+import { Banner, Button } from "@agent-tools/design-kit";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -13,12 +13,13 @@ import {
   useTransition,
 } from "react";
 import { syncAppBadge } from "./app-badge";
+import { dialogOpen, PAGE_SCROLLER, type RefreshPage } from "./pull-to-refresh";
 import {
-  dialogOpen,
-  PAGE_SCROLLER,
-  type PullProgress,
-  usePullToRefresh,
-} from "./pull-to-refresh";
+  PullToRefresh,
+  RefreshButton,
+  type RefreshControl,
+} from "./pull-to-refresh-view";
+import { refreshPage } from "./refresh-page";
 import styles from "./shell.module.css";
 
 const POLL_MS = 1000;
@@ -39,9 +40,7 @@ interface View {
 
 interface Controls {
   show: (view: View | undefined) => void;
-  refresh: () => void;
   checked: (source: string, at: number, path: string) => void;
-  busy: boolean;
 }
 
 export const Live = createContext<Controls | null>(null);
@@ -71,21 +70,6 @@ export function SourceChecked({ source, at }: { source: string; at: number }) {
   const path = usePathname();
   useEffect(() => checked?.(source, at, path), [checked, source, at, path]);
   return null;
-}
-
-export function RefreshButton() {
-  const live = useContext(Live);
-  if (!live) return null;
-  return (
-    <IconButton
-      size="sm"
-      variant="ghost"
-      icon="refresh"
-      label={live.busy ? "Refreshing" : "Refresh"}
-      disabled={live.busy}
-      onClick={live.refresh}
-    />
-  );
 }
 
 function typing() {
@@ -134,23 +118,17 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
   const [expiredSource, setExpiredSource] = useState<string>();
   const [busy, start] = useTransition();
   const [checkingSource, startSource] = useTransition();
-  const [showSource, setShowSource] = useState(false);
-  const [refreshingSource, setRefreshingSource] = useState(false);
-  const [pull, setPull] = useState<PullProgress>();
-  const [slow, setSlow] = useState(false);
-  const retry = useRef(() => {});
+  const retry = useRef<RefreshPage>(() => Promise.reject());
+  const afterRender = useRef<(() => void) | undefined>(undefined);
   const rendering = useRef(false);
   const isRendering = busy || checkingSource;
 
   useEffect(() => {
     rendering.current = isRendering;
     if (!isRendering) {
-      setShowSource(false);
-      setSlow(false);
-      return;
+      afterRender.current?.();
+      afterRender.current = undefined;
     }
-    const timeout = setTimeout(() => setSlow(true), TIMEOUT_MS);
-    return () => clearTimeout(timeout);
   }, [isRendering]);
 
   useEffect(() => {
@@ -169,7 +147,14 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
     let githubDue = last + SOURCE_MS;
     let checkingGitHub = false;
     let linearChange: View | undefined;
-    let manual = false;
+    type ManualRequest = {
+      started: () => void;
+      resolve: () => void;
+      reject: () => void;
+    };
+    let manual: ManualRequest | undefined;
+    let activeManual: ManualRequest | undefined;
+    let manualSourceFailed = false;
     let checkingManualSource = false;
     let checkedManualSource = false;
     let databaseChange: { view: View; version: string } | undefined;
@@ -270,7 +255,7 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
       }
       setHeld(undefined);
       if (manual && view?.checkGitHub && !checkedManualSource) {
-        setRefreshingSource(true);
+        manual.started();
         // A Specs render reads the shared copy. Check GitHub before rendering it.
         checkedManualSource = true;
         checkingManualSource = true;
@@ -291,16 +276,38 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         triedSource = view;
         triedAt = performance.now();
       }
-      // Periodic provider reads keep the page current without showing a
-      // spinner each time the check has nothing new to display.
-      const refresh =
-        manual || databaseDue || linearDiffers ? start : startSource;
-      manual = false;
-      checkedManualSource = false;
       sourceChange = undefined;
       linearChange = undefined;
       rendering.current = true;
-      refresh(() => router.refresh());
+      if (manual) {
+        const request = manual;
+        if (!checkedManualSource) request.started();
+        manual = undefined;
+        activeManual = request;
+        const sourceFailed = manualSourceFailed;
+        checkedManualSource = false;
+        manualSourceFailed = false;
+        start(async () => {
+          let succeeded = !sourceFailed;
+          try {
+            // Standalone routes can also be opened without an owner session.
+            if (pollPage) await refreshPage();
+            else router.refresh();
+          } catch {
+            succeeded = false;
+          }
+          if (!stopped) {
+            afterRender.current = () => {
+              activeManual = undefined;
+              if (succeeded) request.resolve();
+              else request.reject();
+            };
+          }
+        });
+      } else {
+        const refresh = databaseDue || linearDiffers ? start : startSource;
+        refresh(() => router.refresh());
+      }
     }
 
     async function linear(view: View | undefined) {
@@ -340,10 +347,11 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
       const timeout = setTimeout(() => {
         if (!stopped && !document.hidden && current.current?.page === "specs")
           setExpiredSource("GitHub");
-        if (!stopped && checkingManualSource) setSlow(true);
       }, TIMEOUT_MS);
+      let succeeded = false;
       try {
         const at = await view.checkGitHub();
+        succeeded = at !== undefined;
         if (
           !stopped &&
           !document.hidden &&
@@ -364,8 +372,7 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         checkingGitHub = false;
         if (!stopped && checkingManualSource) {
           checkingManualSource = false;
-          setRefreshingSource(false);
-          setSlow(false);
+          manualSourceFailed = !succeeded;
           apply();
         }
       }
@@ -485,22 +492,19 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
       }
     }
 
-    retry.current = () => {
-      if (document.hidden) return;
-      if (rendering.current) {
-        setShowSource(true);
-        return;
-      }
-      manual = true;
-      apply();
-      void poll();
-    };
+    retry.current = (started) =>
+      new Promise<void>((resolve, reject) => {
+        if (document.hidden || manual || activeManual) {
+          reject();
+          return;
+        }
+        manual = { started, resolve, reject };
+        apply();
+        void poll();
+      });
     setHeld(undefined);
     setExpiredSource(undefined);
-    setRefreshingSource(false);
-    setShowSource(false);
     setStale(false);
-    setSlow(false);
     const watch = setInterval(() => {
       if (document.hidden) return;
       if (manual) apply();
@@ -528,7 +532,10 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
     void poll();
     return () => {
       stopped = true;
-      retry.current = () => {};
+      retry.current = () => Promise.reject();
+      afterRender.current = undefined;
+      manual?.reject();
+      activeManual?.reject();
       clearInterval(watch);
       clearTimeout(timer);
       flight?.abort();
@@ -547,55 +554,49 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
     };
   }, [appBadge, path, pollPage, router]);
 
-  const refresh = useCallback(() => retry.current(), []);
-  const refreshing = busy || (checkingSource && showSource) || refreshingSource;
-  usePullToRefresh(refresh, setPull, refreshing, path);
+  const refresh = useCallback<RefreshPage>(
+    (started) => retry.current(started),
+    [],
+  );
   const notice =
-    pull === "ready"
-      ? "Release to refresh."
-      : pull === "pulling"
-        ? "Pull down to refresh."
-        : slow && refreshing
-          ? "Refresh is taking longer than usual."
-          : refreshing
-            ? "Refreshing…"
-            : held === "editing"
-              ? "Changes available. Finish editing to update."
-              : problem
-                ? "Updates paused. Reconnecting…"
-                : held === "reading"
-                  ? "Changes available."
-                  : stale
-                    ? "This page may be out of date."
-                    : expiredSource
-                      ? `${expiredSource} may be out of date.`
-                      : null;
-  return {
-    count,
-    paused,
-    controls: { show, refresh, checked, busy: refreshing },
-    banner: notice && (
-      <div role="status" className={styles.live}>
-        <Banner
-          tone={pull || refreshing ? "info" : "warning"}
-          actions={
-            !pull &&
-            held !== "editing" &&
-            !refreshing && (
-              <Button size="sm" onClick={refresh}>
-                Refresh
-              </Button>
-            )
-          }
-        >
-          <span className={styles.refreshNotice}>
-            {refreshing && <Spinner size={14} />}
-            {notice}
-          </span>
-        </Banner>
-      </div>
-    ),
-  };
+    held === "editing"
+      ? "Changes available. Finish editing to update."
+      : problem
+        ? "Updates paused. Reconnecting…"
+        : held === "reading"
+          ? "Changes available."
+          : stale
+            ? "This page may be out of date."
+            : expiredSource
+              ? `${expiredSource} may be out of date.`
+              : null;
+  return { count, paused, controls: { show, checked }, refresh, notice, held };
+}
+
+export function FreshnessNotice({
+  live,
+  refresh,
+}: {
+  live: ReturnType<typeof useFreshness>;
+  refresh: () => void;
+}) {
+  if (!live.notice) return null;
+  return (
+    <div role="status" className={styles.live}>
+      <Banner
+        tone="warning"
+        actions={
+          live.held !== "editing" && (
+            <Button size="sm" onClick={refresh}>
+              Refresh
+            </Button>
+          )
+        }
+      >
+        {live.notice}
+      </Banner>
+    </div>
+  );
 }
 
 /** Standalone pages have no badges or background freshness requests. */
@@ -608,16 +609,17 @@ export function StandaloneRefresh({ children }: { children: ReactNode }) {
 }
 
 function StandalonePage({ children }: { children: ReactNode }) {
-  const { controls, banner } = useFreshness({ pollPage: false });
+  const live = useFreshness({ pollPage: false });
+  const pull = useRef<RefreshControl>(null);
   return (
-    <div data-standalone-page>
-      <Live value={controls}>
+    <PullToRefresh standalone ref={pull} onRefresh={live.refresh}>
+      <Live value={live.controls}>
         <div className={styles.standaloneRefresh}>
           <RefreshButton />
         </div>
         {children}
       </Live>
-      {banner}
-    </div>
+      <FreshnessNotice live={live} refresh={() => pull.current?.refresh()} />
+    </PullToRefresh>
   );
 }

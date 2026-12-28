@@ -1,0 +1,105 @@
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.content,
+.statusBar,
+.reveal {
+  grid-area: 1 / 1;
+}
+
+.content {
+  /* Keep the shell as the containing block for its side panels and preserve
+     the viewport anchoring of fixed bars and dialogs. */
+  margin-block-start: var(--pull-offset);
+  display: flex;
+  flex-direction: column;
+  transition: margin-block-start var(--speed-regular) var(--ease-out);
+}
+
+.statusBar {
+  align-self: start;
+  height: var(--safe-area-top);
+  pointer-events: none;
+  background: var(--bg-base);
+  z-index: calc(var(--layer-header) + 1);
+}
+
+.reveal {
+  position: relative;
+  align-self: start;
+  margin-block-start: var(--safe-area-top);
+  margin-inline: var(--safe-area-left) var(--safe-area-right);
+  height: 84px;
+  overflow: clip;
+  pointer-events: none;
+  z-index: calc(var(--layer-header) + 1);
+}
+
+.indicator {
+  position: absolute;
+  inset: auto 0 100%;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  transform: translateY(var(--pull-offset));
+  transition:
+    transform var(--speed-regular) var(--ease-out),
+    opacity var(--speed-fade);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-12);
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-full);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font: var(--text-control);
+}
+
+:is([data-pull-refresh="idle"], [data-pull-refresh="error"]) .indicator {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--speed-regular) var(--ease-out),
+    opacity var(--speed-fade),
+    visibility 0s linear var(--speed-regular);
+}
+
+.root:is([data-pull-refresh="pulling"], [data-pull-refresh="ready"])
+  :is(.content, .indicator) {
+  transition: none;
+}
+
+.notice {
+  position: fixed;
+  top: calc(var(--safe-area-top) + var(--bar) + var(--space-8));
+  right: calc(var(--safe-area-right) + var(--space-8));
+  left: calc(var(--safe-area-left) + var(--space-8));
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(
+    100% -
+    var(--safe-area-left) -
+    var(--safe-area-right) -
+    2 *
+    var(--space-8)
+  );
+  z-index: var(--layer-toast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content,
+  .root .indicator {
+    transition: none;
+  }
+
+  .badge :global(.ls-spinner) {
+    animation: none;
+  }
+}
