@@ -126,18 +126,20 @@ export async function RecordedUpdate({
           </TextLink>
         }
       >
-        {actor ? (
-          <>
-            <Name text={actor.name} />
-            <AgentPlace text={actor.returnsTo} />{" "}
-            {actor.delegated
-              ? "withdrew this for you."
-              : "withdrew their request."}
-          </>
-        ) : (
-          "You withdrew this request."
-        )}
-        <Relative date={update.changedAt} now={now} timeZone={timeZone} />
+        <div className={styles.facts}>
+          {actor ? (
+            <>
+              <Name text={actor.name} />
+              <AgentPlace text={actor.returnsTo} />{" "}
+              {actor.delegated
+                ? "withdrew this for you."
+                : "withdrew their request."}
+            </>
+          ) : (
+            "You withdrew this request."
+          )}
+          <Relative date={update.changedAt} now={now} timeZone={timeZone} />
+        </div>
         <Untrusted text={reason} />
       </Card>
     );

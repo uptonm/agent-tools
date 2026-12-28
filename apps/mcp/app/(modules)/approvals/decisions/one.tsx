@@ -370,7 +370,9 @@ function HowItIs({
           "You withdrew this request."
         )}{" "}
         The plan didn’t start.
-        <Untrusted text={reason} />
+        <p className={request.next}>
+          <Untrusted text={reason} />
+        </p>
         <TextLink href={`/activity/${decision.id}`}>Activity</TextLink>
       </InlineAlert>
     );
