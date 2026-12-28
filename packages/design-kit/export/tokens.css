@@ -126,6 +126,10 @@
   --shadow-dialog: 0px 7px 32px 0px #00000024, 0px 3px 12px 0px #00000017, 0px 1px 1px 0px #0000000a;
 }
 :root {
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
   --space-2: 2px; /* Hairline gaps: stacked menu items, avatar overlap ring. */
   --space-4: 4px; /* Icon to caret; between pills in a properties row. */
   --space-6: 6px; /* Icon to label inside a control; gap between tabs. */

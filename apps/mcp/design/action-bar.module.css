@@ -21,7 +21,7 @@
   .bar :global(.ls-actionbar) {
     flex-wrap: wrap;
     padding: var(--space-8) var(--space-16)
-      calc(var(--space-12) + env(safe-area-inset-bottom));
+      calc(var(--space-12) + var(--safe-area-bottom));
   }
 
   .bar :global(.note),

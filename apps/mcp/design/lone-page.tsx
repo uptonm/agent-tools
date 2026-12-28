@@ -12,7 +12,7 @@ export function LonePage({
   ...card
 }: AuthCardProps & { refreshable?: boolean }) {
   const page = (
-    <div className={styles.page}>
+    <div className={styles.page} data-status-bar="auth">
       <AuthLayout brand={{ name: "Agent Tools", src: "/app-icon.svg" }}>
         <AuthCard {...card} />
       </AuthLayout>

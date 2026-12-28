@@ -55,7 +55,7 @@
 /* Right below the page's header, which stays in sight too. */
 .names {
   position: sticky;
-  top: calc(var(--bar) + env(safe-area-inset-top));
+  top: calc(var(--bar) + var(--safe-area-top));
   z-index: 1;
   height: 32px;
   border-radius: var(--radius-8) var(--radius-8) 0 0;

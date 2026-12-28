@@ -146,7 +146,7 @@
   }
 
   .tools {
-    scroll-margin-top: calc(var(--bar) + env(safe-area-inset-top));
+    scroll-margin-top: calc(var(--bar) + var(--safe-area-top));
     margin-bottom: 0;
   }
 
