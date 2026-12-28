@@ -11,7 +11,13 @@ import {
 } from "@agent-tools/design-kit";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Name } from "../../untrusted";
-import { muteDevice, switchTo, turnOnHere } from "./actions";
+import {
+  forget,
+  muteDevice,
+  switchTo,
+  testAfterClosing,
+  turnOnHere,
+} from "./actions";
 import styles from "./page.module.css";
 import { TestButton } from "./test-button";
 import { type Here, lookHere, subscribe } from "./this-browser";
@@ -88,6 +94,22 @@ export function Devices({
       return undefined;
     });
 
+  const forgetButton = (row: Row) => (
+    <Button
+      size="sm"
+      disabled={isBusy}
+      onClick={() =>
+        change(async () =>
+          (await forget(row.id))
+            ? "Device forgotten. To enable notifications again, open Agent Tools on that device."
+            : "The device changed. Check the list and try again.",
+        )
+      }
+    >
+      Forget
+    </Button>
+  );
+
   const sound = ({ id, name, soundMuted }: Row) => (
     <IconButton
       icon="bell"
@@ -122,7 +144,10 @@ export function Devices({
         {here && isOnHomeScreen && (
           <OwnRow
             {...{ here, own, isBusy }}
-            sound={own?.isOn && !own.isFailing && sound(own)}
+            controls={
+              own &&
+              (own.isOn ? !own.isFailing && sound(own) : forgetButton(own))
+            }
             onRepair={turnOn}
             onSwitch={(isOn) =>
               isOn || !own ? turnOn() : switchOther(own.id, false)
@@ -145,6 +170,7 @@ export function Devices({
                   </Button>
                 )}
                 {isOn && !isFailing && sound(row)}
+                {!isOn && forgetButton(row)}
                 <Switch
                   aria-label={name}
                   checked={isOn}
@@ -164,6 +190,20 @@ export function Devices({
         })}
         <div className={styles.test}>
           <TestButton disabled={!rows.some(({ isOn }) => isOn)} />
+          {own?.isOn && !own.hasEnded && (
+            <Button
+              size="sm"
+              disabled={isBusy}
+              onClick={() =>
+                change(async () => {
+                  await testAfterClosing(own.id);
+                  return "Close Agent Tools now. In 10 seconds we’ll send a test to this device only. Tap it to open Notifications.";
+                })
+              }
+            >
+              Test this device in 10 seconds
+            </Button>
+          )}
           {message && (
             <p role="status" className="ls-help">
               {message}
@@ -182,20 +222,28 @@ function OwnRow({
   isBusy,
   onSwitch,
   onRepair,
-  sound,
+  controls,
 }: {
   here: Here;
   own: Row | undefined;
   isBusy: boolean;
   onSwitch: (isOn: boolean) => void;
   onRepair: () => void;
-  sound: React.ReactNode;
+  controls: React.ReactNode;
 }) {
   const { name, can } = here;
   const title = /^iP/.test(name) ? `This ${name}` : `This browser, ${name}`;
   if (can === "never") {
     return (
-      <Line name={name} title={title} about="It can't show notifications." />
+      <Line
+        name={name}
+        title={title}
+        about={
+          /^iP/.test(name)
+            ? "Notifications need iOS or iPadOS 16.4 or later and the Home Screen app."
+            : "Notifications unavailable. Try a regular window in Safari, Chrome, Edge or Firefox."
+        }
+      />
     );
   }
   if (can === "not allowed") {
@@ -230,9 +278,9 @@ function OwnRow({
           Repair
         </Button>
       )}
-      {sound}
+      {controls}
       <Switch
-        aria-label={title}
+        aria-label={`Enable notifications on ${title}`}
         checked={own?.isOn ?? false}
         disabled={isBusy}
         onChange={onSwitch}

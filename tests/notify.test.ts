@@ -725,6 +725,58 @@ test("nobody else's devices are read, switched or told", async () => {
   expect(await readDevice()).toMatchObject({ name: "iPhone", isOn: true });
 });
 
+test("a delayed test reaches only the chosen device, checking again after the wait", async () => {
+  const phone = await addDevice();
+  const tablet = await addDevice("iPad");
+  const mac = await addDevice("Chrome on a Mac");
+  const id = app.deviceIdOf(phone.subscription.address);
+  const other = app.deviceIdOf(tablet.subscription.address);
+  await app.actions.testAfterClosing(id);
+  await app.actions.testAfterClosing(other);
+  await app.actions.switchTo(other, false);
+  expect(push.deliveries).toEqual([]);
+  await Bun.sleep(10_100);
+  await until(() => phone.shown().length === 1);
+  expect(phone.shown()[0]).toMatchObject({
+    title: "Test",
+    body: "Notifications get here.",
+    navigate: expect.stringMatching(/\/notifications\/[0-9a-f-]{36}\/open$/),
+  });
+  expect(tablet.shown()).toEqual([]);
+  expect(mac.shown()).toEqual([]);
+}, 20_000);
+
+test("forgetting requires an off device of this owner and prevents remote reactivation", async () => {
+  const phone = await addDevice();
+  const id = app.deviceIdOf(phone.subscription.address);
+  expect(await app.actions.forget(id)).toBe(false);
+  await app.actions.switchTo(id, false);
+  expect(await app.forgetDevice("user_other", id)).toBe(false);
+  expect(await app.actions.forget(id)).toBe(true);
+  await app.actions.switchTo(id, true);
+  expect(await app.listDevices(OWNER)).toEqual([]);
+  expect(await app.sendTest(OWNER, id)).toEqual({
+    sent: 0,
+    failed: 0,
+    deliveries: [],
+  });
+  expect(phone.shown()).toEqual([]);
+});
+
+test("a 404 retires only the tested endpoint", async () => {
+  const phone = await addDevice();
+  const mac = await addDevice("Chrome on a Mac");
+  const id = app.deviceIdOf(phone.subscription.address);
+  phone.answer(() => new Response(null, { status: 404 }));
+  expect(await app.sendTest(OWNER, id)).toMatchObject({ sent: 0, failed: 1 });
+  expect(await app.sendTest(OWNER, id)).toMatchObject({ deliveries: [] });
+  expect(phone.deliveries()).toHaveLength(1);
+  expect(mac.deliveries()).toHaveLength(0);
+  expect(await app.listTargets(OWNER)).toMatchObject([
+    { name: "Chrome on a Mac" },
+  ]);
+});
+
 test("a test goes to every device with a sound, and counts for nothing", async () => {
   const errors = spyOn(console, "error").mockImplementation(() => {});
   const phone = await addDevice();
@@ -804,6 +856,8 @@ test("the page's buttons only work for the owner", async () => {
   const press = () => [
     turnOnHere(browser),
     switchTo(id, false),
+    app.actions.forget(id),
+    app.actions.testAfterClosing(id),
     sendTest(),
     findNews(id, 60),
   ];

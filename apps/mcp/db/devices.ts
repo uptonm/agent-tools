@@ -122,6 +122,18 @@ export async function switchDevice(
     .where(and(one(userId, id), isNotNull(devices.encryptedSubscription)));
 }
 
+/** Forget only a device the owner still has switched off. */
+export async function forgetDevice(
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  const removed = await db()
+    .delete(devices)
+    .where(and(one(userId, id), eq(devices.isOn, false)))
+    .returning({ id: devices.id });
+  return removed.length === 1;
+}
+
 export interface Device {
   readonly id: string;
   readonly name: string;

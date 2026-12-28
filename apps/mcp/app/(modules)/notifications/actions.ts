@@ -1,9 +1,16 @@
 "use server";
 
+import { setTimeout as sleep } from "node:timers/promises";
+import { waitUntil } from "@vercel/functions";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
-import { findUnseen, setDeviceSound, switchDevice } from "../../../db/devices";
+import {
+  findUnseen,
+  forgetDevice,
+  setDeviceSound,
+  switchDevice,
+} from "../../../db/devices";
 import { setNotificationSound } from "../../../db/notification-sounds";
 import { pushKeys } from "../../../notify/keys";
 import { reasonOptions } from "../../../notify/log-entries";
@@ -36,6 +43,27 @@ export async function switchTo(id: string, isOn: boolean): Promise<void> {
   requireKeys();
   await switchDevice(userId, deviceIdSchema.parse(id), z.boolean().parse(isOn));
   showChange();
+}
+
+export async function forget(id: string): Promise<boolean> {
+  const userId = await requireOwner();
+  const removed = await forgetDevice(userId, deviceIdSchema.parse(id));
+  showChange();
+  return removed;
+}
+
+/** Let the owner close the app. Look up the subscription only when sending. */
+export async function testAfterClosing(id: string): Promise<void> {
+  const userId = await requireOwner();
+  requireKeys();
+  const device = deviceIdSchema.parse(id);
+  waitUntil(
+    sleep(10_000)
+      .then(() => sendTest(userId, device))
+      .catch(() =>
+        console.error("Could not send the delayed test notification."),
+      ),
+  );
 }
 
 export async function muteDevice(id: string, muted: boolean): Promise<void> {
