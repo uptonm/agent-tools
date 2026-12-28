@@ -14,6 +14,7 @@ import {
   changeApprovedRun,
   changeRun,
   type Run,
+  recordConflict,
   runIsApproved,
   type Stops,
   takeBack,
@@ -70,8 +71,10 @@ export async function checkWorkerPull(
 ): Promise<string | undefined> {
   if (await isHeld(run.userId, run.plan))
     return "The queue or this plan is paused. Wait for the owner before merging.";
-  if (pull.mergeable === "CONFLICTING")
+  if (pull.mergeable === "CONFLICTING") {
+    await recordConflict(run);
     return "Merge the main branch into your own branch, resolve the conflicts, push, and run the checks again. Then report the pull request again.";
+  }
   if (pull.mergeable === "UNKNOWN")
     return "GitHub is still checking whether this pull request can merge. Report it again once GitHub has an answer.";
   const { verdict } = await checksOf(client, repo, pull.head);

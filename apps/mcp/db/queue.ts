@@ -39,6 +39,7 @@ import {
   tasks,
   workerTaskOrigins,
 } from "./schema/queue";
+import { checkedSession, sessionOf } from "./task-sessions";
 
 export type {
   Difficulty,
@@ -680,6 +681,8 @@ type Row = typeof runs.$inferSelect;
 
 function toRun(row: Row) {
   const {
+    session: _session,
+    fixingAt: _fixingAt,
     encryptedText,
     encryptedQuestion,
     encryptedAnswer,
@@ -996,7 +999,7 @@ export async function finishHandoff(
     version,
   }: Pick<Run, "userId" | "id" | "issueId" | "version">,
   now: Date,
-  release: (run: Run) => Promise<boolean>,
+  release: (run: Run) => Promise<boolean | string>,
 ) {
   await db().transaction(async (transaction) => {
     const [approved] = await transaction
@@ -1017,10 +1020,18 @@ export async function finishHandoff(
       .from(runs)
       .where(pending)
       .for("update");
-    if (!run || !(await release(toRun(run)))) return;
+    if (!run) return;
+    const released = await release(toRun(run));
+    if (!released) return;
+    const session =
+      typeof released === "string"
+        ? run.session
+          ? checkedSession(run.session, released)
+          : sessionOf(released)
+        : undefined;
     await transaction
       .update(runs)
-      .set({ state: "stopped", endedAt: now })
+      .set({ state: "stopped", endedAt: now, session })
       .where(pending);
   });
 }
@@ -1029,10 +1040,11 @@ export async function finishHandoff(
 export async function dispatchRun(
   { userId, id, version }: Pick<Run, "userId" | "id" | "version">,
   launch: () => Promise<string>,
+  machine: { id: string; name: string },
 ): Promise<string | undefined> {
   return db().transaction(async (transaction) => {
     const [ready] = await transaction
-      .select({ id: runs.id })
+      .select({ session: runs.session, destination: runs.startEnvironment })
       .from(runs)
       .where(
         and(
@@ -1044,8 +1056,102 @@ export async function dispatchRun(
         ),
       )
       .for("update");
-    return ready ? launch() : undefined;
+    if (!ready) return;
+    if (ready.destination && ready.destination !== machine.id)
+      throw new Error("The launch destination changed.");
+    if (ready.session) {
+      const saved = checkedSession(ready.session, null);
+      if (saved.environmentId !== machine.id)
+        throw new Error("The launch already belongs to another machine.");
+      return saved.threadId;
+    }
+    const thread = await launch();
+    const session = sessionOf(`${machine.id}/${thread}`, machine.name);
+    await transaction
+      .update(runs)
+      .set({
+        session,
+        pickedUpAt: sql`coalesce(${runs.pickedUpAt}, clock_timestamp())`,
+      })
+      .where(eq(runs.id, id));
+    return thread;
   });
+}
+
+/** Only a launch recorded under the reservation lock can become a working run. */
+export async function confirmDispatch(
+  { userId, id }: Pick<Run, "userId" | "id">,
+  workerRun: string,
+  now: Date,
+) {
+  return db().transaction(async (tx) => {
+    const [row] = await tx
+      .select({ session: runs.session, state: runs.state })
+      .from(runs)
+      .where(and(eq(runs.userId, userId), eq(runs.id, id)))
+      .for("update");
+    if (!row?.session)
+      throw new Error("Dispatch has no recorded task session.");
+    checkedSession(row.session, workerRun);
+    if (row.state === "waits" || row.state === "handoff") {
+      await tx
+        .update(runs)
+        .set({
+          workerRun,
+          ...(row.state === "waits" && {
+            state: "works" as const,
+            pendingLaunches: 0,
+            startDeferred: false,
+            heardAt: now,
+            toldAt: null,
+            cordonedMachines: null,
+          }),
+        })
+        .where(eq(runs.id, id));
+    }
+    return row.state;
+  });
+}
+
+/** Steering and resuming reuse the launch. Older workers predate session
+ * snapshots, so keep their original environment as the machine label. */
+export async function ensureWorkerSession(
+  { userId, id, workerRun }: Pick<Run, "userId" | "id" | "workerRun">,
+  within: Pick<Transaction, "select" | "update"> = db(),
+) {
+  if (!workerRun) throw new Error("Missing task worker.");
+  const where = and(
+    eq(runs.userId, userId),
+    eq(runs.id, id),
+    eq(runs.workerRun, workerRun),
+  );
+  const [row] = await within
+    .select({ session: runs.session })
+    .from(runs)
+    .where(where);
+  if (!row) throw new Error("The worker does not belong to this task run.");
+  if (row.session) checkedSession(row.session, workerRun);
+  else
+    await within
+      .update(runs)
+      .set({ session: sessionOf(workerRun) })
+      .where(and(where, isNull(runs.session)));
+}
+
+export async function recordConflict(run: Run) {
+  const { userId, id } = run;
+  await ensureWorkerSession(run);
+  await db()
+    .update(runs)
+    .set({ fixingAt: sql`coalesce(${runs.fixingAt},clock_timestamp())` })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.state, "works"),
+        isNotNull(runs.workerRun),
+      ),
+    );
 }
 
 const approvalForRun = ({
@@ -1582,7 +1688,16 @@ const isStill = (
 
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
-  Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
+  Omit<
+    Row,
+    | "id"
+    | "userId"
+    | "agentId"
+    | "session"
+    | "workerRun"
+    | "fixingAt"
+    | (typeof WORDS)[Words]
+  >
 > & { readonly [What in Exclude<Words, "text">]?: string | null } & {
   /** Claim it in the same update, only if it is unclaimed or already theirs. */
   readonly agentId?: string;
@@ -1639,9 +1754,6 @@ export async function changeRun(
     .set({
       ...change,
       ...Object.fromEntries(sealed),
-      ...(change.workerRun && {
-        pickedUpAt: sql`coalesce(${runs.pickedUpAt}, clock_timestamp())`,
-      }),
     })
     .where(
       and(
@@ -1785,7 +1897,10 @@ export async function withWorkingRun<Result>(
         ),
       )
       .for("update");
-    if (current) return use(workerRun);
+    if (current) {
+      await ensureWorkerSession({ userId, id, workerRun }, transaction);
+      return use(workerRun);
+    }
   });
 }
 
@@ -1852,10 +1967,21 @@ export async function stopUnsentReader(
 }
 
 /** Ends only the reservation that the obsolete reader's thread lookup checked. */
-export async function stopReservedReader(saved: Run, now: Date) {
+export async function stopReservedReader(
+  saved: Run,
+  now: Date,
+  found?: string,
+) {
   const [reader] = await db()
     .update(runs)
-    .set({ state: "stopped", endedAt: now, pendingLaunches: 0 })
+    .set({
+      state: "stopped",
+      endedAt: now,
+      pendingLaunches: 0,
+      ...(found && {
+        session: sql`coalesce(${runs.session}, ${JSON.stringify(sessionOf(found))}::jsonb)`,
+      }),
+    })
     .where(
       and(
         eq(runs.userId, saved.userId),
