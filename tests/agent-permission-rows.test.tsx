@@ -533,6 +533,15 @@ test("Graphite, artifact storage and local speech appear once under the services
     icon: "database",
   });
   expect(artifacts?.tools).toMatchObject([
+    { name: "artifacts_list", column: "reads", startsOff: true },
+    { name: "artifacts_get", column: "reads", startsOff: true },
+    {
+      name: "artifacts_share",
+      column: "writes",
+      startsOff: true,
+      mostIs: "ask",
+    },
+    { name: "artifacts_revoke_share", column: "writes", startsOff: true },
     { name: "artifacts_provision_r2", startsOff: true, mostIs: "ask" },
   ]);
   const html = renderToStaticMarkup(

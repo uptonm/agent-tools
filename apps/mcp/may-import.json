@@ -1,5 +1,6 @@
 {
   "access": [
+    "artifacts/tool-names",
     "queue/tool-names",
     "auth/caller",
     "auth/mcp-address",
@@ -33,6 +34,7 @@
   ],
   "approvals": [
     "access",
+    "artifacts/tool-names",
     "auth/caller",
     "calls",
     "db",
@@ -48,11 +50,14 @@
     "calls/tool-context",
     "clock/tell",
     "db/artifact-provisioning",
+    "db/artifact-shares",
     "db/connections",
     "packages/catalog",
     "packages/cloudflare/artifact-token",
     "packages/vercel/artifact-variables",
-    "server/settings"
+    "server/own-address",
+    "server/settings",
+    "texts/hidden"
   ],
   "auth": [
     "access",
@@ -65,6 +70,7 @@
   "calls": [
     "access",
     "artifacts/metadata",
+    "artifacts/tool-names",
     "approvals",
     "auth",
     "connect/oauth-tokens",
@@ -215,11 +221,14 @@
     "sign-ins/kind"
   ],
   "messages": [
+    "approvals/as-lines",
     "db/agent-profiles",
     "db/approval-answers",
     "db/messages",
     "decisions/ask",
     "decisions/kind",
+    "decisions/look",
+    "decisions/withdraw",
     "notify/quoted",
     "texts/owner-update"
   ],

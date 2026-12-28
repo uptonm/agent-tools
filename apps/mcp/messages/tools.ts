@@ -6,6 +6,7 @@ import {
 } from "@agent-tools/internal";
 import { z } from "zod";
 import { ASK_TOOL, type Sender } from "../db/messages";
+import { updateMessage, withdrawMessage } from "./manage";
 import { askOwner, sentBy } from "./send";
 import { LONGEST_ANSWER, LONGEST_STEPS, LONGEST_TEXT } from "./words";
 
@@ -74,4 +75,9 @@ const listTool = defineTool({
   run: async (_, context) => ({ messages: await sentBy(senderOf(context)) }),
 });
 
-export const messageTools: readonly Tool[] = [askTool, listTool];
+export const messageTools: readonly Tool[] = [
+  askTool,
+  listTool,
+  withdrawMessage,
+  updateMessage,
+];
