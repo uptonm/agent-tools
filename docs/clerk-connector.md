@@ -1,14 +1,14 @@
 # Building the Clerk connector
 
-For Claude and the threads that build it. What it does and what it refuses is in [the spec](specs/clerk.md), which counts when the two differ. **Not built yet.**
+For Claude and the threads that build it. What it does and what it refuses is in [the spec](specs/clerk.md), which counts when the two differ. **Development went live in [#175](https://github.com/uptonm/agent-tools/pull/175). Production is still planned.**
 
-What this says about Clerk comes from its public pages and the description of its Backend API, version `2026-11-18`, read on December 25, 2026. Nothing was tried with a key. Correct this page when something turns out differently.
+What this says about Clerk comes from its public pages and the description of its Backend API, version `2026-11-18`, read on December 25, 2026. The release tests used a fake Clerk and synthetic keys. Correct this page when something turns out differently.
 
 **Taking a call off the list of what must never exist needs Mike's yes,** and so does a thirteenth call that may exist. A pull request that changes either list says so in its first line.
 
 ## The tasks
 
-Each is one pull request. "Add a connector" in [AGENTS.md](../AGENTS.md#add-a-connector) says what every connector needs, and that isn't repeated here.
+Tasks 1 through 3 shipped together. Tasks 4 and 5 still need Mike’s approval. "Add a connector" in [AGENTS.md](../AGENTS.md#add-a-connector) says what every connector needs, and that isn't repeated here.
 
 |     | Task                                                                  | Done when                                                                                                                             | After                   |
 | --- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
@@ -24,7 +24,7 @@ Tasks 1, 3, 4 and 5 decide who gets in or who may do what, or handle keys. So th
 
 ## The calls that exist
 
-Twelve, all at `https://api.clerk.com/v1`. That address is fixed and no setting. They stand in one list, `packages/clerk/calls.ts`, each with the half that it may go to. The client takes a call from that list and nothing else, and refuses before it sends.
+Nine are live for Development. The table includes the three planned invitation calls, for twelve in all at `https://api.clerk.com/v1`. That address is fixed and no setting. They stand in one list, `packages/clerk/calls.ts`, each with the half that it may go to. The client takes a call from that list and nothing else, and refuses before it sends.
 
 **Why so strict:** the site already has a Production key in its settings, so a second one gives little to somebody who breaks in. What's new is that agents call code that holds such a key. A mistake in that code is the danger.
 
@@ -77,7 +77,7 @@ These lists cover every call of that version. A call that's in none of them is n
 
 ### The test that holds both lists
 
-1. The list in the code is exactly the twelve above, each with its half.
+1. The list in the code is exactly the first nine above, all restricted to Development. Step 2 will need to check all twelve and their halves.
 2. None of them matches a line in the list of what must never exist. That list stands in the test, written out with the reasons, so whoever adds a call reads why.
 3. The pretend Clerk writes down each request. After every tool ran, on Development and on Production, nothing else was asked for, and `DELETE` only ever came with a Development key.
 4. An ID such as `../sign_in_tokens` or `user_1/../../actor_tokens` sends nothing.
