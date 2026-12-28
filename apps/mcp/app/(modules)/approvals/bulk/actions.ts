@@ -80,7 +80,8 @@ export async function bulkWithdraw(
     )
       continue;
     const { plan, repo } = row.shown.details as PlanToStart;
-    if (planFilter && plan !== planFilter && row.about !== planFilter) continue;
+    const [planId] = row.about.split(" ", 1);
+    if (planFilter && plan !== planFilter && planId !== planFilter) continue;
     const requester = await askerOf(row);
     if (requesterFilter && requester?.returnsTo !== requesterFilter) continue;
     items.push({
