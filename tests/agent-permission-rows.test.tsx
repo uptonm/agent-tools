@@ -471,6 +471,7 @@ test("internal permissions follow the sidebar labels, icons and order while reta
       "/usage",
       "/tasks",
       "/specs",
+      "/connectors",
       "/agents",
       "/machines",
       "/notifications",
@@ -482,12 +483,19 @@ test("internal permissions follow the sidebar labels, icons and order while reta
     "usage",
     "tasks",
     "specs",
+    "connectors",
+    "agents",
     "self",
     "machines",
     "messages",
   ]);
   expect(own.map(({ label, icon }) => ({ label, icon }))).toEqual(
-    destinations.map(({ label, icon }) => ({ label, icon })),
+    destinations.flatMap(({ path, label, icon }) => [
+      { label, icon },
+      ...(path === "/agents"
+        ? [{ label: "Agent profile and access", icon }]
+        : []),
+    ]),
   );
   for (const item of own) {
     expect(String(item.id)).toBe(item.service);
