@@ -311,35 +311,41 @@ export default async function TaskPage({
     detail.needsPlanApproval,
     open,
   );
+  const pause = requests.find((row) => row.paused);
   const decision =
-    open && requests.find((row) => row.open && row.runId === open.id)?.id;
+    pause?.id ??
+    (open && requests.find((row) => row.open && row.runId === open.id)?.id);
   const approvalHref = decision ? `/approvals/${decision}` : "/approvals";
   const status = asEpic
     ? `${descendants.filter((child) => child.state === "completed").length} of ${descendants.length} done`
-    : standing
-      ? statusText[standing]
-      : task.state === "completed"
-        ? "Done"
-        : task.isGone || ["canceled", "duplicate"].includes(task.state)
-          ? "Closed"
-          : priority
-            ? "Next free slot"
-            : task.state === "started"
-              ? "In progress"
-              : task.waitsFor.length
-                ? "Blocked"
-                : approved
-                  ? "Approved"
-                  : kind === "Task" && task.state === "unstarted"
-                    ? "Not approved"
-                    : "Backlog";
-  const help = asEpic
-    ? "This approves the exact text and priority of each task shown under Tasks to start. They take the next free slots as they become ready."
-    : kind === "Spike" || kind === "Idea"
-      ? "This puts research in the next free slot. Findings go on the issue in Linear."
-      : approved
-        ? "This gives the task priority for the next free slot."
-        : "This approves the exact text below and gives the task priority for the next free slot.";
+    : pause
+      ? "Paused for you"
+      : standing
+        ? statusText[standing]
+        : task.state === "completed"
+          ? "Done"
+          : task.isGone || ["canceled", "duplicate"].includes(task.state)
+            ? "Closed"
+            : priority
+              ? "Next free slot"
+              : task.state === "started"
+                ? "In progress"
+                : task.waitsFor.length
+                  ? "Blocked"
+                  : approved
+                    ? "Approved"
+                    : kind === "Task" && task.state === "unstarted"
+                      ? "Not approved"
+                      : "Backlog";
+  const help = pause
+    ? "This changes priority. The task still waits for you to release it in Approvals."
+    : asEpic
+      ? "This approves the exact text and priority of each task shown under Tasks to start. They take the next free slots as they become ready."
+      : kind === "Spike" || kind === "Idea"
+        ? "This puts research in the next free slot. Findings go on the issue in Linear."
+        : approved
+          ? "This gives the task priority for the next free slot."
+          : "This approves the exact text below and gives the task priority for the next free slot.";
   const labels = labelChips(detail.linearLabels, detail.routing);
   return (
     <>

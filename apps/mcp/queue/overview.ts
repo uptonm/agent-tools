@@ -20,6 +20,7 @@ import {
   saveSettings,
   stopTaskRun,
 } from "../db/queue";
+import { waitingAbout } from "../decisions/ask";
 import { workerPlaces } from "../machines/worker-machines";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
@@ -59,6 +60,7 @@ import {
   ownersMerge,
   pausedPlans,
   SETTLING,
+  TASK_PAUSED,
 } from "./runs";
 import type { SelectionInputs, WaitingForModel } from "./selection";
 import {
@@ -94,6 +96,7 @@ export type Standing =
   | ("read" | "merging" | "merged" | "your merge")
   | "in line"
   | "waiting for model"
+  | "paused"
   | "blocked"
   | "no yes"
   | "failed twice"
@@ -170,15 +173,23 @@ async function planLines(
   const issueRead = forOwner
     ? repoStatus.then((isOff) => planIssuesOf(userId, projects, isOff))
     : planIssuesOf(userId, projects);
-  const [isOff, { issues, queueCount, hasMore }, yeses, runs, failed, busy] =
-    await Promise.all([
-      repoStatus,
-      issueRead,
-      approvals(userId),
-      listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
-      failedTries(userId),
-      openBuilders(userId),
-    ]);
+  const [
+    isOff,
+    { issues, queueCount, hasMore },
+    yeses,
+    runs,
+    failed,
+    busy,
+    held,
+  ] = await Promise.all([
+    repoStatus,
+    issueRead,
+    approvals(userId),
+    listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
+    failedTries(userId),
+    openBuilders(userId),
+    waitingAbout(userId, TASK_PAUSED),
+  ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
   const running = new Map(own.map((run) => [run.issueId, run]));
@@ -192,6 +203,7 @@ async function planLines(
     const run = running.get(issue.id);
     const stands = run && standOf(run);
     if (stands) return stands;
+    if (held.has(issue.id)) return "paused";
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue, yeses.get(issue.id)?.version)) return "not ready";
     if (!hasCurrentYes(issue, yeses.get(issue.id))) return "no yes";

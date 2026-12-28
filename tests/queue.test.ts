@@ -11805,3 +11805,82 @@ test("A marked Clerk session cannot press Build now or change queue settings", a
     await mock.module(navigationPath, () => navigation);
   }
 });
+
+test("a paused epic child waits through edits and both priority actions until the owner releases it", async () => {
+  await app.set.workers(OWNER, 1);
+  const running = issue("First worker", { priority: 1 });
+  const epic = issue("Site", { state: backlog });
+  const child = issue("Homepage");
+  const sibling = issue("Footer");
+  child.parent = sibling.parent = {
+    id: epic.id,
+    identifier: epic.identifier,
+    title: epic.title,
+  };
+  await startPlan();
+  const tool = "tasks_pause_task";
+  const input = { task: child.identifier, reason: "Which design?" };
+  expect((await asMuse(tool, input)).ok).toBe(false);
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  ok(await asMuse(tool, input));
+  ok(await asMuse(tool, { ...input, reason: "Replacement" }));
+  expect((await asMuse(tool, { ...input, task: running.identifier })).ok).toBe(
+    false,
+  );
+  const held = await waiting("task-paused");
+  expect(held).toHaveLength(1);
+  const id = held[0]?.id ?? "";
+  const { shown, can } = await decisionOf(id);
+  expect(shown.words).toContain(input.reason);
+  expect(can).toMatchObject({ yes: true, no: false });
+  expect(JSON.stringify(ok(await asMuse(LIST)))).toContain('"paused"');
+  child.title = "Updated homepage";
+  await app.startNow(OWNER, epic.id, (await offeredNow(epic)).snapshot);
+  child.title = "Final homepage";
+  await app.startNow(OWNER, child.id, (await offeredNow(child)).snapshot);
+  const call = await machine();
+  ok(
+    await call(REPORT, {
+      run: (await runOf(running)).id,
+      is: "done",
+      words: "Finished",
+    }),
+  );
+  await look();
+  expect(jobs()).toEqual([running.identifier, sibling.identifier]);
+  await app.set.workers(OWNER, 2);
+  await look();
+  expect(await firstOf(child)).toBeUndefined();
+  expect(await say(id, "yes")).toBe("done");
+  expect(jobs()).toEqual([
+    running.identifier,
+    sibling.identifier,
+    child.identifier,
+  ]);
+});
+
+test("a delegated approver cannot release a task paused by someone else", async () => {
+  await app.set.workers(OWNER, 1);
+  issue("First worker", { priority: 1 });
+  const child = issue("Homepage");
+  await startPlan();
+  const other = await addAgent(database, "Akira");
+  await app.changePermissions(OWNER, other, {
+    tool: "tasks_pause_task",
+    setting: "allow",
+  });
+  const agent = await app.findAgent(OWNER, other);
+  if (!agent) throw new Error("Missing agent");
+  ok(
+    await app.callTool(agent, "mcp", "tasks_pause_task", {
+      confirm: true,
+      task: child.identifier,
+      reason: "Review the design",
+    }),
+  );
+  const [held] = await waiting("task-paused");
+  expect(await delegateDecision(held?.id ?? "", "yes")).toMatchObject({
+    isError: true,
+  });
+  expect(await waiting("task-paused")).toEqual([held]);
+});

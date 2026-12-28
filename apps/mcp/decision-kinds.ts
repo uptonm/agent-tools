@@ -14,6 +14,7 @@ import {
   runAsks,
   startPlan,
 } from "./queue/kinds";
+import { taskPaused } from "./queue/pause-task";
 import {
   FAILED_TWICE,
   MERGE_YOURSELF,
@@ -21,6 +22,7 @@ import {
   READ_TWICE,
   RUN_ASKS,
   START_PLAN,
+  TASK_PAUSED,
   WORKER_UPDATE,
 } from "./queue/runs";
 import { SPEC_ACCEPTED } from "./repo-texts/review";
@@ -36,6 +38,7 @@ import { specs } from "./repo-texts/specs";
 export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
   specs: specs.decision,
   [SPEC_ACCEPTED]: { show: async () => undefined },
+  [TASK_PAUSED]: taskPaused,
   [START_PLAN]: startPlan as DecisionKind,
   [QUESTION]: questionKind,
   [TASK]: taskKind,

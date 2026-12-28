@@ -59,6 +59,14 @@ export interface LookedUp extends Decision {
 export function delegatedChoices(decision: LookedUp) {
   const { can } = decision;
   const noWords = kindOf(decision)?.noWords;
+  if (kindOf(decision)?.ownerOnly)
+    return {
+      yes: false,
+      no: false,
+      choice: false,
+      answer: false,
+      reason: false,
+    };
   return {
     yes: can.yes,
     no: can.no && noWords !== "answer",

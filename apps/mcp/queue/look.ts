@@ -54,7 +54,7 @@ import {
   stopping,
   waitingFor,
 } from "../db/queue";
-import { ask, isUnfinished } from "../decisions/ask";
+import { ask, isUnfinished, waitingAbout } from "../decisions/ask";
 import { workerMachines } from "../machines/worker-machines";
 import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
@@ -98,6 +98,7 @@ import {
   RUN_STATES,
   refuseStart,
   retireWaitingReader,
+  TASK_PAUSED,
   TASKS,
   tellWorker,
   unreviewedReportOf,
@@ -712,7 +713,16 @@ async function begin(
       routing: { ...labels.routing, choice },
     };
     // The run is saved before anything starts, and Linear says no to a second taker.
-    const reserved = await addTaskRun(userId, yes, labels, run);
+    const reserved = await addTaskRun(
+      userId,
+      yes,
+      labels,
+      run,
+      async (transaction) =>
+        (await waitingAbout(userId, TASK_PAUSED, transaction, issue.id)).has(
+          issue.id,
+        ),
+    );
     if (reserved === "changed") continue;
     if (reserved === "passed") return "passed";
     const startIssue = observed.state === "backlog" ? startBacklog : start;
@@ -828,10 +838,12 @@ async function fill(
     }
   }
   // The owner's yes stands for the text that the issue has now, and this read is the one that a worker gets.
+  const held = await waitingAbout(userId, TASK_PAUSED);
   let line = issues.filter(
     (issue) =>
       couldStart(issue, yeses.get(issue.id)?.version) &&
       !busy.has(issue.id) &&
+      !held.has(issue.id) &&
       !paused.has(issue.plan ?? "") &&
       hasCurrentYes(issue, yeses.get(issue.id)),
   );
