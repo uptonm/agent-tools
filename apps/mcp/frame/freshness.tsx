@@ -12,6 +12,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { syncAppBadge } from "./app-badge";
 import {
   dialogOpen,
   PAGE_SCROLLER,
@@ -111,7 +112,7 @@ function fieldValue(field: Element) {
   return field.textContent;
 }
 
-export function useFreshness({ pollPage = true } = {}) {
+export function useFreshness({ pollPage = true, appBadge = false } = {}) {
   const router = useRouter();
   const path = usePathname();
   const current = useRef<View | undefined>(undefined);
@@ -407,6 +408,7 @@ export function useFreshness({ pollPage = true } = {}) {
           throw new Error();
         if (stopped || document.hidden || request.signal.aborted) return;
         setCount(waiting);
+        if (appBadge) void syncAppBadge(waiting);
         setPaused(paused);
         last = performance.now();
         delay = POLL_MS;
@@ -534,7 +536,7 @@ export function useFreshness({ pollPage = true } = {}) {
       document.removeEventListener("beforeinput", remember, true);
       document.removeEventListener("submit", submit, true);
     };
-  }, [path, pollPage, router]);
+  }, [appBadge, path, pollPage, router]);
 
   const refresh = useCallback(() => retry.current(), []);
   const refreshing = busy || requested;
