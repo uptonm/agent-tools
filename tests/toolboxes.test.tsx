@@ -67,7 +67,12 @@ async function loadApp() {
   real = { own: [...list.ownToolboxes], all: [...list.toolboxes] };
   await mock.module("../apps/mcp/toolboxes", () => ({
     ...list,
-    ownToolboxes: [notebook],
+    ownToolboxes: [
+      notebook,
+      ...real.own.filter(
+        ({ service }) => service === "activity" || service === "usage",
+      ),
+    ],
     toolboxes: [...real.all, notebook],
   }));
   const clerk = await import("../apps/mcp/auth/clerk");
@@ -343,6 +348,7 @@ function problemsIn(list: readonly OwnToolbox[]): string[] {
 
 test("the site's own parts keep the rules, and its list is the connectors and then them", () => {
   expect(real.own.map(({ service }) => service)).toEqual([
+    "activity",
     "artifacts",
     "approvals",
     "machines",
@@ -350,6 +356,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "self",
     "tasks",
     "specs",
+    "usage",
   ]);
   const local = real.all.filter(({ tools }) =>
     tools.some((tool) => tool.onCallingMachine),
@@ -360,6 +367,8 @@ test("the site's own parts keep the rules, and its list is the connectors and th
 });
 
 test.each([
+  ["activity", "activity", "activity_list,activity_get"],
+  ["usage", "usage", "usage_get"],
   ["machines", "machines", "machines_set_cordon,machines_drain_machine"],
   [
     "agent-tools",
@@ -1284,4 +1293,155 @@ test("the words about it are its own: the list, the title, the note on the phone
     await render(<app.Paused userId={OWNER} since={new Date()} />),
   );
   expect(card).toContain("Tear out a note in Notebook, by");
+});
+
+test("Activity counts match the page and a sparse cursor reaches older calls", async () => {
+  const agent = await agentWith("off", "off", {
+    part: "activity",
+    column: "reads",
+    setting: "allow",
+  });
+  const older = await addAgent(database, "Ledger agent");
+  const other = "another-synthetic-owner";
+  const {
+    rows: [foreign],
+  } = await database.query(
+    "insert into activity (user_id, agent_id, tool, duration_ms) values ($1, $2, $3, 0) returning id",
+    [other, older, LIST],
+  );
+  const { rows: matching } = await database.query<{ id: string }>(
+    `insert into activity (user_id, agent_id, via, tool, input, duration_ms, created_at)
+     select $1, $2, 'mcp', $3, '{"text":"private-ledger-marker"}', 11,
+       date_trunc('second', now()) - interval '1 minute' + (n / 2) * interval '1 microsecond'
+     from generate_series(1, 6) as n returning id`,
+    [OWNER, older, LIST],
+  );
+  await database.query(
+    `insert into activity (user_id, agent_id, via, tool, duration_ms)
+     select $1, $2, 'mcp', $3, 5 from generate_series(1, 102)`,
+    [OWNER, agent.id, LIST],
+  );
+
+  const page = read(
+    await render(
+      await app.ActivityPage({
+        searchParams: Promise.resolve({ via: "mcp", connector: NOTEBOOK }),
+      }),
+    ),
+  );
+  expect(page).toContain("100 calls");
+  const recent = await agent.call("activity_list", {
+    via: "mcp",
+    connector: NOTEBOOK,
+  });
+  expect(recent).toMatchObject({
+    ok: true,
+    output: { recentCounts: { matching: 100, reads: 100, writes: 0 } },
+  });
+
+  const seen = new Set<string>();
+  let after: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const result = await agent.call("activity_list", {
+      actor: older,
+      tool: LIST,
+      limit: 2,
+      ...(after && { after }),
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    const { calls, next, hasMore } = result.output as {
+      calls: { id: string }[];
+      next: string | null;
+      hasMore: boolean;
+    };
+    if (page === 0) expect(calls).toEqual([]);
+    expect(hasMore).toBe(next !== null);
+    for (const { id } of calls) {
+      expect(seen.has(id)).toBe(false);
+      seen.add(id);
+    }
+    if (!next) break;
+    after = next;
+  }
+  expect(seen).toEqual(new Set(matching.map(({ id }) => id)));
+
+  const call = await agent.call("activity_get", { id: matching[0]?.id });
+  expect(call).toMatchObject({
+    ok: true,
+    output: {
+      call: {
+        agentId: older,
+        actorName: "Ledger agent",
+        tool: LIST,
+        outcome: "done",
+        durationMs: 11,
+      },
+    },
+  });
+  expect(messageOf(call)).not.toContain("private-ledger-marker");
+  expect(codeOf(await agent.call("activity_get", { id: foreign?.id }))).toBe(
+    "not_found",
+  );
+});
+
+test("Activity and Usage reads start Off and Ask shows only the exact answer after approval", async () => {
+  const agent = await agentWith("allow", "ask");
+  expect(codeOf(await agent.call("activity_list"))).toBe("not_allowed");
+  expect(codeOf(await agent.call("usage_get"))).toBe("not_allowed");
+  const approval = requestIn(
+    await agent.call(DELETE, { confirm: true, number: 1 }),
+  );
+  const {
+    rows: [{ id }],
+  } = await database.query("select id from activity where approval_id = $1", [
+    approval,
+  ]);
+  await agent.set(
+    "allow",
+    "ask",
+    { part: "activity", column: "reads", setting: "ask" },
+    { part: "usage", column: "reads", setting: "ask" },
+  );
+  const asked = await agent.call("activity_get", { id });
+  expect(codeOf(asked)).toBe("approval_required");
+  expect(messageOf(asked)).not.toContain(approval);
+  const request = requestIn(asked);
+  const saved = await app.readRequest(OWNER, request);
+  if (!saved) throw new Error("Expected an Activity approval.");
+  const shown = await app.describeRequest(saved);
+  expect(shown?.answer).toMatchObject({
+    call: {
+      id,
+      outcome: "waiting",
+      approval: { id: approval, href: `/approvals/${approval}` },
+    },
+  });
+
+  // Changing the original call after the owner sees the answer invalidates that approval.
+  await app.deny(OWNER, approval);
+  expect(await app.approve(OWNER, request, shown?.seen ?? "")).toEqual({
+    status: "changed",
+  });
+  const newer = await app.describeRequest(saved);
+  expect(await app.approve(OWNER, request, newer?.seen ?? "")).toMatchObject({
+    status: "done",
+  });
+  expect(await app.getAnswer(await agent.caller(), { request })).toMatchObject({
+    ok: true,
+    output: newer?.answer as object,
+  });
+  expect(codeOf(await agent.call("usage_get"))).toBe("approval_required");
+
+  await agent.set("allow", "ask", {
+    part: "usage",
+    column: "reads",
+    setting: "allow",
+  });
+  expect(await agent.call("usage_get")).toMatchObject({
+    ok: true,
+    output: {
+      limits: { status: "setup" },
+      spend: { status: "unavailable", reason: "no-address" },
+    },
+  });
 });

@@ -1,5 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { activityAnswer, activityTools } from "./activity/tools";
 import { listTools } from "./agent-tools/catalog";
 import { updateProfile } from "./agent-tools/profile";
 import { requestAccess } from "./agent-tools/request";
@@ -10,6 +11,7 @@ import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
+import { usageAnswer, usageTools } from "./usage/tools";
 
 /**
  * A part of Agent Tools itself with tools for agents, such as its tasks. It's
@@ -100,6 +102,16 @@ const ownToolbox = ({ tools, ...entry }: OwnEntry): OwnToolbox => ({
 /** The parts of Agent Tools itself that have tools. A new one goes here, and nowhere else. */
 const entries: readonly OwnEntry[] = [
   {
+    service: "activity",
+    label: "Activity",
+    about: "Read the call ledger, outcomes, latency and approval links",
+    icon: "activity",
+    readsShow:
+      "call metadata for all your agents and machines, including tools that are off for this agent",
+    answerToShow: (...call) => activityAnswer(...call),
+    tools: () => activityTools,
+  },
+  {
     service: "artifacts",
     label: "Artifacts",
     about: "Set up private Cloudflare R2 storage for artifacts on Vercel",
@@ -167,6 +179,16 @@ const entries: readonly OwnEntry[] = [
     readsShow: "the specs you approved in every repo, also while GitHub is off",
     writesChange: "GitHub by opening a draft pull request after your approval",
     tools: () => specTools,
+  },
+  {
+    service: "usage",
+    label: "Usage",
+    about: "Read provider plan limits, usage estimates and token breakdowns",
+    icon: "activity",
+    readsShow:
+      "provider limits and estimated costs and usage across your connected T3 Code sources",
+    answerToShow: (...call) => usageAnswer(...call),
+    tools: () => usageTools,
   },
 ];
 

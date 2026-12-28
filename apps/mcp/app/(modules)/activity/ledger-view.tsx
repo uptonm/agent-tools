@@ -1,6 +1,15 @@
 import { Button, Card, Icon, TextLink } from "@agent-tools/design-kit";
 import { REQUEST_ACCESS } from "../../../access/requested";
 import {
+  attentionTo,
+  breakdown,
+  daysOf,
+  type Entry,
+  groupDay,
+  type totalsOf,
+} from "../../../activity/ledger";
+import { activityHref, type Chosen } from "../../../activity/selection";
+import {
   Actor,
   Bar,
   ConnectorMark,
@@ -9,16 +18,7 @@ import {
   OutcomeBadge,
   Relative,
 } from "./call-row";
-import {
-  attentionTo,
-  breakdown,
-  daysOf,
-  type Entry,
-  groupDay,
-  type totalsOf,
-} from "./ledger";
 import styles from "./page.module.css";
-import { activityHref, type Chosen } from "./selection";
 
 export const countWords = (count: number, singular: string) =>
   `${count} ${singular}${count === 1 ? "" : "s"}`;

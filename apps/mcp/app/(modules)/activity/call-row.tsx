@@ -1,6 +1,18 @@
 import { AppIconTile, Badge, TextLink } from "@agent-tools/design-kit";
 import { Fragment } from "react";
 import { REQUEST_ACCESS } from "../../../access/requested";
+import {
+  type Call,
+  type Entry,
+  isAnswered,
+  ledgerOf,
+} from "../../../activity/ledger";
+import {
+  activityQuery,
+  type Chosen,
+  type Outcome,
+  verdict,
+} from "../../../activity/selection";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { Via } from "../../../db/schema/activity";
 import {
@@ -14,17 +26,8 @@ import { Name, UntrustedLine } from "../../untrusted";
 import { DelegatedBy } from "../approvals/delegation";
 import { taskAddress } from "../tasks/task-address";
 import styles from "./call-row.module.css";
-import {
-  type Call,
-  type Entry,
-  isAnswered,
-  ledgerOf,
-  type Outcome,
-  verdict,
-} from "./ledger";
-import { activityQuery, type Chosen } from "./selection";
 
-export type { Call } from "./ledger";
+export type { Call } from "../../../activity/ledger";
 
 export const VIA: Record<Via, { label: string; icon: string }> = {
   cli: { label: "CLI", icon: "terminal" },

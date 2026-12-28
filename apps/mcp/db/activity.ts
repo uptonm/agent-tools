@@ -115,6 +115,9 @@ export async function countWeek(userId: string, agentId: string) {
   return { calls, asked: requests?.asked ?? 0, denied: requests?.denied ?? 0 };
 }
 
+/** Exact database position. JavaScript dates lose the sub-millisecond digits. */
+export type CallPosition = { at: string; id: string };
+
 /** Which calls to list. */
 export interface Wanted {
   /** Maximum number of recent calls to return. */
@@ -134,6 +137,7 @@ export interface Wanted {
   tool?: string | undefined;
   from?: Date | undefined;
   through?: Date | undefined;
+  after?: CallPosition | undefined;
 }
 
 /** The last 100 calls that are wanted. */
@@ -152,6 +156,7 @@ export function listCalls(
     tool,
     from,
     through,
+    after,
   }: Wanted = {},
 ) {
   return db()
@@ -178,6 +183,8 @@ export function listCalls(
       taskIssueId: runs.issueId,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,
+      positionAt: sql<string>`to_char(${activity.createdAt} at time zone 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
     })
     .from(activity)
     .leftJoin(machines, eq(machines.id, activity.machineId))
@@ -208,6 +215,8 @@ export function listCalls(
         tool !== undefined ? eq(activity.tool, tool) : undefined,
         from && gte(activity.createdAt, from),
         through && lte(activity.createdAt, through),
+        after &&
+          sql`(${activity.createdAt}, ${activity.id}) < (${after.at}::timestamptz, ${after.id}::uuid)`,
         via && eq(activity.via, via),
         connectors &&
           (connectors.length > 0

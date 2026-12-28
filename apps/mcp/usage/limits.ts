@@ -1,7 +1,7 @@
 import { ToolError } from "@agent-tools/internal";
 import { t3Code, usageLimits } from "@agent-tools/t3-code";
 import { z } from "zod";
-import { callOnHomeBox } from "../../../home-box/call";
+import { callOnHomeBox } from "../home-box/call";
 
 const timestamp = z.iso.datetime({ offset: true });
 const report = z.object({
