@@ -42,24 +42,22 @@ test("only reviewed catalog calls can bind the personal sender, without aliases 
   );
   expect(modes).toHaveLength(44);
   expect(modes.map((t) => t.name).sort()).toEqual([...personalNames].sort());
-  for (const tool of modes) {
-    expect(tool.hasPreview).toBe(false);
-    const scope = tool.name.includes("_packages_")
-      ? tool.name.includes("_delete_")
-        ? "read:packages, delete:packages"
-        : tool.name.includes("_restore_")
-          ? "read:packages, write:packages"
-          : "read:packages"
-      : tool.name.includes("_projects_")
-        ? "project"
-        : tool.name.includes("_codespaces_")
-          ? "codespace"
-          : tool.name.includes("_billing_")
-            ? "user"
-            : tool.name.includes("notifications")
-              ? "notifications"
-              : "repo";
-    expect(tool.apiDetails?.personalScopes).toBe(scope);
+  for (const [pattern, scope, count] of [
+    [/_notifications/, "notifications", 2],
+    [/_codespaces_/, "codespace", 6],
+    [/_projects_/, "project", 12],
+    [/_billing_/, "user", 4],
+    [/_packages_delete_/, "read:packages, delete:packages", 4],
+    [/_packages_restore_/, "read:packages, write:packages", 4],
+    [/_packages_(get|list)_/, "read:packages", 10],
+    [/_list_(watchers|stargazers)_/, "repo", 2],
+  ] as const) {
+    const group = modes.filter((tool) => pattern.test(tool.name));
+    expect(group).toHaveLength(count);
+    for (const tool of group) {
+      expect(tool.hasPreview).toBe(false);
+      expect(tool.apiDetails?.personalScopes).toBe(scope);
+    }
   }
   const retired = catalog.tools.filter(
     (t) => t.apiDetails?.authentication === "Retired",
@@ -69,6 +67,8 @@ test("only reviewed catalog calls can bind the personal sender, without aliases 
     expect(() => tool.check(input)).toThrow("retired Source Imports");
   for (const call of [
     { ...notifications, name: languages.name },
+    { ...stargazers, name: "github_api_missing_review" },
+    { ...notifications, needs: ["repo"] },
     { ...notifications, method: "PUT" as const },
     { ...notifications, path: languages.path },
     { ...notifications, before: notifications },
@@ -104,6 +104,7 @@ test("only reviewed catalog calls can bind the personal sender, without aliases 
     { path: target.replace("widgets", "%77idgets") },
     { headers: { aUtHoRiZaTiOn: "fake" } },
     { body: "{}" },
+    { query: new URLSearchParams("page=9") },
   ])
     await expect(bound({ ...request, ...changed }, context)).rejects.toThrow();
   await expect(
@@ -128,6 +129,7 @@ test("permission gates, credential isolation and rotation during an approved not
   let sentHeaders: Record<string, string> = {};
   let collaborator = false;
   let accountType = "User";
+  let markBody: BodyInit | null | undefined;
   const stargazerSends: string[] = [];
   const consoleError = spyOn(console, "error");
   const consoleWarn = spyOn(console, "warn");
@@ -162,6 +164,7 @@ test("permission gates, credential isolation and rotation during an approved not
         url.pathname.endsWith("/languages") ||
         auth.startsWith("Bearer ghp_")
       ) {
+        if (init?.method === "PUT") markBody = init.body;
         sends.push(
           [
             url.origin,
@@ -566,6 +569,12 @@ test("permission gates, credential isolation and rotation during an approved not
         setting: "allow",
         since: route.since,
       });
+      if (route.path.startsWith("/users/") || route.path.startsWith("/orgs/")) {
+        const key =
+          "user_id" in args ? "user_id" : "org" in args ? "org" : "username";
+        expect((await call(route, { ...args, [key]: "other" })).ok).toBe(false);
+        expect(sends).toEqual([]);
+      }
       const result = await call(route, args);
       scan(result);
       expect(result, route.name).toMatchObject({ ok: true });
@@ -576,6 +585,34 @@ test("permission gates, credential isolation and rotation during an approved not
         `https://api.github.com ${path} ${route.method} manual personal`,
       ]);
     }
+    expect(markBody).toBe(
+      JSON.stringify({ last_read_at: "2026-01-01T00:00:00Z" }),
+    );
+    // A change on Ask must never issue the generated GET preview. Replacing
+    // its credential cancels the waiting call, even with identical token text.
+    const mark = catalog.api.calls.find(
+      (c) => c.path === path && c.method === "PUT",
+    );
+    if (!mark) throw new Error("missing mark-read tool");
+    await changePermissions(OWNER, agentId, {
+      tool: mark.name,
+      setting: "ask",
+      since: mark.since,
+    });
+    const markInput = { ...input, confirm: true };
+    const waiting = requestIn(await call(mark, markInput));
+    const prior = await readRequest(OWNER, waiting);
+    if (!prior) throw new Error("missing write approval");
+    const review = await describeRequest(prior);
+    if (!review) throw new Error("missing write description");
+    expect(sends).toEqual([]);
+    expect(
+      await changePersonalToken(OWNER, await personalVersion(OWNER), values),
+    ).toBe(true);
+    expect((await readRequest(OWNER, waiting))?.status).toBe("cancelled");
+    const stale = await approve(OWNER, waiting, review.seen);
+    expect("result" in stale && stale.result?.ok).toBeFalsy();
+    expect(sends).toEqual([]);
     const log = await database.query(
       "select input->>'Authentication' as mode, agent_id from activity where error_code is null",
     );

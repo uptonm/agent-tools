@@ -51,11 +51,24 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 ### GitHub repository notifications
 
-**List repository notifications for the authenticated user** is the only live personal-token route. The owner supplies a classic token with the `notifications` scope. They may leave the expiry date blank or enter a date within the next 30 days. Agent Tools shows whether a date was saved and blocks the token when that date arrives. GitHub still decides whether the token is valid. The App checks that the repo belongs to its installation and that its ID is switched on. Every other GitHub tool stays on the App. Neither credential substitutes for the other.
+The owner adds a classic personal access token in Connectors → GitHub. Only the owner enters it. They may leave the expiry date blank or enter a date within the next 30 days. Agent Tools shows whether a date was saved and blocks the token when that date arrives. GitHub still decides whether the token is valid.
+
+| Calls using the personal token | Classic scopes |
+| --- | --- |
+| List repository notifications and mark them read | `notifications` |
+| List stargazers and subscribers | `repo` |
+| Authenticated-user Codespaces on a repository or pull request | `codespace` |
+| User Projects | `project` |
+| User billing reports | `user` |
+| Read organization and user Packages, including Docker migration conflicts | `read:packages` |
+| Restore packages or versions | `read:packages`, `write:packages` |
+| Delete packages or versions | `read:packages`, `delete:packages` |
+
+The installation must match the target account and have a repository switched on. For a repository call the App checks the selected repository’s ID. Each personal-token tool has a reviewed method, path, effect and scope requirement. Approvals show the proposed request without sending a separate preview. Other live tools use the App. Neither credential substitutes for the other.
 
 The agent’s access still decides first. Ask needs a current token before it creates a request. Replacing or disconnecting the token invalidates that approval. Approvals show which credential the tool will use and Activity records which it used alongside the caller.
 
-The dual-auth expansion covers notification changes, user Codespaces, user Projects, Packages, user Billing reports, and repository stargazer and subscriber lists. The expansion is tracked in [UPT-501](https://linear.app/uptonm/issue/UPT-501), with enrollment scope verification in [UPT-502](https://linear.app/uptonm/issue/UPT-502) and rollout verification in [UPT-503](https://linear.app/uptonm/issue/UPT-503). GitHub retired the Source Imports endpoints.
+Routing is tracked in [UPT-501](https://linear.app/uptonm/issue/UPT-501), with enrollment scope verification in [UPT-502](https://linear.app/uptonm/issue/UPT-502) and rollout verification in [UPT-503](https://linear.app/uptonm/issue/UPT-503). GitHub retired the Source Imports endpoints.
 
 ## Secrets
 

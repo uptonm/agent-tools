@@ -30,8 +30,9 @@ export async function artifactConnectionVersion(userId: string) {
 }
 
 /** Pair the approval fingerprint and the exact token version from one metadata read. */
-export async function notificationsVersion(
+export async function githubPersonalVersion(
   userId: string,
+  tool: string,
   apiVersion?: number,
 ) {
   const [{ versionOf }, metadata] = await Promise.all([
@@ -48,6 +49,8 @@ export async function notificationsVersion(
     connection: JSON.stringify([
       ...versionOf("github"),
       "Personal access token",
+      tool,
+      personalRoute(tool),
       version ?? null,
       ...(apiVersion === undefined ? [] : [apiVersion]),
     ]),
@@ -72,7 +75,7 @@ export async function connectionVersion(
   if (service === "artifacts")
     return (await artifactConnectionVersion(userId)).version;
   if (service === "github" && tool && personalRoute(tool))
-    return (await notificationsVersion(userId, apiVersion)).connection;
+    return (await githubPersonalVersion(userId, tool, apiVersion)).connection;
   if (tool === "connectors_update_settings")
     return (await settingsVersion(userId)).version;
   const { versionOf } = await versionParts(userId);

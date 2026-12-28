@@ -1,6 +1,6 @@
 import { personalRoute, retiredImport } from "@agent-tools/github";
 import { type Tool, ToolError } from "@agent-tools/internal";
-import { notificationsVersion } from "../approvals/connection-version";
+import { githubPersonalVersion } from "../approvals/connection-version";
 import { readNotificationsToken } from "../db/github-notifications-token";
 import { observePersonalToken } from "../db/github-personal";
 import {
@@ -30,8 +30,9 @@ export async function notificationsContext(
       "not_allowed",
       "The GitHub personal token route changed.",
     );
-  const { connection, metadata, version } = await notificationsVersion(
+  const { connection, metadata, version } = await githubPersonalVersion(
     userId,
+    tool.name,
     tool.fromApi.since,
   );
   if (!version)

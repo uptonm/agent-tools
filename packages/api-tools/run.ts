@@ -178,9 +178,10 @@ export async function runApi(
   context: ToolContext,
   extraRedactions?: Pick<Redactions, "marks" | "values">,
 ): Promise<unknown> {
-  const request = requestOf(api, call, values);
-  const dispatch =
-    api.bindSend?.(call, values, () => request) ?? api.send.bind(api);
+  let built: ApiRequest | undefined;
+  const build = () => (built ??= requestOf(api, call, values));
+  const dispatch = api.bindSend?.(call, values, build) ?? api.send.bind(api);
+  const request = build();
   if (await api.own?.(request, context, call.effect)) {
     throw new ToolError(
       "not_allowed",

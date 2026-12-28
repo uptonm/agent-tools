@@ -59,6 +59,7 @@ export function bindPersonal(
   if (entry.path.startsWith("/repos/"))
     parseRepo(`${values.owner}/${values.repo}`);
   const expected = requestOf?.();
+  const body = expected?.body;
   const query = expected?.query.toString() ?? "";
   return (request: ApiRequest) => {
     if (
@@ -68,7 +69,7 @@ export function bindPersonal(
       request.path !== path ||
       request.headers ||
       request.media !== call.media ||
-      request.body !== expected?.body ||
+      request.body !== body ||
       request.query.toString() !== query
     )
       refuseRoute();
