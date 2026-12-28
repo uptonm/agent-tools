@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { seal, unseal } from "@agent-tools/internal";
+import { seal, ToolError, unseal } from "@agent-tools/internal";
 import {
   and,
   desc,
@@ -794,6 +794,31 @@ export async function withdrawPlan(
   check?: SaveDelegation,
   replacement?: { id: ReturnType<typeof randomUUID>; context: unknown },
 ) {
+  if (decision.kind !== "start-plan") return false;
+  return retireDecision(
+    decision,
+    shown,
+    withdrawal,
+    check,
+    replacement && {
+      ...replacement,
+      kind: decision.kind,
+      about: decision.about,
+      title: decision.title,
+      askedBy: decision.askedBy,
+    },
+  );
+}
+
+/** Retires the exact waiting decision and saves any successor in the same transaction. */
+export async function retireDecision(
+  decision: Decision,
+  shown: unknown,
+  withdrawal: Withdrawal,
+  check?: SaveDelegation,
+  replacement?: ToSave & { id: ReturnType<typeof randomUUID> },
+  alongside?: (transaction: Transaction) => Promise<void>,
+) {
   return db().transaction(async (transaction) => {
     if (check) await check(transaction);
     const moved = await move(
@@ -817,7 +842,7 @@ export async function withdrawPlan(
         ),
       },
       and(
-        eq(decisions.kind, "start-plan"),
+        eq(decisions.kind, decision.kind),
         eq(decisions.about, decision.about),
         withdrawal.actor && decision.askedBy && "agentId" in decision.askedBy
           ? sql`${decisions.askedBy}->>'agentId' = ${decision.askedBy.agentId}`
@@ -828,24 +853,19 @@ export async function withdrawPlan(
       ),
       transaction,
     );
-    if (moved && replacement) {
+    if (!moved) return false;
+    if (replacement) {
       const saved = await saveDecisionIn(
         transaction,
         decision.userId,
-        {
-          kind: decision.kind,
-          about: decision.about,
-          title: decision.title,
-          askedBy: decision.askedBy,
-          context: replacement.context,
-          supersedes: decision.id,
-        },
+        { ...replacement, supersedes: decision.id },
         replacement.id,
       );
       if (!saved.isNew)
-        throw new Error("A different plan request already waits.");
+        throw new ToolError("invalid_input", "That replacement already waits.");
     }
-    return moved;
+    await alongside?.(transaction);
+    return true;
   });
 }
 

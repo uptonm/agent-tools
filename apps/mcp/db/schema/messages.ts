@@ -6,10 +6,18 @@ import { time } from "./time";
  * `waiting` until the owner has seen to it. Then `done` for a task, or
  * `declined` when they won't do it, and `answered` for a question. `ended` when
  * none of these will come: the owner disconnected the agent, or dropped an
- * answer that couldn't be saved. Acknowledgments are `recorded` without waiting.
+ * answer that couldn't be saved. Senders can withdraw or supersede a waiting
+ * message. Acknowledgments are `recorded` without waiting.
  */
 export type MessageStatus =
-  "waiting" | "done" | "declined" | "answered" | "ended" | "recorded";
+  | "waiting"
+  | "done"
+  | "declined"
+  | "answered"
+  | "ended"
+  | "recorded"
+  | "withdrawn"
+  | "superseded";
 
 /** What agents ask the owner to do or to answer. Each has a decision with the same ID. */
 export const messagesToOwner = pgTable(

@@ -520,7 +520,12 @@ async function agent() {
 }
 
 const grant = (setting: "ask" | "allow" = "ask") =>
-  app.changePermissions(OWNER, agentId, { tool: TOOL, setting });
+  app.changePermissions(
+    OWNER,
+    agentId,
+    { part: "artifacts", column: "reads", setting: "allow" },
+    { tool: TOOL, setting },
+  );
 const viaCli = async () =>
   app.dispatchTool(await agent(), "cli", TOOL, CONFIRM);
 
@@ -549,7 +554,17 @@ test("the artifact toolbox loads when any of its files is imported first", async
       file,
       exit: child.exitCode,
       output: child.stdout.toString().trim(),
-    }).toEqual({ file, exit: 0, output: TOOL });
+    }).toEqual({
+      file,
+      exit: 0,
+      output: [
+        "artifacts_list",
+        "artifacts_get",
+        "artifacts_share",
+        "artifacts_revoke_share",
+        TOOL,
+      ].join(),
+    });
   }
 });
 

@@ -267,6 +267,7 @@ export function cancelMessages(
 /** One of an agent's own messages, and what came of it. */
 export interface SentMessage extends MessageWords, MessageAnswer {
   readonly id: string;
+  readonly digest: string;
   readonly status: MessageStatus;
   readonly createdAt: Date;
   readonly changedAt: Date;
@@ -292,6 +293,7 @@ export async function listSent({
     .limit(MOST_LISTED);
   return rows.map((row) => ({
     id: row.id,
+    digest: row.digest,
     status: row.status,
     createdAt: row.createdAt,
     changedAt: row.changedAt,
@@ -306,4 +308,26 @@ export async function tidyMessages(): Promise<void> {
   await db()
     .delete(messagesToOwner)
     .where(and(ne(status, "waiting"), sql`${changedAt} < ${monthAgo}`));
+}
+
+/** Ends the sender's exact message alongside its decision, keeping the original words. */
+export async function retireMessage(
+  transaction: Transaction,
+  message: Pick<Row, "userId" | "agentId" | "id" | "digest">,
+  status: "withdrawn" | "superseded",
+) {
+  const [saved] = await transaction
+    .update(messagesToOwner)
+    .set({ status, changedAt: now })
+    .where(
+      and(
+        one(message),
+        eq(messagesToOwner.agentId, message.agentId),
+        eq(messagesToOwner.digest, message.digest),
+        eq(messagesToOwner.status, "waiting"),
+      ),
+    )
+    .returning({ id: messagesToOwner.id });
+  if (!saved)
+    throw new ToolError("invalid_input", "The message no longer waits.");
 }

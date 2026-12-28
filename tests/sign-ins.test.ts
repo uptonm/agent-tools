@@ -1799,6 +1799,8 @@ const WITHOUT_SIGN_IN: Record<string, string> = {
     "The answer to that, for the token that asked. It's no sign-in until the owner allows it.",
   "GET /api/clock":
     "Vercel calls it, and anybody may: it does what's due and answers nothing.",
+  "GET /api/artifacts/share/[id]/[token]":
+    "An exact artifact version requires its own unexpired and unrevoked download capability.",
   "GET /api/clean-up": "The same, for a version that still asks for it.",
 };
 

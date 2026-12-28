@@ -399,11 +399,19 @@ test("a task reaches the phone and Approvals, and the agent reads that it's done
     {
       ...{ id, state: "waiting", text: "Plug in the cable", steps: STEPS },
       sentAt: expect.any(Date),
+      version: expect.any(String),
     },
   ]);
   await press(id, "Done");
   expect(await agent.sent()).toEqual([
-    { ...before[0], state: "done", endedAt: expect.any(Date) },
+    {
+      id,
+      text: "Plug in the cable",
+      steps: STEPS,
+      sentAt: before[0]?.sentAt,
+      state: "done",
+      endedAt: expect.any(Date),
+    },
   ]);
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(await see(id)).toContain("|You marked it as done.|");
@@ -775,7 +783,7 @@ test("it's off for every agent and in every preset, also for those from before",
           tool,
         ),
       ),
-    ).toEqual(["refuse", "refuse"]);
+    ).toEqual(messages.tools.map(() => "refuse"));
   }
 });
 
@@ -1020,4 +1028,92 @@ test("a site that doesn't know messages opens all its pages on the same database
   expect((await agent.sent()).find((each) => each.id === id)).toMatchObject({
     state: "done",
   });
+});
+
+test("only the sender can withdraw the exact waiting message, keeping history", async () => {
+  const tool = "messages_withdraw";
+  const sender = await agentWith("Sender");
+  const other = await agentWith("Other sender");
+  const { id } = outputOf(await sender.ask(QUESTION));
+  const version = (await sender.sent())[0]?.version;
+  const input = {
+    id,
+    version,
+    reason: "The restart was canceled.",
+    confirm: true,
+  };
+
+  expect((await sender.call(tool, input)).ok).toBe(false);
+  for (const agent of [sender, other]) {
+    await app.changePermissions(OWNER, agent.id, { tool, setting: "allow" });
+  }
+  expect((await other.call(tool, input)).ok).toBe(false);
+  expect(
+    (await sender.call(tool, { ...input, version: "a".repeat(43) })).ok,
+  ).toBe(false);
+  expect((await sender.call(tool, { ...input, confirm: false })).ok).toBe(
+    false,
+  );
+  expect(await see()).toContain(QUESTION.text);
+
+  const page = await open(id);
+  expect(outputOf(await sender.call(tool, input))).toMatchObject({
+    id,
+    state: "withdrawn",
+  });
+  await press(id, "“Now”", {}, page);
+  expect(await sender.sent()).toMatchObject([
+    { id, state: "withdrawn", text: QUESTION.text },
+  ]);
+  expect(await see(id)).toContain(QUESTION.text);
+  expect(await see(id)).toContain("The restart was canceled.");
+  expect(
+    await database
+      .query("select status from decisions where id = $1", [id])
+      .then(({ rows }) => rows),
+  ).toEqual([{ status: "withdrawn" }]);
+});
+
+test("replacing a message leaves one fresh decision and rejects the owner's stale button", async () => {
+  const tool = "messages_update";
+  const sender = await agentWith("Updating sender");
+  await app.changePermissions(OWNER, sender.id, { tool, setting: "allow" });
+  const { id } = outputOf(await sender.ask(QUESTION));
+  const version = (await sender.sent())[0]?.version;
+  const page = await open(id);
+  const change = {
+    id,
+    version,
+    reason: "The time changed.",
+    text: "Can I restart it tomorrow?",
+    answers: "Morning\nEvening",
+    confirm: true,
+  };
+  const results = await Promise.all([
+    sender.call(tool, change),
+    sender.call(tool, change),
+  ]);
+  expect(results.filter(({ ok }) => ok)).toHaveLength(1);
+  const messages = await sender.sent();
+  expect(messages).toMatchObject([
+    { state: "waiting", text: change.text },
+    { id, state: "superseded", text: QUESTION.text },
+  ]);
+  const next = String(messages[0]?.id);
+  expect(next).not.toBe(id);
+  await press(id, "“Now”", {}, page);
+  expect(await sender.sent()).toMatchObject([
+    { id: next, state: "waiting" },
+    { id, state: "superseded" },
+  ]);
+  await press(next, "“Morning”");
+  expect(await sender.sent()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: next,
+        state: "answered",
+        picked: "Morning",
+      }),
+    ]),
+  );
 });

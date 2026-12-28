@@ -146,7 +146,12 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
   );
   // A machine gets the parts that offer it tools, which need no app.
   for (const part of MACHINE_OWN_PARTS) expect(offered).toContain(part);
-  expect(offered).not.toContain("artifacts");
+  expect(
+    tools
+      .map(({ name }) => name)
+      .filter((name) => name.startsWith("artifacts_"))
+      .sort(),
+  ).toEqual(["artifacts_get", "artifacts_list", "artifacts_revoke_share"]);
   expect(offered.size).toBe(
     forAgents.length - onlyWithApp.length + MACHINE_OWN_PARTS.length,
   );

@@ -76,34 +76,16 @@ export async function askOwner(
       note: "It was recorded in Decided. Nothing waits and nobody was notified.",
     };
   }
-  // Once it's over, the page only has this. So it also says whose words they are.
-  const named = `${shortAgentName(from.name)}: ${words.text}`;
-  const notice = {
-    reason: kind === QUESTION ? "question" : (given.reason ?? "access"),
-    title: TITLES[kind],
-    from: from.name,
-    text: `asks: ${quoted(words.text, LONGEST_TEXT)}`,
-    isMessage: true,
-  } as const;
+  const decision = waitingMessage(sender, words, digest, from, given.reason);
   let isNew = false;
-  const id = await ask(
-    userId,
-    {
-      kind,
-      about: digest,
-      notice,
-      named,
-      askedBy: { agentId: sender.agentId },
-    },
-    async (transaction, id) => {
-      await saveMessage(transaction, {
-        ...sender,
-        ...words,
-        ...{ id, kind, digest },
-      });
-      isNew = true;
-    },
-  );
+  const id = await ask(userId, decision, async (transaction, id) => {
+    await saveMessage(transaction, {
+      ...sender,
+      ...words,
+      ...{ id, kind, digest },
+    });
+    isNew = true;
+  });
   return {
     id,
     state: "waiting",
@@ -111,6 +93,29 @@ export async function askOwner(
       ? "It waits for the owner now, for as long as they need. That can take hours, so go on with something else. Later, messages_list_sent says what came of it."
       : "The same message still waits for the owner, so nothing was sent again.",
   };
+}
+
+export function waitingMessage(
+  sender: Sender,
+  words: MessageWords,
+  digest: string,
+  from: { name: string },
+  reason?: "test" | "access",
+) {
+  const kind = words.answers.length > 0 ? QUESTION : TASK;
+  return {
+    kind,
+    about: digest,
+    notice: {
+      reason: kind === QUESTION ? "question" : (reason ?? "access"),
+      title: TITLES[kind],
+      from: from.name,
+      text: `asks: ${quoted(words.text, LONGEST_TEXT)}`,
+      isMessage: true,
+    },
+    named: `${shortAgentName(from.name)}: ${words.text}`,
+    askedBy: { agentId: sender.agentId },
+  } as const;
 }
 
 /** Reclassifies old updates and keeps their text and sender in Decided. */
@@ -144,6 +149,7 @@ const reportOf = (
   {
     id,
     status,
+    digest,
     text,
     steps,
     answers,
@@ -156,6 +162,7 @@ const reportOf = (
 ) => ({
   id,
   state: status,
+  ...(status === "waiting" && { version: digest }),
   text,
   ...(steps !== undefined && { steps }),
   ...(answers.length > 0 && { answers }),

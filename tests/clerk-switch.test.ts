@@ -230,6 +230,7 @@ async function checkEverythingWorks() {
   expect(names).toContain("github_personal_tokens");
   expect(names).toContain("approval_answers");
   expect(names).toContain("artifact_provisioning");
+  expect(names).toContain("artifact_shares");
   expect(names).toContain("machine_cordons");
   expect(names).toContain("queue_machines");
   expect(names).toContain("machine_drains");
@@ -241,7 +242,7 @@ async function checkEverythingWorks() {
   expect(names).toContain("daemons");
   expect(names).toContain("queue_admissions");
   expect(names).toContain("queue_pressure");
-  expect(tables).toHaveLength(42);
+  expect(tables).toHaveLength(43);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );
