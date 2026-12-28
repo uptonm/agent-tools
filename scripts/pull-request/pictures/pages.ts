@@ -144,6 +144,7 @@ const CONNECTED = {
 
 /** The same, to connect them. */
 const TO_CONNECT = {
+  Clerk: "clerk",
   Linear: "linear",
   Google: "google",
   UniFi: "unifi",

@@ -52,7 +52,7 @@ export async function developmentClient(key: string) {
     id?: string,
     query?: URLSearchParams,
   ) {
-    const path = route(call, id);
+    const { path, write } = route(call, id);
     return requestJson({
       url: `https://api.clerk.com/v1${path}${query?.size ? `?${query}` : ""}`,
       headers: {
@@ -60,7 +60,7 @@ export async function developmentClient(key: string) {
         "Clerk-API-Version": "2026-11-18",
       },
       redirect: "error",
-      ...(call === "remove"
+      ...(write
         ? ({ effect: "write", method: "DELETE" } as const)
         : ({ effect: "read" } as const)),
       response,

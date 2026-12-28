@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import type { ToolContext } from "@agent-tools/internal";
 import { clerk } from "../packages/clerk";
 import { type Call, developmentCalls, route } from "../packages/clerk/calls";
+import { deleteTestUserTool as remove } from "../packages/clerk/tools/delete-test-user";
 import { key, requests } from "./fake-clerk-development";
 
 const context = (developmentKey = key): ToolContext => ({
@@ -16,8 +17,6 @@ const context = (developmentKey = key): ToolContext => ({
 beforeEach(() => {
   requests.length = 0;
 });
-
-import { deleteTestUserTool as remove } from "../packages/clerk/tools/delete-test-user";
 
 const target = { id: "user_test", confirm: true };
 test("only the five Development tools and nine approved calls", async () => {
@@ -59,7 +58,7 @@ test("only the five Development tools and nine approved calls", async () => {
       remove.run({ id, confirm: true }, context()),
     ).rejects.toThrow();
   expect(requests).toHaveLength(0);
-  const seen = [await clerk.status(context())];
+  const seen: unknown[] = [await clerk.status(context())];
   for (const tool of clerk.tools) {
     const inputs: Record<string, object> = {
       clerk_get_user: { id: target.id },
@@ -70,13 +69,18 @@ test("only the five Development tools and nine approved calls", async () => {
         failure: "sign_in.failed",
       },
     };
-    seen.push(
-      (await tool.run(inputs[tool.name] ?? {}, context())) as Record<
-        string,
-        string
-      >,
-    );
+    seen.push(await tool.run(inputs[tool.name] ?? {}, context()));
   }
+  const observed = new Set(
+    requests.map(
+      (req) =>
+        `${req.method} ${decodeURIComponent(new URL(req.url).pathname.slice(3))
+          .replace("user_test", "{id}")
+          .replace("sia_test", "{id}")
+          .replace(/\d+:[0-9a-f-]+$/, "{id}")}`,
+    ),
+  );
+  expect(observed).toEqual(new Set(Object.values(developmentCalls)));
   const text = JSON.stringify(seen);
   for (const secret of [key, "privateSentinel", "+12025550123"])
     expect(text).not.toContain(secret);
@@ -144,4 +148,90 @@ test("protect owner on preview and execution, even if the identity changes", asy
   delete ctx.clerkOwner;
   await expect(remove.run(target, ctx)).rejects.toThrow();
   expect(requests.some((r) => r.method === "DELETE")).toBe(false);
+});
+
+test("the forbidden Clerk families stay unreachable, including descendants", () => {
+  // Impersonation and session control, authentication factors, sign-up and
+  // domain policy, OAuth applications, credentials, roles and metadata.
+  const forbidden = [
+    "/sign_in_tokens",
+    "/actor_tokens",
+    "/agents/tasks",
+    "/testing_tokens",
+    "/sessions",
+    "/clients",
+    "POST /users",
+    "PATCH /users/{id}",
+    "/email_addresses",
+    "/phone_numbers",
+    ...[
+      "email_address",
+      "phone_number",
+      "merge",
+      "remove_password",
+      "verify_password",
+      "password",
+      "verify_totp",
+      "totp",
+      "mfa",
+      "backup_code",
+      "passkeys",
+      "trusted_devices",
+      "biometric_credentials",
+      "web3_wallets",
+      "external_accounts",
+      "oauth_access_tokens",
+      "metadata",
+      "organization_memberships",
+      "organization_invitations",
+      "ban",
+      "unban",
+      "lock",
+      "unlock",
+    ].map((path) => `/users/{id}/${path}`),
+    "/saml_connections",
+    "/enterprise_connections",
+    "/sso_bypass_allowlist_users",
+    "/directories",
+    "/scim_directories",
+    "/admin_portal_link_tokens",
+    "/organization_domains",
+    "/organizations",
+    "/invitations",
+    "/organization_invitations",
+    "/waitlist_entries",
+    "/allowlist_identifiers",
+    "/blocklist_identifiers",
+    "/sign_ups",
+    "PATCH /instance",
+    "/instance/",
+    "/beta_features",
+    "POST /domains",
+    "/domains/",
+    "/proxy_checks",
+    "/redirect_urls",
+    "/jwt_templates",
+    "/templates",
+    "/webhooks",
+    "/oauth_applications",
+    "/api_keys",
+    "/machines",
+    "/m2m_tokens",
+    "/signing_keys",
+    "/organization_memberships",
+    "/organization_roles",
+    "/organization_permissions",
+    "/role_sets",
+  ];
+  for (const call of Object.values(developmentCalls)) {
+    const path = call.slice(call.indexOf(" ") + 1);
+    expect(
+      forbidden.filter((rule) =>
+        rule.startsWith("/")
+          ? path === rule ||
+            path.startsWith(rule.endsWith("/") ? rule : `${rule}/`)
+          : call === rule,
+      ),
+    ).toEqual([]);
+  }
 });

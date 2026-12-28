@@ -14,7 +14,7 @@ export async function planDelete({ client, owner }: Clerk, id: string) {
       "Couldn't identify the owner. No user was deleted.",
     );
   const user = await client.user(id);
-  const emails = new Set(who.emails.map((email) => email.toLowerCase()));
+  const emails = new Set(who.emails.map((email) => email.trim().toLowerCase()));
   const accounts = [
     ...user.email_addresses,
     ...user.external_accounts,

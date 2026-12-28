@@ -27,11 +27,16 @@ export function route(call: Call, id?: string) {
   const template = developmentCalls[call];
   const schema =
     call === "events" ? groupId : call === "detail" ? eventId : userId;
+  const path = template.slice(template.indexOf(" ") + 1);
   if (
-    template.includes("{id}") ? !schema.safeParse(id).success : id !== undefined
-  )
+    id === undefined
+      ? path.includes("{id}")
+      : !path.includes("{id}") || !schema.safeParse(id).success
+  ) {
     throw new ToolError("invalid_input", "Invalid Clerk ID.");
-  return template
-    .slice(template.indexOf(" ") + 1)
-    .replace("{id}", pathPart(id ?? "unused"));
+  }
+  return {
+    path: id === undefined ? path : path.replace("{id}", pathPart(id)),
+    write: template.startsWith("DELETE "),
+  };
 }

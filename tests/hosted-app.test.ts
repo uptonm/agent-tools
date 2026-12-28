@@ -483,6 +483,32 @@ test("the CLI and MCP get a call's answer when the log can't be written", async 
   expect(rows).toEqual([{ via: "cli" }, { via: "mcp" }]);
 }, 20_000);
 
+test("Clerk refuses the site's key, a wrong environment and a rejected key before storage", async () => {
+  const browser = createBrowser(OWNER);
+  for (const developmentKey of [
+    "sk_test_fake",
+    "sk_live_fake",
+    "pk_test_fake",
+    "sk_test_wrongHalf",
+    "sk_test_rejected",
+  ]) {
+    const { response } = await clients.saveSettings(browser, "clerk", {
+      developmentKey,
+    });
+    const location = response.headers.get("location") ?? "";
+    expect(location).not.toContain(developmentKey);
+    expect(await (await browser.open(location)).text()).not.toContain(
+      developmentKey,
+    );
+    expect(
+      (
+        await database.query(
+          "select 1 from connector_fields where service='clerk'",
+        )
+      ).rowCount,
+    ).toBe(0);
+  }
+});
 test.each(CONNECTOR_CASES)(
   "every $service tool gives the CLI and MCP the same answer",
   async (connectorCase) => {
