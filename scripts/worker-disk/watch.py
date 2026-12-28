@@ -34,7 +34,7 @@ def warning(samples, now, free, total, previous):
         rate = (before - free) * 3600 / (now - t)
     urgent = free <= total * .10
     low = free <= total * .20 or (free <= total * .40 and rate * 6 >= free)
-    level = 2 if urgent else 1 if low else previous if free < total * .25 else 0
+    level = max(previous, 2 if urgent else 1) if low else (previous if free < total * .25 else 0)
     return history + [(now, free)], rate, level
 
 
@@ -45,24 +45,32 @@ def alert(level, free, rate):
              "before deciding whether to clear anything else.")
     reply = json.loads(command(CLI, "--as", "worker-disk", "messages", "ask-owner",
                                "--text", title, "--steps", steps, "--confirm"))
-    if reply.get("state") != "waiting" or not reply.get("id"):
+    if not ((reply.get("state") == "waiting" and reply.get("id")) or
+            reply.get("message", "").startswith("It worked.")):
         raise RuntimeError("Disk warning was not accepted")
 
 
 def measure(apply):
     total, used, free = shutil.disk_usage(ROOT)
     now = int(time.time())
-    saved = json.loads(STATE.read_text()) if STATE.exists() else {}
+    try:
+        saved = json.loads(STATE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        saved = {}
     previous = saved.get("sent", 0)
     history, rate, level = warning(saved.get("samples", []), now, free, total, previous)
     print(f"Used {used/GIB:.2f} GiB, free {free/GIB:.2f} GiB, growth {rate/GIB:.2f} GiB/hour, warning {level}")
     if apply:
         STATE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if level > previous:
-            alert(level, free, rate)
-        temp = STATE.with_suffix(".new")
-        temp.write_text(json.dumps(dict(samples=history, sent=level)))
-        temp.replace(STATE)
+        try:
+            if level > previous:
+                alert(level, free, rate)
+            previous = level
+        finally:
+            # Keep measuring even when notification delivery needs a retry.
+            temp = STATE.with_suffix(".new")
+            temp.write_text(json.dumps(dict(samples=history, sent=previous)))
+            temp.replace(STATE)
 
 
 def finished(db, path, branch, number):
@@ -175,9 +183,13 @@ def clean(db, path, branch, head, number, apply):
                 or git(path, "check-ignore", "--", relative) != relative
                 or not idle(path) or not finished(db, path, branch, number)):
             return
-        print("Clearing" if apply else "Eligible", identifier, path.name, relative, flush=True)
         if apply:
+            before = shutil.disk_usage(ROOT).free
             remove_output(path, relative)
+            change = shutil.disk_usage(ROOT).free - before
+            print("Cleared", identifier, path.name, relative, f"net {change/GIB:.2f} GiB freed", flush=True)
+        else:
+            print("Eligible", identifier, path.name, relative, flush=True)
 
 
 def remove_output(path, relative):
