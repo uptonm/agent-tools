@@ -370,11 +370,12 @@ export async function addTasks(place: Place) {
   await insert(place, "agent_tools", [
     { agent_id: ASSISTANT, tool: "tasks_pause_task", setting: "allow" },
   ]);
-  await callAs(place, ASSISTANT, "tasks_pause_task", {
+  const pause = await callAs(place, ASSISTANT, "tasks_pause_task", {
     task: started[1]?.name,
     reason: "Please check which search design to use before work resumes.",
     confirm: true,
   });
+  if (pause.isFailure) unfit.add("tasks_pause_task");
   // The agent asks the owner to start the plan. That waits in Approvals.
   const withBrief = await callAs(place, ASSISTANT, "tasks_ask_to_start", {
     plan: "Launch",
