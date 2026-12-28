@@ -401,7 +401,7 @@ test.each([
   [
     "machines",
     "machines",
-    "machines_list,machines_get,machines_set_cordon,machines_drain_machine",
+    "machines_list,machines_get,machines_set_cordon,machines_drain_machine,machines_stop_dispatch",
   ],
   [
     "connectors",

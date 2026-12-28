@@ -60,4 +60,28 @@ const drain = definePlannedTool(
   proxy,
 );
 
-export const machineTools = [setCordon, drain] as const;
+// The disk watcher must never be able to release a maintenance cordon or
+// interrupt running work. Keep the two proxy tools above MCP-only.
+const diskStop = definePlannedTool(
+  {
+    name: "machines_stop_dispatch",
+    title: "Pause new work for low disk space",
+    description:
+      "Cordon one worker destination until the owner or a proxy releases it. Running tasks continue.",
+    startsOff: true,
+    effect: "destructive",
+    careful: "Stops new work",
+    input: z.strictObject({ machine: machineName, environment: environmentId }),
+    action: ({ machine, environment }) =>
+      `stop new work on ${JSON.stringify(machine)} in environment ${JSON.stringify(environment)}`,
+    plan: ({ machine, environment }, userId: string) =>
+      cordonPlan(userId, machine, true, environment),
+  },
+  async ({ userId, calledBy }: ToolContext) => {
+    if (!calledBy || !("agentId" in calledBy) || !calledBy.onMachine)
+      throw new ToolError("not_allowed", "Use a separately granted CLI agent.");
+    return userId;
+  },
+);
+
+export const machineTools = [setCordon, drain, diskStop] as const;
