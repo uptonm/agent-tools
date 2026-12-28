@@ -130,9 +130,4 @@
   .action > form {
     display: flex;
   }
-
-  /* What the bar covers. */
-  .page:has(.action) {
-    padding-bottom: calc(var(--fixed-action-height) + var(--space-24));
-  }
 }

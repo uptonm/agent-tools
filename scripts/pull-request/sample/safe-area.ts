@@ -128,7 +128,7 @@ async function geometry(page: Page, phone: Phone) {
           "page content crosses a side inset",
         );
       }
-      const menu = find('button[aria-haspopup="dialog"]:not(.ls-pagehead *)');
+      const menu = find("[data-mobile-menu] > button");
       const bar = menu?.parentElement;
       check(Boolean(menu && bar), "phone menu missing");
       if (menu && bar) {
@@ -329,7 +329,9 @@ export async function checkSafeAreas(sample: Sample, browser: Browser) {
       () => geometry(page, phones[2]),
       /page content crosses a side inset/,
     );
-    await missingInset.evaluate((style) => style.remove());
+    await missingInset.evaluate((style) =>
+      style.parentNode?.removeChild(style),
+    );
     await page
       .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
       .evaluate((node) => node.setAttribute("content", "default"));
