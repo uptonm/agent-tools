@@ -1,9 +1,21 @@
 import { threadLink } from "@agent-tools/t3-code/shown";
 import { and, desc, eq, isNotNull, or } from "drizzle-orm";
 import { db } from "./client";
-import { runs } from "./schema/queue";
+import { type RunState, runs } from "./schema/queue";
 
 type Session = NonNullable<typeof runs.$inferSelect.session>;
+
+export interface TaskSession extends Session {
+  issueId: string;
+  task: string;
+  role: "builder" | "reviewer" | "spike" | "fixer";
+  provider: string | null;
+  model: string;
+  startedAt: Date;
+  endedAt: Date | null;
+  outcome: RunState | "conflict" | null;
+  active: boolean;
+}
 
 export function sessionOf(worker: string, machine?: string): Session {
   const [environmentId, threadId, extra] = worker.split("/");
@@ -61,7 +73,7 @@ export async function taskSessions(userId: string, issueId: string) {
       ),
     )
     .orderBy(desc(runs.createdAt), desc(runs.id));
-  const history = rows.flatMap((row) => {
+  const history = rows.flatMap((row): TaskSession[] => {
     const identity = row.session
       ? checkedSession(row.session, row.worker)
       : sessionOf(row.worker ?? "");
@@ -73,7 +85,7 @@ export async function taskSessions(userId: string, issueId: string) {
       provider: slash < 0 ? null : row.model.slice(0, slash),
       model: row.model.slice(slash + 1),
     };
-    const role: "builder" | "reviewer" | "spike" = row.reads
+    const role = row.reads
       ? "reviewer"
       : row.version.startsWith("research:")
         ? "spike"
@@ -87,7 +99,7 @@ export async function taskSessions(userId: string, issueId: string) {
     };
     return row.fixingAt
       ? [
-          { ...latest, role: "fixer" as const, startedAt: row.fixingAt },
+          { ...latest, role: "fixer", startedAt: row.fixingAt },
           {
             ...latest,
             role,
