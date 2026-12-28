@@ -54,6 +54,10 @@
   padding: var(--space-8) var(--space-10);
 }
 
+.answer > :global(.ls-link) {
+  max-width: 100%;
+}
+
 .contextTitle {
   font: var(--text-ui-strong);
   margin: 0;

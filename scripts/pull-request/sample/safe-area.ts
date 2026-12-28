@@ -408,6 +408,7 @@ export async function checkSafeAreas(sample: Sample, browser: Browser) {
     await assert.rejects(() => metadata(page), /viewport-fit/);
 
     assert.equal(failed, 0, "Safe-area audit failures");
+    console.log("Dialog, Menu, toast and deliberate-break checks passed.");
   } finally {
     await page.close();
   }
