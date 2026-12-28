@@ -1,10 +1,7 @@
+import { personalRoute } from "@agent-tools/github/personal";
 import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
-import {
-  NOTIFICATIONS,
-  personalMetadata,
-  personalTokenExpired,
-} from "../db/github-personal";
+import { personalMetadata, personalTokenExpired } from "../db/github-personal";
 import { listSavedFields } from "../db/key-store";
 import { TASK_COMMENT_TOOLS, TASK_EDITS } from "../queue/tool-names";
 
@@ -33,8 +30,9 @@ export async function artifactConnectionVersion(userId: string) {
 }
 
 /** Pair the approval fingerprint and the exact token version from one metadata read. */
-export async function notificationsVersion(
+export async function githubPersonalVersion(
   userId: string,
+  tool: string,
   apiVersion?: number,
 ) {
   const [{ versionOf }, metadata] = await Promise.all([
@@ -51,6 +49,8 @@ export async function notificationsVersion(
     connection: JSON.stringify([
       ...versionOf("github"),
       "Personal access token",
+      tool,
+      personalRoute(tool),
       version ?? null,
       ...(apiVersion === undefined ? [] : [apiVersion]),
     ]),
@@ -74,8 +74,8 @@ export async function connectionVersion(
 ): Promise<string> {
   if (service === "artifacts")
     return (await artifactConnectionVersion(userId)).version;
-  if (service === "github" && tool === NOTIFICATIONS)
-    return (await notificationsVersion(userId, apiVersion)).connection;
+  if (service === "github" && tool && personalRoute(tool))
+    return (await githubPersonalVersion(userId, tool, apiVersion)).connection;
   if (tool === "connectors_update_settings")
     return (await settingsVersion(userId)).version;
   const { versionOf } = await versionParts(userId);

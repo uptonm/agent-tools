@@ -18,8 +18,8 @@ export type ToolEffect = "read" | "write" | "destructive";
 export interface ToolContext {
   readonly userId: string;
   readonly keys: KeyStore;
-  /** Only installed on the hosted GitHub repo notifications read. */
-  githubNotificationsToken?(): Promise<string>;
+  /** Only installed on the hosted GitHub personal-token routes. */
+  githubNotificationsToken?(name: string, scopes: string): Promise<string>;
   observeGitHubNotifications?(
     observation: GitHubTokenObservation,
   ): Promise<void>;
@@ -155,6 +155,7 @@ export interface Tool {
     readonly hasCurrent: boolean;
     readonly groupLabel: string;
     readonly authentication?: string;
+    readonly personalScopes?: string;
     requestOf(input: unknown): string;
     previewForApproval?(
       preview: string,

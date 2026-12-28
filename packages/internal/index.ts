@@ -80,6 +80,7 @@ export {
   toolFile,
 } from "./file";
 export {
+  GITHUB_PAT_SCOPES,
   type GitHubCredential,
   type GitHubTokenObservation,
   githubNotificationRefusals,

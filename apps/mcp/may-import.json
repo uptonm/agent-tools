@@ -40,6 +40,7 @@
     "db",
     "home-box/call",
     "notify",
+    "packages/github/personal",
     "queue/tool-names",
     "server",
     "texts/hidden",
@@ -78,6 +79,7 @@
     "db",
     "home-box/call",
     "packages/catalog",
+    "packages/github/personal",
     "queue/tool-names",
     "server",
     "services/words",
@@ -121,6 +123,7 @@
     "auth",
     "packages/cloudflare/home-box",
     "packages/t3-code",
+    "packages/github/personal",
     "queue/tool-names",
     "server",
     "toolboxes"
