@@ -12,9 +12,7 @@ test("only a dedicated hosted notifications sender may import the token reader",
       imports
         .filter(({ to }) => to.endsWith("/github-notifications-token"))
         .map(({ file }) => file),
-    ).toEqual(
-      folder === "apps" ? ["mcp/calls/github-notifications.ts"] : [],
-    );
+    ).toEqual(folder === "apps" ? ["mcp/calls/github-notifications.ts"] : []);
   }
 });
 

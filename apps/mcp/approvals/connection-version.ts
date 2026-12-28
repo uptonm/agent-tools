@@ -44,6 +44,7 @@ export async function notificationsVersion(
     version,
     connection: JSON.stringify([
       ...versionOf("github"),
+      "Personal access token",
       version ?? null,
       ...(apiVersion === undefined ? [] : [apiVersion]),
     ]),
