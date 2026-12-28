@@ -2,9 +2,16 @@ import { useEffect } from "react";
 
 export const PAGE_SCROLLER = ".ls-shell > .frame > .scroll";
 const STANDALONE = "[data-standalone-page]";
-const EXCLUDED =
-  'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], pre, code, .ls-code, input, select, textarea, button, a, label, [contenteditable]';
+const DIALOG = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+const EXCLUDED = `dialog, ${DIALOG}, pre, code, .ls-code, .ls-code-input, input, select, textarea, button, a, label, [contenteditable]`;
 const DISTANCE = 90;
+
+export function dialogOpen() {
+  const dialogs = document.querySelectorAll(`dialog[open], ${DIALOG}`);
+  return Array.from(dialogs).some(
+    (dialog) => dialog.getClientRects().length > 0,
+  );
+}
 
 function canPullFrom(target: EventTarget | null) {
   if (!(target instanceof Element) || target.closest(EXCLUDED)) return false;
@@ -12,9 +19,7 @@ function canPullFrom(target: EventTarget | null) {
   const page = outer ?? target.closest(STANDALONE);
   if (!page || ((outer ?? document.scrollingElement)?.scrollTop ?? 0) > 0)
     return false;
-  if (document.querySelector("dialog:modal, [aria-modal=true]:not([hidden])")) {
-    return false;
-  }
+  if (dialogOpen()) return false;
   for (
     let node: Element | null = target;
     node && node !== page;

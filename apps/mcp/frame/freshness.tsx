@@ -13,6 +13,7 @@ import {
   useTransition,
 } from "react";
 import {
+  dialogOpen,
   PAGE_SCROLLER,
   type PullProgress,
   usePullToRefresh,
@@ -86,14 +87,8 @@ export function RefreshButton() {
   );
 }
 
-function editing() {
-  const dialogs = document.querySelectorAll(
-    'dialog[open], [role="dialog"], [aria-modal="true"]',
-  );
-  return (
-    Array.from(dialogs).some((dialog) => dialog.getClientRects().length > 0) ||
-    document.activeElement?.matches(EDITABLE)
-  );
+function typing() {
+  return document.activeElement?.matches(EDITABLE);
 }
 
 function fieldValue(field: Element) {
@@ -170,6 +165,8 @@ export function useFreshness({ pollPage = true } = {}) {
     let checkingGitHub = false;
     let linearChanged = false;
     let manual = false;
+    let checkingManualSource = false;
+    let checkedManualSource = false;
     let changed = false;
     let triedSource: View | undefined;
     let triedAt = 0;
@@ -238,10 +235,16 @@ export function useFreshness({ pollPage = true } = {}) {
         stopped ||
         document.hidden ||
         rendering.current ||
+        checkingManualSource ||
         (!changed && !manual)
       )
         return;
-      if (pointers.size || editing() || hasDrafts()) {
+      if (
+        pointers.size ||
+        dialogOpen() ||
+        hasDrafts() ||
+        (!manual && typing())
+      ) {
         setHeld("editing");
         setRequested(false);
         return;
@@ -251,6 +254,15 @@ export function useFreshness({ pollPage = true } = {}) {
         return;
       }
       setHeld(undefined);
+      const view = current.current;
+      if (manual && view?.checkGitHub && !checkedManualSource) {
+        setRequested(true);
+        // A Specs render reads the shared copy. Check GitHub before rendering it.
+        checkedManualSource = true;
+        checkingManualSource = true;
+        void github(view, true);
+        return;
+      }
       if (manual) {
         // The refreshed server frame includes the badges, even if polling fails.
         setCount(undefined);
@@ -259,6 +271,7 @@ export function useFreshness({ pollPage = true } = {}) {
         linearDue = linearChecked + SOURCE_MS;
       }
       manual = false;
+      checkedManualSource = false;
       changed = false;
       linearChanged = false;
       rendering.current = true;
@@ -303,6 +316,7 @@ export function useFreshness({ pollPage = true } = {}) {
       const timeout = setTimeout(() => {
         if (!stopped && !document.hidden && current.current?.page === "specs")
           setExpiredSource("GitHub");
+        if (!stopped && checkingManualSource) setSlow(true);
       }, TIMEOUT_MS);
       try {
         const at = await view.checkGitHub();
@@ -324,6 +338,11 @@ export function useFreshness({ pollPage = true } = {}) {
       } finally {
         clearTimeout(timeout);
         checkingGitHub = false;
+        if (!stopped && checkingManualSource) {
+          checkingManualSource = false;
+          setSlow(false);
+          apply();
+        }
       }
     }
 
@@ -409,7 +428,8 @@ export function useFreshness({ pollPage = true } = {}) {
           !rendering.current &&
           !pointers.size &&
           !reading() &&
-          !editing() &&
+          !dialogOpen() &&
+          !typing() &&
           !hasDrafts()
         ) {
           triedSource = view;
@@ -438,7 +458,13 @@ export function useFreshness({ pollPage = true } = {}) {
     }
 
     function heldForReading() {
-      return reading() || pointers.size > 0 || !!editing() || hasDrafts();
+      return (
+        reading() ||
+        pointers.size > 0 ||
+        dialogOpen() ||
+        !!typing() ||
+        hasDrafts()
+      );
     }
 
     function resume() {
@@ -458,7 +484,6 @@ export function useFreshness({ pollPage = true } = {}) {
       manual = true;
       setRequested(true);
       apply();
-      void github(current.current, true);
       void poll();
     };
     setHeld(undefined);

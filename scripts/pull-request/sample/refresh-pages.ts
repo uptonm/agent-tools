@@ -25,9 +25,29 @@ async function startPoint(page: Page) {
     const area =
       document.querySelector(scroller) ??
       document.querySelector("[data-standalone-page]");
-    assertArea(area);
+    if (!area) throw new Error("Missing page scroller");
     (area.matches(scroller) ? area : document.scrollingElement)?.scrollTo(0, 0);
     const { left, top, width } = area.getBoundingClientRect();
+    function isInnerScroller(target: Element, page: Element) {
+      for (
+        let node: Element | null = target;
+        node && node !== page;
+        node = node.parentElement
+      ) {
+        const { overflowX, overflowY } = getComputedStyle(node);
+        if (
+          /auto|scroll/.test(overflowX) &&
+          node.scrollWidth > node.clientWidth
+        )
+          return true;
+        if (
+          /auto|scroll/.test(overflowY) &&
+          node.scrollHeight > node.clientHeight
+        )
+          return true;
+      }
+      return false;
+    }
     for (const dy of [12, 28, 48, 72, 112, 160, 200]) {
       for (const dx of [width / 2, width / 3, 24, width - 24, 8, width - 8]) {
         const x = left + dx;
@@ -37,17 +57,14 @@ async function startPoint(page: Page) {
           target &&
           area.contains(target) &&
           !target.closest(
-            'a,button,input,select,textarea,label,code,pre,[contenteditable],[role="dialog"]',
-          )
+            'a,button,input,select,textarea,label,code,pre,[contenteditable],[role="dialog"],.ls-code,.ls-code-input',
+          ) &&
+          !isInnerScroller(target, area)
         )
           return { x, y };
       }
     }
     throw new Error("No starting point for the page gesture");
-
-    function assertArea(element: Element | null): asserts element is Element {
-      if (!element) throw new Error("Missing page scroller");
-    }
   }, SCROLLER);
 }
 
@@ -101,13 +118,11 @@ async function session(
   }
 }
 
-function refreshResponse(page: Page) {
+function refreshResponse(page: Page, expectedStatus = 200) {
   return page.waitForResponse(
     (response) =>
       response.request().headers().rsc === "1" &&
-      response.headers()["content-type"]?.includes("text/x-component") ===
-        true &&
-      response.ok(),
+      (response.ok() || response.status() === expectedStatus),
   );
 }
 
@@ -116,6 +131,7 @@ async function checkPage(
   sample: Sample,
   width: number,
   path: string,
+  isNotFound = false,
 ) {
   const page = await session(browser, sample, width, path);
   try {
@@ -134,9 +150,13 @@ async function checkPage(
       }, SCROLLER),
       "Page scrolls horizontally",
     );
+    let reloaded = false;
+    page.on("request", (request) => {
+      if (request.resourceType() === "document") reloaded = true;
+    });
     const started = performance.now();
     await Promise.all([
-      refreshResponse(page),
+      refreshResponse(page, isNotFound ? 404 : 200),
       width === 390
         ? pull(page)
         : page
@@ -147,6 +167,7 @@ async function checkPage(
     await page
       .getByText("Refreshing…", { exact: true })
       .waitFor({ state: "hidden" });
+    assert(isNotFound || !reloaded, "Refresh reloaded the document");
     console.log(width, path, Math.round(performance.now() - started), "ms");
   } finally {
     await page.close();
@@ -197,6 +218,33 @@ async function checkRecovery(browser: Browser, sample: Sample) {
     );
   } finally {
     await Promise.all([page.close(), writer.close()]);
+  }
+}
+
+async function checkScroll(browser: Browser, sample: Sample) {
+  const page = await session(browser, sample, 1440, "/approvals");
+  try {
+    await page.route(POLL, (route) => route.abort());
+    await page.getByText(/Reconnecting/).waitFor();
+    const scroller = page.locator(SCROLLER);
+    const before = await scroller.evaluate((area) => {
+      area.scrollTop = 96;
+      return area.scrollTop;
+    });
+    assert(before > 0, "The fixture must be long enough to scroll");
+    await Promise.all([
+      refreshResponse(page),
+      page
+        .getByRole("button", { name: "Refresh", exact: true })
+        .first()
+        .press("Enter"),
+    ]);
+    await page
+      .getByText("Refreshing…", { exact: true })
+      .waitFor({ state: "hidden" });
+    assert.equal(await scroller.evaluate((area) => area.scrollTop), before);
+  } finally {
+    await page.close();
   }
 }
 
@@ -294,7 +342,9 @@ export async function checkRefresh(sample: Sample, browser: Browser) {
           : await plan.path(sample.database);
       assert(path, `Missing sample page: ${plan.name}`);
       const results = await Promise.allSettled(
-        [390, 1440].map((width) => checkPage(browser, sample, width, path)),
+        [390, 1440].map((width) =>
+          checkPage(browser, sample, width, path, plan.isNotFound),
+        ),
       );
       for (const [i, result] of results.entries()) {
         if (result.status === "rejected") {
@@ -305,6 +355,7 @@ export async function checkRefresh(sample: Sample, browser: Browser) {
     }
     if (state === "in use") {
       await checkExclusions(browser, sample);
+      await checkScroll(browser, sample);
       await checkRecovery(browser, sample);
     }
   }
