@@ -167,10 +167,10 @@ async function enabledRepo(
         "rate_limited",
         `GitHub rate-limited the repository lookup (HTTP ${response.status}). Wait for the GitHub rate limit to reset, then try again.`,
       );
-    if (response.status !== 404)
+    if (response.status >= 500)
       throw new ToolError(
         "upstream",
-        `GitHub refused the App’s repository lookup (HTTP ${response.status}). Check that the installation can see this repository and GitHub is available.`,
+        `GitHub could not complete the App’s repository lookup (HTTP ${response.status}). Check GitHub Status and try again.`,
       );
   }
   throw isOff(repo);
