@@ -21,6 +21,8 @@ import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import type { KeptRepo } from "./fake-github-repos";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { reroutePush } from "./fake-push";
+import { makePushKeys, startFakePush } from "./fake-push-server";
 import { switchReposOn } from "./switch-repos-on";
 
 // The owner's rules and skills: the page, what a worker's text gets, and the
@@ -77,7 +79,9 @@ async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const connections = await import("../apps/mcp/db/connections");
   const { noteOnRules } = await import("../apps/mcp/rules/note");
-  const { repoSwitched } = await import("../apps/mcp/rules/rules");
+  const { lookAtAllRules, repoSwitched } = await import(
+    "../apps/mcp/rules/rules"
+  );
   const { lineOf } = await import("../apps/mcp/rules/files");
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
@@ -92,6 +96,7 @@ async function loadApp() {
     >,
     ...{ ...agents, ...connections },
     ...{ noteOnRules, repoSwitched, lineOf, callTool, ownToolboxes, textFor },
+    lookAtAllRules,
   };
 }
 
@@ -225,6 +230,55 @@ test("the part is off to start with, and has one tool that only reads", () => {
   expect(toolbox?.tools.map(({ name, effect }) => [name, effect])).toEqual([
     [GET, "read"],
   ]);
+});
+
+test("a new rule revision sends one approval notification that opens Rules and skills", async () => {
+  const keys = makePushKeys();
+  const previous = Object.keys(keys).map(
+    (name) => [name, process.env[name]] as const,
+  );
+  Object.assign(process.env, keys);
+  const server = startFakePush();
+  const restore = reroutePush(server.url);
+  try {
+    const phone = server.addBrowser();
+    const { turnOn } = await import("../apps/mcp/notify/turn-on");
+    expect(await turnOn(OWNER, { name: "Phone", ...phone.subscription })).toBe(
+      true,
+    );
+    await pick();
+    await acceptEverything();
+    repo.push({ [NOTES]: `${SKILL}\nAnother skill step.\n` });
+    await app.lookAtAllRules();
+    repo.push({ [RULES]: SECOND });
+    await app.lookAtAllRules();
+    for (let i = 0; i < 100 && phone.shown().length === 0; i++)
+      await Bun.sleep(25);
+    expect(phone.shown()).toHaveLength(1);
+    const address = new URL(phone.shown()[0]?.navigate ?? "");
+    const id = address.pathname.split("/")[2] ?? "";
+    const { GET } = await import(
+      "../apps/mcp/app/(modules)/notifications/[id]/open/route"
+    );
+    await expect(
+      GET(new Request(address), { params: Promise.resolve({ id }) }),
+    ).rejects.toMatchObject({ digest: expect.stringContaining(";/rules;") });
+    await app.lookAtAllRules();
+    await Bun.sleep(600);
+    expect(phone.shown()).toHaveLength(1);
+    expect(JSON.stringify(phone.shown())).not.toContain(SECOND.trim());
+    expect(
+      (await database.query("select reason, request_id from notifications"))
+        .rows,
+    ).toEqual([{ reason: "approval", request_id: null }]);
+  } finally {
+    restore();
+    await server.stop();
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 });
 
 test("nothing reaches a run before the owner picked a repo and accepted it", async () => {

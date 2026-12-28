@@ -17,7 +17,7 @@ Rules are your policies and procedures: things that are always relevant, so ever
 
 - **They're in one private repo of yours,** which you pick on the page.
 - **Only what you accepted reaches a run,** like with [Specs](specs-and-artifacts.md): the page shows what changed in the repo, with "Accept it" and "Put it back". GitHub can't make sure that only you change the files, because your agents use your sign-in there.
-- **An agent suggests a change by making it in the repo.** It waits on the page until you accept it. The first version sends you no message. A notification for it comes later, low priority.
+- **An agent suggests a change by making it in the repo.** It waits on the page until you accept it. When Agent Tools first finds a pending change to `rules.md`, it sends one approval notification to your enabled devices. A tap opens Rules and skills. Agent Tools checks the repo daily and when you open the page.
 - **Your rules have at most 4,000 characters,** about one page. Every worker reads them every time. What's longer is a skill, or goes into a repo's `AGENTS.md`. The page says how many characters there are, and says so when they're full.
 - **A skill is one text,** without scripts or other files.
 
@@ -40,7 +40,6 @@ Rules are your policies and procedures: things that are always relevant, so ever
 - The Claude app, ChatGPT and Muse. Nobody has tried yet whether they do what a pasted line says.
 - Writing on the page itself.
 - Rules for one repo. They belong in that repo's `AGENTS.md`.
-- A notification when an agent suggests a rule. It comes later, low priority.
 
 ## It's done when
 

@@ -63,6 +63,13 @@ export interface Notice {
   readonly isMessage?: boolean;
 }
 
+export const RULES_NOTICE_PATH = "/rules";
+
+interface RulesNotice {
+  readonly id: string;
+  readonly stillRelevant: () => Promise<boolean>;
+}
+
 /** As WebKit's Declarative Web Push has it. Safari shows it by itself, elsewhere public/notifications.js does. */
 const bodyOf = (
   title: string,
@@ -149,15 +156,16 @@ async function sendToAll(
   userId: string,
   write: () => Promise<Notice | undefined>,
   keys: PushKeys,
+  rules?: RulesNotice,
 ): Promise<void> {
   const receivedAt = Date.now();
   const pending = await write();
   if (!pending) return;
   if (!reasons.has(pending.reason)) return;
-  const requestId = z
-    .uuid()
-    .safeParse(pending.path.match(/^\/approvals\/([^/]+)$/)?.[1]).data;
-  if (!requestId) return;
+  const id =
+    rules?.id ??
+    z.uuid().safeParse(pending.path.match(/^\/approvals\/([^/]+)$/)?.[1]).data;
+  if (!id) return;
   const endsAt = new Date(
     Math.min(
       receivedAt + PUSH_LIFETIME_MS,
@@ -166,7 +174,9 @@ async function sendToAll(
   );
   if (
     endsAt.getTime() <= Date.now() ||
-    !(await notificationRequestExists(userId, requestId, { waiting: true }))
+    !(await (rules
+      ? rules.stillRelevant()
+      : notificationRequestExists(userId, id, { waiting: true })))
   )
     return;
   const devices = await listDevices(userId);
@@ -175,25 +185,26 @@ async function sendToAll(
     pending.agentId && (await agentIdentity(userId, pending.agentId));
   const notice = agent ? { ...pending, from: agent.name } : pending;
   const { path, isMessage = false } = notice;
-  // The request's UUID is also its idempotency key across app instances.
-  if (
-    !(await startNotification({ userId, id: requestId }, notice.reason, notice))
-  )
-    return;
+  // The request or rule revision is the idempotency key across app instances.
+  if (!(await startNotification({ userId, id }, notice.reason, notice))) return;
   await sleep(BURST_MS);
-  const latest = await latestNotification(userId, notice.reason);
-  if (latest?.id !== requestId || endsAt.getTime() <= Date.now()) return;
+  const latest = rules
+    ? { id, count: 1 }
+    : await latestNotification(userId, notice.reason);
+  if (latest?.id !== id || endsAt.getTime() <= Date.now()) return;
   const reasonMuted = (await mutedNotificationReasons(userId)).includes(
     notice.reason,
   );
   const targets = await countUnseen(userId, path, isMessage, reasonMuted);
   await deliver(userId, notice, keys, targets, {
-    id: requestId,
+    id,
     count: latest.count,
     endsAt,
     reasonMuted,
-    stillRelevant: async () =>
-      (await latestNotification(userId, notice.reason))?.id === requestId,
+    stillRelevant:
+      rules?.stillRelevant ??
+      (async () =>
+        (await latestNotification(userId, notice.reason))?.id === id),
     devices,
   });
 }
@@ -300,11 +311,33 @@ export function notify(
   userId: string,
   write: () => Promise<Notice | undefined>,
 ): void {
+  backgroundNotice(userId, write);
+}
+
+export function notifyRuleSuggestion(userId: string, rules: RulesNotice): void {
+  backgroundNotice(
+    userId,
+    async () => ({
+      reason: "approval",
+      title: "Approval: Suggested rule change",
+      text: "A rule change is ready to review.",
+      path: RULES_NOTICE_PATH,
+      context: "Rules and skills",
+    }),
+    rules,
+  );
+}
+
+function backgroundNotice(
+  userId: string,
+  write: () => Promise<Notice | undefined>,
+  rules?: RulesNotice,
+): void {
   try {
     const keys = pushKeys();
     if (!keys) return;
     waitUntil(
-      sendToAll(userId, write, keys).catch((error) =>
+      sendToAll(userId, write, keys, rules).catch((error) =>
         console.error(`Notification not sent: ${traceOf(error)}`),
       ),
     );

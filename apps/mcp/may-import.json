@@ -218,7 +218,8 @@
     "messages/send",
     "queue/look",
     "repo-texts/daily",
-    "repo-texts/leftovers"
+    "repo-texts/leftovers",
+    "rules/rules"
   ],
   "machine-permissions": ["packages/catalog", "toolboxes"],
   "machines": [
@@ -311,11 +312,13 @@
   "rules": [
     "calls/tool-context",
     "db/repo-texts",
+    "notify/notify",
     "packages/github",
     "queue/tool-names",
     "repo-texts/look",
     "repo-texts/opened",
     "repo-texts/save",
+    "server/note",
     "texts/compare"
   ],
   "server": [],

@@ -15,15 +15,18 @@ import {
   forgetOthers,
   giveTurnBack,
   listAbout,
+  listLookers,
   noteRepos,
   noteSwitched,
   readPicked,
   type Shelf,
   takeTurn,
 } from "../db/repo-texts";
+import { notifyRuleSuggestion } from "../notify/notify";
 import { look, type Source } from "../repo-texts/look";
 import { openTexts } from "../repo-texts/opened";
 import { type PutBack, putBack } from "../repo-texts/save";
+import { note } from "../server/note";
 import { compare } from "../texts/compare";
 import {
   isRulesPath,
@@ -84,15 +87,60 @@ function instructions(shelf: Shelf): Source {
  */
 export async function lookAtRules(
   userId: string,
-  { isNow = false } = {},
+  { isNow = false, isThorough = false, isPicking = false } = {},
 ): Promise<void> {
   const shelf = shelfOf(userId);
   const picked = await readPicked(shelf);
   if (!picked) return;
-  await look(shelf, {
+  const { changed } = await look(shelf, {
     source: instructions(shelf),
+    isThorough,
     ...(isNow && { only: picked.repoId, mustRead: true }),
   });
+  if (isPicking || !changed.some(({ path }) => path === RULES_FILE)) return;
+  await note("the suggested rule change", async () => {
+    const id = await pendingRuleId(shelf);
+    if (id)
+      notifyRuleSuggestion(userId, {
+        id,
+        stillRelevant: async () => (await pendingRuleId(shelf)) === id,
+      });
+  });
+}
+
+async function pendingRuleId(shelf: Shelf): Promise<string | undefined> {
+  const picked = await readPicked(shelf);
+  if (!picked || picked.goneSince !== null || picked.isArchived) return;
+  const file = (await listAbout(shelf)).find(
+    ({ repoId, path }) => repoId === picked.repoId && path === RULES_FILE,
+  );
+  if (!file || file.blob === file.approvedBlob) return;
+  const hash = createHash("sha256")
+    .update(
+      JSON.stringify([
+        shelf.userId,
+        RULES_FOLDER,
+        file.repoId,
+        file.blob,
+        file.changedIn,
+      ]),
+    )
+    .digest("hex");
+  // The notification log uses UUIDs. The same revision always claims the same row.
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
+/** Finds suggestions even when the owner hasn't opened Rules and skills. */
+export async function lookAtAllRules(): Promise<void> {
+  for (const userId of await listLookers(RULES_FOLDER)) {
+    await note(
+      "the daily look at rules",
+      () => lookAtRules(userId, { isThorough: true }),
+      {
+        patienceMs: 25_000,
+      },
+    );
+  }
 }
 
 /**
@@ -126,7 +174,7 @@ export async function pickRepo(userId: string, repoId: number): Promise<void> {
   await forgetOthers(turn, repo.id);
   await noteRepos(turn, [repo]);
   await giveTurnBack(turn);
-  await lookAtRules(userId, { isNow: true });
+  await lookAtRules(userId, { isNow: true, isPicking: true });
 }
 
 export type Mark = "new" | "changed" | "deleted";
