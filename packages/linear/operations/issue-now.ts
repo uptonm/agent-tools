@@ -8,7 +8,7 @@ const ISSUE_NOW = `
       state { name }
       team { id key }
       assignee { name displayName }
-      project { name }
+      project { id name }
       cycle { number name }
       parent { identifier title }
       labels(first: 50) { nodes { id name } }
@@ -31,7 +31,7 @@ const issueSchema = linkSchema.extend({
   state: z.object({ name: z.string() }),
   team: z.object({ id: z.string(), key: z.string() }),
   assignee: z.object({ name: z.string(), displayName: z.string() }).nullable(),
-  project: z.object({ name: z.string() }).nullable(),
+  project: z.object({ id: z.string(), name: z.string() }).nullable(),
   cycle: z
     .object({ number: z.number(), name: z.string().nullable() })
     .nullable(),

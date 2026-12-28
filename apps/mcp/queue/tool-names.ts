@@ -8,7 +8,20 @@ export const LIST_COMMENTS = "tasks_list_comments";
 export const ADD_COMMENT = "tasks_add_comment";
 export const EDIT_COMMENT = "tasks_edit_comment";
 export const TASK_COMMENT_TOOLS = [LIST_COMMENTS, ADD_COMMENT, EDIT_COMMENT];
+export const UPDATE_TASK = "tasks_update_task";
+export const MOVE_TASK = "tasks_move_to_project";
+export const LINK_BLOCKER = "tasks_link_blocker";
+export const UNLINK_BLOCKER = "tasks_unlink_blocker";
+export const UPDATE_PROJECT = "tasks_update_project";
+export const TASK_EDITS = [
+  UPDATE_TASK,
+  MOVE_TASK,
+  LINK_BLOCKER,
+  UNLINK_BLOCKER,
+  UPDATE_PROJECT,
+];
 export const WORKER_RUN_TOOLS = [
+  UPDATE_TASK,
   REPORT_TOOL,
   CREATE_TASK,
   GET_TASK,
