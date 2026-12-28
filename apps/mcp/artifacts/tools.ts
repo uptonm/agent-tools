@@ -29,6 +29,7 @@ export const artifactTools = [
       "List private Markdown and HTML artifacts. If next is present, use it as after to continue.",
     input: listInput,
     effect: "read",
+    startsOff: true,
     run: (input, context) => artifactAnswer(LIST, input, context),
   }),
   defineTool({
@@ -37,6 +38,7 @@ export const artifactTools = [
       "Read the source text and exact version of a private Markdown or HTML artifact.",
     input: getInput,
     effect: "read",
+    startsOff: true,
     run: (input, context) => artifactAnswer("artifacts_get", input, context),
   }),
   shareArtifact,

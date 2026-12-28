@@ -117,7 +117,7 @@ All of that goes when this is built. Nobody builds the earlier plan any more, in
 
 ## Artifacts
 
-Agents can list and read existing UTF-8 Markdown and HTML files in private storage. Artifacts are indexed under `artifacts/<owner user ID>/` in the provisioned bucket, with a single filename ending in `.md` or `.html`. The upload tool and the Artifacts page are planned separately.
+Agents with the individual tools enabled can list and read existing UTF-8 Markdown and HTML files in private storage. Both tools start Off. Artifacts are indexed under `artifacts/<owner user ID>/` in the provisioned bucket, with a single filename ending in `.md` or `.html`. The upload tool and the Artifacts page are planned separately.
 
 ### Read and share an existing artifact
 
@@ -146,7 +146,7 @@ Turning on **Artifact token provisioning** adds two optional permissions to Clou
 
 The browser that starts Cloudflare Connect can finish it across deployments for up to ten minutes. If Cloudflare stops responding, return to the connector page and press **Connect Cloudflare** again. A callback from an older attempt leaves the latest attempt available to finish.
 
-The server uses the Cloudflare connector to create one Object Read & Write token for `agent-tools-artifacts`. It saves `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` directly as write-only Secrets in the Vercel project `agent-tools`, for Production, Preview and Development. Agents never carry the secret values. Approvals and Activity show who asked, when, the bucket, and the variables' names, environments and lengths. The agent's result contains the variable names, environments and lengths.
+The server uses the Cloudflare connector to create one Object Read & Write token for `agent-tools-artifacts`. It saves `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` directly as write-only Secrets in the Vercel project `agent-tools`, for Production, Preview and Development. Agents never carry the secret values. Approvals and Activity show who asked, when, the bucket, and the variables' names, environments and lengths. The agent's result contains the variable names, environments and lengths when Artifacts Reads is on Allow. Otherwise the agent hears whether the call worked.
 
 The call refuses if the variables already exist. If the write fails, it removes any variables from that attempt and checks whether it can revoke the original token. If a provider's response is lost or a run is interrupted, Agent Tools checks and retries cleanup before another run can create a token. See [Cloudflare setup](../setup.md#provision-artifact-storage).
 

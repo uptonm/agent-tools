@@ -83,6 +83,8 @@ async function agent(name: string, reads: "ask" | "allow") {
     OWNER,
     id,
     { part: "artifacts", column: "reads", setting: reads },
+    { tool: LIST, setting: reads },
+    { tool: GET_ARTIFACT, setting: reads },
     { part: "artifacts", column: "writes", setting: "allow" },
   );
   return {
