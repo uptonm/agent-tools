@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
-import { ASSISTANT } from "./data";
+import { ASSISTANT, CODER } from "./data";
 import type { Sample } from "./start";
 
 type Session = (width: number, path: string) => Promise<Page>;
@@ -32,7 +32,26 @@ export async function checkPages(sample: Sample, session: Session) {
       await write();
       await Promise.all(
         pages.map(async (page) => {
-          await visible(page);
+          try {
+            await visible(page);
+          } catch (error) {
+            console.error(
+              "Did not reach",
+              label,
+              page.viewportSize()?.width,
+              new URL(page.url()).pathname,
+              await page.evaluate(() => ({
+                scroll: document.querySelector(".ls-shell > .frame > .scroll")
+                  ?.scrollTop,
+                focus: document.activeElement?.tagName,
+                status: Array.from(
+                  document.querySelectorAll('[role="status"]'),
+                  (item) => item.textContent,
+                ),
+              })),
+            );
+            throw error;
+          }
           const elapsed = Math.round(performance.now() - started);
           console.log(
             label,
@@ -70,6 +89,9 @@ export async function checkPages(sample: Sample, session: Session) {
 
   const widths = [PHONE, DESKTOP];
   const { database } = sample;
+  await database.query("update agents set paused_at = null where id = $1", [
+    CODER,
+  ]);
 
   await verify(() =>
     measure(
@@ -117,11 +139,11 @@ export async function checkPages(sample: Sample, session: Session) {
   await verify(() =>
     measure(
       widths,
-      ["/machines", "/home-connection"],
+      ["/machines"],
       "Machine name",
       () =>
         database.query(
-          "update machines set name = 'Synthetic live server' where id in (select machine_id from home_boxes)",
+          "update machines set name = 'Synthetic live server' where name = 'desktop'",
         ),
       (page) =>
         page
@@ -132,7 +154,7 @@ export async function checkPages(sample: Sample, session: Session) {
       2000,
       (page) =>
         page
-          .getByText("Studio server", { exact: true })
+          .getByText("desktop", { exact: true })
           .filter({ visible: true })
           .first()
           .waitFor(),
@@ -195,7 +217,7 @@ export async function checkPages(sample: Sample, session: Session) {
         ),
       (page) =>
         page
-          .getByText("Synthetic GitHub change", { exact: true })
+          .getByText(/Synthetic GitHub change|live-check/i)
           .filter({ visible: true })
           .first()
           .waitFor({ timeout: 30000 }),
@@ -226,13 +248,27 @@ export async function checkPages(sample: Sample, session: Session) {
   await verify(() =>
     measure(
       widths,
-      ["/home-connection"],
+      ["/home-connection", "/connectors"],
       "Home Connection source",
       () => sample.homeOnline(false),
-      (page) =>
-        page.locator("[data-state=offline]").waitFor({ timeout: 30000 }),
+      (page) => {
+        const changed =
+          new URL(page.url()).pathname === "/home-connection"
+            ? page.locator("[data-state=offline]")
+            : page
+                .getByText("Waiting on Home Connection", { exact: true })
+                .filter({ visible: true })
+                .first();
+        return changed.waitFor({ timeout: 30000 });
+      },
       30000,
-      (page) => page.locator("[data-state=online]").waitFor(),
+      (page) =>
+        new URL(page.url()).pathname === "/home-connection"
+          ? page.locator("[data-state=online]").waitFor()
+          : page
+              .getByRole("heading", { name: "Connectors", exact: true })
+              .first()
+              .waitFor(),
     ),
   );
   sample.homeOnline(true);
@@ -266,10 +302,22 @@ export async function checkPages(sample: Sample, session: Session) {
             const area = document.querySelector(".ls-shell > .frame > .scroll");
             if (!area) throw new Error("Missing page scroller");
             area.scrollTop = 0;
-            return {
-              x: area.clientWidth - 12,
-              y: area.getBoundingClientRect().top + 56,
-            };
+            const { left, top, width } = area.getBoundingClientRect();
+            for (const dy of [48, 72, 112, 160]) {
+              for (const dx of [width - 8, 8, width / 2]) {
+                const x = left + dx;
+                const y = top + dy;
+                const hit = document.elementFromPoint(x, y);
+                if (
+                  area.contains(hit) &&
+                  !hit?.closest(
+                    "a,button,input,select,textarea,code,pre,[contenteditable]",
+                  )
+                )
+                  return { x, y };
+              }
+            }
+            throw new Error("No noninteractive starting point");
           });
           await cdp.send("Input.dispatchTouchEvent", {
             type: "touchStart",

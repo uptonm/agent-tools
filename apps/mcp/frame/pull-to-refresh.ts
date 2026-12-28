@@ -56,6 +56,10 @@ export function usePullToRefresh(
       const y = t.clientY - origin.y;
       const x = Math.abs(t.clientX - origin.x);
       if (y < -8 || (x > 20 && x > y / 2)) return cancel();
+      if (y > 12 && y > 2 * x) {
+        if (!event.cancelable || !canPullFrom(origin.target)) return cancel();
+        event.preventDefault();
+      }
       const next = y >= DISTANCE && canPullFrom(origin.target);
       if (next !== armed) ready(next);
       armed = next;
@@ -68,7 +72,10 @@ export function usePullToRefresh(
     }
     const options = { passive: true, capture: true };
     document.addEventListener("touchstart", start, options);
-    document.addEventListener("touchmove", move, options);
+    document.addEventListener("touchmove", move, {
+      capture: true,
+      passive: false,
+    });
     document.addEventListener("touchend", end, options);
     document.addEventListener("touchcancel", cancel, options);
     return () => {

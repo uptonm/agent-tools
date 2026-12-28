@@ -20,7 +20,7 @@ const STALE_MS = 25_000;
 const TIMEOUT_MS = 5000;
 const SCROLLER = ".ls-shell > .frame > .scroll";
 const EDITABLE =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+  'input:not([type="hidden"], [type="submit"], [type="button"], [type="reset"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 interface View {
   page: string;
@@ -81,35 +81,12 @@ export function RefreshButton() {
 }
 
 function editing() {
+  const dialogs = document.querySelectorAll(
+    'dialog[open], [role="dialog"], [aria-modal="true"]',
+  );
   return (
-    document.querySelector(
-      'dialog[open], [role="dialog"], [aria-modal="true"]',
-    ) ||
-    document.activeElement?.matches(EDITABLE) ||
-    Array.from(document.querySelectorAll("textarea,input,select")).some(
-      (field) => {
-        if (field instanceof HTMLTextAreaElement)
-          return field.value !== field.defaultValue;
-        if (field instanceof HTMLSelectElement) {
-          const options = Array.from(field.options);
-          const defaults = options.filter((option) => option.defaultSelected);
-          if (!field.multiple && defaults.length === 0)
-            return field.selectedIndex > 0;
-          return options.some(
-            (option) => option.selected !== option.defaultSelected,
-          );
-        }
-        return (
-          field instanceof HTMLInputElement &&
-          field.type !== "hidden" &&
-          (field.type === "checkbox" || field.type === "radio"
-            ? field.checked !== field.defaultChecked
-            : field.type !== "submit" &&
-              field.type !== "button" &&
-              field.value !== field.defaultValue)
-        );
-      },
-    )
+    Array.from(dialogs).some((dialog) => dialog.getClientRects().length > 0) ||
+    document.activeElement?.matches(EDITABLE)
   );
 }
 
@@ -202,14 +179,9 @@ export function useFreshness() {
     const scroll = () => document.querySelector(SCROLLER)?.scrollTop ?? 0;
 
     function remember(event: Event) {
-      const field = event.target;
-      if (
-        field instanceof Element &&
-        field.matches(EDITABLE) &&
-        !drafts.has(field)
-      ) {
-        drafts.set(field, fieldValue(field));
-      }
+      const field =
+        event.target instanceof Element && event.target.closest(EDITABLE);
+      if (field && !drafts.has(field)) drafts.set(field, fieldValue(field));
     }
     function submit(event: Event) {
       if (event.target instanceof Element) {
