@@ -12,7 +12,7 @@ export interface TaskSession extends Session {
   role: "builder" | "reviewer" | "spike" | "fixer";
   provider: string | null;
   model: string;
-  startedAt: Date;
+  startedAt: Date | null;
   endedAt: Date | null;
   outcome: RunState | "conflict" | null;
   active: boolean;
@@ -125,7 +125,6 @@ export async function taskSessions(userId: string, issueId: string) {
       state: runs.state,
       pickup: runs.pickedUpAt,
       started: runs.startedAt,
-      created: runs.createdAt,
       endedAt: runs.endedAt,
       fixingAt: runs.fixingAt,
     })
@@ -157,7 +156,7 @@ export async function taskSessions(userId: string, issueId: string) {
         : "builder";
     const latest = {
       ...common,
-      startedAt: row.pickup ?? row.started ?? row.created,
+      startedAt: row.pickup ?? row.started,
       endedAt: row.endedAt,
       outcome: row.endedAt ? row.state : null,
       active: row.endedAt === null,
@@ -175,5 +174,14 @@ export async function taskSessions(userId: string, issueId: string) {
         ]
       : [{ ...latest, role }];
   });
-  return { current: history.find((entry) => entry.active) ?? null, history };
+  history.sort(
+    (a, b) =>
+      (b.startedAt?.getTime() ?? Number.MIN_SAFE_INTEGER) -
+      (a.startedAt?.getTime() ?? Number.MIN_SAFE_INTEGER),
+  );
+  return {
+    current: history.find((entry) => entry.active) ?? null,
+    history,
+    count: new Set(history.map(({ url }) => url)).size,
+  };
 }

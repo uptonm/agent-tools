@@ -13,6 +13,7 @@ import { join } from "node:path";
 import {
   NotSure,
   type Setting,
+  seal,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -2389,6 +2390,7 @@ test("dispatch requires a session, reuses a launch and rejects foreign links", a
   expect(await app.taskSessions("other", task.id)).toEqual({
     current: null,
     history: [],
+    count: 0,
   });
   expect(await app.sessionLinks(OWNER, [run.id], [task.id])).toEqual({
     byRun: new Map([[run.id, href]]),
@@ -2410,6 +2412,7 @@ test("dispatch requires a session, reuses a launch and rejects foreign links", a
     expect(await app.taskSessions(OWNER, task.id)).toEqual({
       current: null,
       history: [],
+      count: 0,
     });
     expect(await app.sessionLinks(OWNER, [run.id], [task.id])).toEqual({
       byRun: new Map([[run.id, null]]),
@@ -10188,6 +10191,64 @@ test("a worker that says nothing for half an hour is told once to check the stat
 
 test("a green PR goes back to its builder, and the queue waits for the builder's merge", async () => {
   const { task, report, author } = await submitted();
+  const { settings: serverSettings } = await import(
+    "../apps/mcp/server/settings"
+  );
+  const oldLaunch = "old-machine/mcp:launch:prior-builder";
+  const fixtures = [
+    oldLaunch,
+    "no-environment",
+    "https://app.t3.codes/threads/fake/other",
+  ].map((launch) => {
+    const id = randomUUID();
+    const text = seal(
+      serverSettings().KEY_ENCRYPTION_KEY,
+      `${OWNER}/run/${id}/text`,
+      "Earlier task text",
+    );
+    return { id, launch, text };
+  });
+  const legacy = await database.query(
+    `insert into runs (id, user_id, issue_id, task, plan, attempt, model,
+       worker_run, state, encrypted_text, version, created_at, started_at, ended_at)
+     select fixture.id, user_id, issue_id, task, plan, attempt,
+       'codex/previous-model', launch, 'failed', text, version,
+       created_at - interval '2 hours', started_at - interval '1 hour', created_at
+     from runs cross join jsonb_to_recordset($1::jsonb) as fixture(id uuid, launch text, text text)
+     where runs.id = $2
+     returning id, worker_run`,
+    [JSON.stringify(fixtures), author.id],
+  );
+  const backfill = await Bun.file(
+    new URL(
+      "../apps/mcp/db/migrations/0059_backfill-task-sessions.sql",
+      import.meta.url,
+    ),
+  ).text();
+  await database.query(backfill);
+  await database.query(backfill);
+  const recovered = await database.query(
+    "select worker_run, session from runs where id = any($1::uuid[]) and session is not null",
+    [legacy.rows.map(({ id }) => id)],
+  );
+  const legacyUrl =
+    "https://app.t3.codes/threads/old-machine/mcp%3Alaunch%3Aprior-builder";
+  expect(recovered.rows).toEqual([
+    {
+      worker_run: oldLaunch,
+      session: {
+        environmentId: "old-machine",
+        threadId: "mcp:launch:prior-builder",
+        machine: "old-machine",
+        url: legacyUrl,
+      },
+    },
+  ]);
+  await app.changePermissions(OWNER, muse, {
+    tool: GET_TASK,
+    setting: "allow",
+  });
+  const get = async () => ok(await asMuse(GET_TASK, { task: task.identifier }));
   const say = async () =>
     JSON.stringify(ok(await report(REPORT, fine(author.id))));
   commits[HEAD] = RED;
@@ -10199,8 +10260,14 @@ test("a green PR goes back to its builder, and the queue waits for the builder's
   pr(3).mergeable = "CONFLICTING";
   expect(await say()).toContain("Merge the main branch into your own branch");
   const fixing = await app.taskSessions(OWNER, task.id);
-  expect(fixing.current?.role).toBe("fixer");
-  expect(fixing.history.map((s) => s.role)).toEqual(["fixer", "builder"]);
+  if (!fixing.current) throw new Error("The fix must have a current session.");
+  expect(fixing.current.role).toBe("fixer");
+  expect(fixing.history.map((s) => s.role)).toEqual([
+    "fixer",
+    "builder",
+    "builder",
+  ]);
+  expect(fixing.count).toBe(2);
   pr(3).mergeable = "MERGEABLE";
   commits[HEAD] = PASSED;
   expect(await say()).toContain(
@@ -10221,10 +10288,36 @@ test("a green PR goes back to its builder, and the queue waits for the builder's
   expect(stateOf(task)).toBe("completed");
   const done = await app.taskSessions(OWNER, task.id);
   expect(done.current).toBeNull();
-  expect(done.history[0]).toMatchObject({
-    url: fixing.current?.url,
-    outcome: "done",
+  expect(done.count).toBe(fixing.count);
+  expect(done.history).toEqual([
+    {
+      ...fixing.current,
+      active: false,
+      endedAt: expect.any(Date),
+      outcome: "done",
+    },
+    ...fixing.history.slice(1),
+  ]);
+  expect(done.history[2]).toMatchObject({
+    machine: "old-machine",
+    model: "previous-model",
+    outcome: "failed",
+    url: legacyUrl,
   });
+  const wireHistory = JSON.parse(JSON.stringify(done));
+  expect(await get()).toMatchObject({
+    state: "completed",
+    sessions: wireHistory,
+  });
+  task.archivedAt = new Date().toISOString();
+  expect(await get()).toMatchObject({ archived: true, sessions: wireHistory });
+  await app.changePermissions(OWNER, muse, {
+    tool: GET_TASK,
+    setting: "off",
+  });
+  const refused = await asMuse(GET_TASK, { task: task.identifier });
+  expect(errorOf(refused)).toBe("not_allowed");
+  expect(JSON.stringify(refused)).not.toContain(legacyUrl);
 });
 
 test.each(["read", "merging"] as const)(

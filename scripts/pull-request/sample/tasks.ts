@@ -323,13 +323,19 @@ export async function addTasks(place: Place) {
     if (!name) throw new Error(`${issue.title} wasn't made: ${heard}`);
     names.push(name);
   }
-  await call("linear_create_issue", {
+  const completed = await call("linear_create_issue", {
     title: "Check the release links from a phone",
     team: "ENG",
     project: "Launch",
     state: "Done",
     parent: epic,
   });
+  const [, completedId] = completed.match(/"id": ?"([^"]+)"/) ?? [];
+  const [, completedName] =
+    completed.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
+  if (!completedId || !completedName) {
+    throw new Error("The finished task wasn't made.");
+  }
   await call("linear_create_issue", {
     title: "Show when a release is ready to review",
     team: "ENG",
@@ -376,7 +382,10 @@ export async function addTasks(place: Place) {
   });
   const [, finished] = made.match(/"id": ?"([^"]+)"/) ?? [];
   if (!finished) throw new Error(`${FINISHED_PLAN} wasn't made: ${made}`);
-  await addRuns(place, LAUNCH, started, finished);
+  await addRuns(place, LAUNCH, started, finished, {
+    id: completedId,
+    name: completedName,
+  });
   // A previous version of the site has no pause tool.
   await insert(place, "agent_tools", [
     { agent_id: ASSISTANT, tool: "tasks_pause_task", setting: "allow" },

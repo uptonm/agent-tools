@@ -56,6 +56,7 @@ export async function addRuns(
   issues: readonly Started[],
   /** Linear's ID of a project that's finished and not in the queue. */
   finished: string,
+  completed: Pick<Started, "id" | "name">,
 ) {
   const { database, stack } = place;
   const { rows } = await database.query(
@@ -337,11 +338,12 @@ export async function addRuns(
   // out of usage on a task, and the next one finished it. Linear has that
   // issue as done, so only its runs are here.
   const done = {
-    ...{ issueId: randomUUID(), task: "ENG-100", version: "done" },
+    ...{ issueId: completed.id, task: completed.name, version: "done" },
     pull_request: pull(36),
   };
   await add({
     ...{ ...done, id: randomUUID(), state: "stopped", asked: "2 hours" },
+    worker_run: `${DEV_MACHINE.environmentId}/sample-phone-first`,
     model: "claudeAgent/claude-opus-5-6",
     ended_at: ago("100 minutes"),
     // In the afternoon of the day that the pictures show.
@@ -349,6 +351,7 @@ export async function addRuns(
   });
   await add({
     ...{ ...done, id: randomUUID(), state: "done", asked: "100 minutes" },
+    worker_run: `${BUILD_MACHINE.environmentId}/sample-phone-retry`,
     ...{ attempt: 2, model: GROK_OPUS, commit: COMMIT },
     ended_at: ago("40 minutes"),
   });

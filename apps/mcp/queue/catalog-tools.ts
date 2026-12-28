@@ -17,6 +17,7 @@ import {
   readSettings,
   rememberWorkerTask,
 } from "../db/queue";
+import { type TaskSession, taskSessions } from "../db/task-sessions";
 import { waitingAbout } from "../decisions/ask";
 import { creationByline } from "./creation-byline";
 import {
@@ -89,6 +90,7 @@ async function getTask(
     held,
     failed,
     earlierPull,
+    sessions,
   ] = await Promise.all([
     approvals(userId),
     readSettings(userId),
@@ -98,6 +100,7 @@ async function getTask(
     waitingAbout(userId, TASK_PAUSED, undefined, task.id),
     failedTries(userId),
     latestTaskPull(userId, task.id),
+    taskSessions(userId, task.id),
   ]);
   const yes = saved.get(task.id);
   const approved = yes?.addedByRunId === null && hasCurrentYes(task, yes);
@@ -105,6 +108,11 @@ async function getTask(
   const latest = open ?? history[0];
   const runStatus = latest && { state: standOf(latest) ?? latest.state };
   const pull = open?.pullRequest ? open : earlierPull;
+  const datedSession = ({ startedAt, endedAt, ...session }: TaskSession) => ({
+    ...session,
+    startedAt: startedAt?.toISOString() ?? null,
+    endedAt: endedAt?.toISOString() ?? null,
+  });
   return {
     id: task.id,
     task: task.identifier,
@@ -116,6 +124,11 @@ async function getTask(
     }),
     state: task.state,
     archived: task.isGone,
+    sessions: {
+      count: sessions.count,
+      current: sessions.current && datedSession(sessions.current),
+      history: sessions.history.map(datedSession),
+    },
     labels: task.labels,
     ...dependencies,
     waitsFor: task.waitsFor,
@@ -177,7 +190,7 @@ export const taskCatalogAnswer = (
 const getTaskTool = defineTool({
   name: GET_TASK,
   description:
-    "Read a Linear task by exact task number or ID. Includes the full currently approved text, labels, state, dependencies in both directions, project, and latest queue run and pull request.",
+    "Read a Linear task by exact task number or ID. Includes the full currently approved text, labels, state, dependencies in both directions, project, latest queue run and pull request, and recorded T3 sessions.",
   effect: "read",
   startsOff: true,
   input: getInput,
