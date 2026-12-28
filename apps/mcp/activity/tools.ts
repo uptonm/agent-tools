@@ -138,6 +138,7 @@ const list = defineTool({
   description:
     "Read calls from the owner's Activity ledger newest first. Keep filters and pass next as after until next is null, even if calls is empty. Recent counts use the Activity page's latest 100 call window and chosen filters, independently of the cursor. A call record includes metadata and approval links.",
   effect: "read",
+  startsOff: true,
   input: listInput,
   run: (input, { userId }) => listActivity(userId, input),
 });
@@ -146,6 +147,7 @@ const get = defineTool({
   name: "activity_get",
   description: "Read one call's metadata and approval link by its Activity ID.",
   effect: "read",
+  startsOff: true,
   input: getInput,
   run: (input, { userId }) => getActivity(userId, input),
 });

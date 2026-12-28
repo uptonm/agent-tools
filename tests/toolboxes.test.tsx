@@ -1296,11 +1296,12 @@ test("the words about it are its own: the list, the title, the note on the phone
 });
 
 test("Activity counts match the page and a sparse cursor reaches older calls", async () => {
-  const agent = await agentWith("off", "off", {
-    part: "activity",
-    column: "reads",
-    setting: "allow",
-  });
+  const agent = await agentWith(
+    "off",
+    "off",
+    { tool: "activity_list", setting: "allow" },
+    { tool: "activity_get", setting: "allow" },
+  );
   const older = await addAgent(database, "Ledger agent");
   const other = "another-synthetic-owner";
   const {
@@ -1385,7 +1386,12 @@ test("Activity counts match the page and a sparse cursor reaches older calls", a
 });
 
 test("Activity and Usage reads start Off and Ask shows only the exact answer after approval", async () => {
-  const agent = await agentWith("allow", "ask");
+  const agent = await agentWith(
+    "allow",
+    "ask",
+    { part: "activity", column: "reads", setting: "allow" },
+    { part: "usage", column: "reads", setting: "allow" },
+  );
   expect(codeOf(await agent.call("activity_list"))).toBe("not_allowed");
   expect(codeOf(await agent.call("usage_get"))).toBe("not_allowed");
   const approval = requestIn(
@@ -1399,8 +1405,8 @@ test("Activity and Usage reads start Off and Ask shows only the exact answer aft
   await agent.set(
     "allow",
     "ask",
-    { part: "activity", column: "reads", setting: "ask" },
-    { part: "usage", column: "reads", setting: "ask" },
+    { tool: "activity_get", setting: "ask" },
+    { tool: "usage_get", setting: "ask" },
   );
   const asked = await agent.call("activity_get", { id });
   expect(codeOf(asked)).toBe("approval_required");
@@ -1432,11 +1438,7 @@ test("Activity and Usage reads start Off and Ask shows only the exact answer aft
   });
   expect(codeOf(await agent.call("usage_get"))).toBe("approval_required");
 
-  await agent.set("allow", "ask", {
-    part: "usage",
-    column: "reads",
-    setting: "allow",
-  });
+  await agent.set("allow", "ask", { tool: "usage_get", setting: "allow" });
   expect(await agent.call("usage_get")).toMatchObject({
     ok: true,
     output: {

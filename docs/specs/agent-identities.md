@@ -179,7 +179,7 @@ One of your agents can look after the others for you, such as Akira, which check
 
 ## An agent that reads Activity or Usage
 
-Activity and Usage are separate Reads permissions. Both start Off for every agent and in every built-in preset. On Ask, you see the whole answer before the agent can read it. On Allow, the agent gets the answer at once.
+Activity and Usage are separate Reads permissions. Every tool starts Off for every agent and in every built-in preset. Set each tool individually on the agent’s page. On Ask, you see the whole answer before the agent can read it. On Allow, the agent gets the answer at once.
 
 - `activity_list` reads the call ledger for your agents and machines. It shows the actor, tool, connector, outcome, elapsed time when known, and the linked approval. The recent counts use the same latest 100 call window as Activity. The cursor goes through the retained ledger with the selected filters. Keep using the next cursor until it is null, including when a page is empty.
 - `activity_get` reads the same metadata for one call by its Activity ID. These reads exclude recorded inputs, error messages and approval contents.

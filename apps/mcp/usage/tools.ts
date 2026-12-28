@@ -114,6 +114,7 @@ const get = defineTool({
   description:
     "Read the Usage page's provider plan limits, API-equivalent cost estimates, token totals and model and UTC day breakdowns. Choose 7 or 30 days and optionally a provider and model. Limits and spend report their availability separately. Unpriced records and incomplete sources can leave costs unknown.",
   effect: "read",
+  startsOff: true,
   input: usageInput,
   run: (input, { userId }) => getUsage(userId, input),
 });
