@@ -17,11 +17,13 @@ import { mutedNotificationReasons } from "../db/notification-sounds";
 import {
   type Delivery,
   finishNotification,
-  latestNotification,
-  notificationRequestExists,
   startNotification,
 } from "../db/notifications";
 import type { NotificationReason } from "../db/schema/notifications";
+import {
+  latestNotification,
+  notificationRequestExists,
+} from "../decisions/look";
 import { note } from "../server/note";
 import { ownAddress } from "../server/own-address";
 import { traceOf } from "../server/trace";

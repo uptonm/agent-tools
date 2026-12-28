@@ -1,10 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../../auth/clerk";
-import {
-  notificationRequestExists,
-  openNotification,
-} from "../../../../../db/notifications";
+import { openNotification } from "../../../../../db/notifications";
+import { notificationRequestExists } from "../../../../../decisions/look";
 
 export async function GET(
   _request: Request,
