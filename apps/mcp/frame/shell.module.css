@@ -11,7 +11,7 @@
 /* The page scrolls in here, and its header stays on top of it. */
 .shell :global(.ls-shell) :global(.scroll) {
   scroll-padding-top: calc(var(--bar) + var(--safe-area-top));
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
 }
 
 .content {

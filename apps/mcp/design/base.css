@@ -272,7 +272,7 @@ body {
 
 /* Standalone pages scroll the document. The app frame has its own scroller. */
 html:has([data-standalone-page]) {
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
 }
 
 /* On a phone the sheet surface meets the screen. Its controls stay inside it. */
