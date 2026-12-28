@@ -98,18 +98,17 @@
   justify-content: flex-end;
 }
 
-@media (width <= 768px) {
+@media (width <= 768px), (width <= 1000px) and (height <= 500px) {
   .rail {
     padding: 0 var(--space-16) var(--space-12);
   }
 
   .action {
     position: fixed;
-    inset: auto 0 0;
+    inset: auto 0 var(--bottom-menu-height);
     z-index: var(--layer-header);
     padding: var(--space-12) calc(var(--space-16) + var(--safe-area-right))
-      calc(var(--space-12) + var(--safe-area-bottom))
-      calc(var(--space-16) + var(--safe-area-left));
+      var(--space-12) calc(var(--space-16) + var(--safe-area-left));
     border-top: var(--hairline) solid var(--border-panel);
     background: var(--bg-panel);
   }
@@ -124,18 +123,11 @@
     flex: 1;
   }
 
-  .action > form {
-    display: flex;
+  .action :global(.ls-btn) {
+    min-height: var(--touch);
   }
 
-  /* What the bar covers. */
-  :global(.ls-shell):has(.action) .page:last-child {
-    padding-bottom: calc(
-      var(--touch) +
-      2 *
-      var(--space-12) +
-      var(--space-24) +
-      var(--safe-area-bottom)
-    );
+  .action > form {
+    display: flex;
   }
 }

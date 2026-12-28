@@ -17,11 +17,16 @@
   gap: var(--space-16);
 }
 
-@media (width <= 768px) {
+@media (width <= 768px), (width <= 1000px) and (height <= 500px) {
+  .bar {
+    margin-left: calc(-1 * var(--safe-area-left));
+    margin-right: calc(-1 * var(--safe-area-right));
+  }
+
   .bar :global(.ls-actionbar) {
     flex-wrap: wrap;
-    padding: var(--space-8) var(--space-16)
-      calc(var(--space-12) + var(--safe-area-bottom));
+    padding: var(--space-8) calc(var(--space-16) + var(--safe-area-right))
+      var(--space-12) calc(var(--space-16) + var(--safe-area-left));
   }
 
   .bar :global(.note),

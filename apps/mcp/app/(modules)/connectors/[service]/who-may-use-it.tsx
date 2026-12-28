@@ -59,7 +59,7 @@ export async function WhoMayUseIt({
           title: (
             <span className={styles.who}>
               <Name text={profileName(name, profiles.get(id))} />
-              <AgentPlace text={returnsTo} isAfterName />
+              <AgentPlace text={returnsTo} isAfterName isWhole />
             </span>
           ),
         }))}
