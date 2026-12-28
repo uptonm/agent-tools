@@ -1,72 +1,104 @@
 import { useEffect } from "react";
 
-const EXCLUDED =
-  'dialog, [role="dialog"], [aria-modal="true"], pre, code, input, select, textarea, button, a, [contenteditable]';
+export const PAGE_SCROLLER = ".ls-shell > .frame > .scroll";
+const STANDALONE = "[data-standalone-page]";
+const DIALOG = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]';
+const EXCLUDED = `dialog, ${DIALOG}, pre, code, .ls-code, .ls-code-input, input, select, textarea, button, a, label, [contenteditable]`;
 const DISTANCE = 90;
 
-export function canPullFrom(target: EventTarget | null) {
-  if (!(target instanceof Element) || target.closest(EXCLUDED)) return false;
-  const outer = target.closest(".ls-shell > .frame > .scroll");
-  if (!outer || outer.scrollTop > 0) return false;
+export function dialogOpen() {
+  const dialogs = document.querySelectorAll(`dialog[open], ${DIALOG}`);
+  return Array.from(dialogs).some(
+    (dialog) => dialog.getClientRects().length > 0,
+  );
+}
+
+function scrollerForPull(target: EventTarget | null) {
+  if (!(target instanceof Element) || target.closest(EXCLUDED)) return;
+  const outer = target.closest(PAGE_SCROLLER);
+  const page = outer ?? target.closest(STANDALONE);
+  const scroller = outer ?? document.scrollingElement;
+  if (!page || !scroller || !atTop(scroller)) return;
   for (
     let node: Element | null = target;
-    node && node !== outer;
+    node && node !== page;
     node = node.parentElement
   ) {
     const { overflowX, overflowY } = getComputedStyle(node);
     if (/auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight)
-      return false;
+      return;
     if (/auto|scroll/.test(overflowX) && node.scrollWidth > node.clientWidth)
-      return false;
+      return;
   }
-  return true;
+  return scroller;
 }
 
-/** A single downward pull from the top of the outer scroller. The content
- * stays in place, including on pages too short to scroll. */
+function atTop(scroller: Element) {
+  return scroller.isConnected && scroller.scrollTop <= 0 && !dialogOpen();
+}
+
+export type PullProgress = "pulling" | "ready" | undefined;
+
+/** Pull from the top of the page while the content stays in place. */
 export function usePullToRefresh(
   refresh: () => void,
-  ready: (value: boolean) => void,
+  show: (value: PullProgress) => void,
+  busy: boolean,
+  path: string,
 ) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Navigation ends a pull in the shared frame.
   useEffect(() => {
+    if (busy) return;
     let origin:
-      | { id: number; x: number; y: number; target: EventTarget | null }
+      | { id: number; x: number; y: number; scroller: Element }
       | undefined;
-    let armed = false;
+    let progress: PullProgress;
+    function indicate(next: PullProgress) {
+      if (progress !== next) show(next);
+      progress = next;
+    }
     function cancel() {
       origin = undefined;
-      if (armed) ready(false);
-      armed = false;
+      indicate(undefined);
     }
     function start(event: TouchEvent) {
       cancel();
       const t = event.touches[0];
-      if (t && event.touches.length === 1 && canPullFrom(event.target)) {
+      if (t && event.touches.length === 1) {
+        const scroller = scrollerForPull(event.target);
+        if (!scroller) return;
         origin = {
           id: t.identifier,
           x: t.clientX,
           y: t.clientY,
-          target: event.target,
+          scroller,
         };
       }
     }
     function move(event: TouchEvent) {
       const t = event.touches[0];
-      if (!origin || !t || t.identifier !== origin.id) return;
+      if (!origin || !t) return;
+      if (event.touches.length !== 1 || t.identifier !== origin.id)
+        return cancel();
       const y = t.clientY - origin.y;
       const x = Math.abs(t.clientX - origin.x);
       if (y < -8 || (x > 20 && x > y / 2)) return cancel();
-      if (y > 12 && y > 2 * x) {
-        if (!canPullFrom(origin.target)) return cancel();
-        if (event.cancelable) event.preventDefault();
+      if (y <= 0 || y <= 2 * x) {
+        indicate(undefined);
+        return;
       }
-      const next = y >= DISTANCE && canPullFrom(origin.target);
-      if (next !== armed) ready(next);
-      armed = next;
+      if (!atTop(origin.scroller)) return cancel();
+      if (event.cancelable) event.preventDefault();
+      indicate(y >= DISTANCE ? "ready" : y >= 16 ? "pulling" : undefined);
     }
     function end(event: TouchEvent) {
+      const t = event.changedTouches[0];
       const pulled =
-        armed && origin && event.changedTouches[0]?.identifier === origin.id;
+        origin &&
+        progress === "ready" &&
+        t?.identifier === origin.id &&
+        t.clientY - origin.y >= DISTANCE &&
+        atTop(origin.scroller);
       cancel();
       if (pulled) refresh();
     }
@@ -78,11 +110,14 @@ export function usePullToRefresh(
     });
     document.addEventListener("touchend", end, options);
     document.addEventListener("touchcancel", cancel, options);
+    document.addEventListener("visibilitychange", cancel);
     return () => {
+      cancel();
       document.removeEventListener("touchstart", start, true);
       document.removeEventListener("touchmove", move, true);
       document.removeEventListener("touchend", end, true);
       document.removeEventListener("touchcancel", cancel, true);
+      document.removeEventListener("visibilitychange", cancel);
     };
-  }, [refresh, ready]);
+  }, [busy, path, refresh, show]);
 }

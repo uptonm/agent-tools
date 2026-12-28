@@ -269,3 +269,8 @@ body {
   border-bottom: var(--hairline) solid var(--border);
   padding-block: var(--space-8);
 }
+
+/* Standalone pages scroll the document. The app frame has its own scroller. */
+html:has([data-standalone-page]) {
+  overscroll-behavior: none;
+}
