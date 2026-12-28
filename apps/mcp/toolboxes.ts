@@ -287,7 +287,7 @@ const entries: readonly OwnEntry[] = [
     service: "rules",
     label: "Rules and skills",
     about: "how the owner wants work done: their accepted skills",
-    icon: "file",
+    icon: "compass",
     readsShow: "the skills you accepted, in full, also while GitHub is off",
     tools: () => rulesTools,
   },

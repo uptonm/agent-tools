@@ -33,7 +33,7 @@ const specs: Module = { label: "Specs", path: "/specs", icon: "file" };
 const rules: Module = {
   label: "Rules and skills",
   path: "/rules",
-  icon: "file",
+  icon: "compass",
 };
 const homeConnection: Module = {
   label: "Home Connection",

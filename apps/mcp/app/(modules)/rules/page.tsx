@@ -102,7 +102,7 @@ async function All({
   if ((await listReposOn(userId)) === undefined)
     return (
       <EmptyState
-        icon="file"
+        icon="compass"
         title="Connect GitHub first"
         actions={
           <Button href={GITHUB_PAGE} variant="primary">
