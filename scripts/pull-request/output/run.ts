@@ -5,6 +5,7 @@ import { CONNECTOR_CASES } from "../../../tests/connector-cases";
 import { HOME_LAB_CASES } from "../../../tests/home-lab-cases";
 import { withoutChance } from "../chance";
 import { inParallel } from "../in-parallel";
+import { FAILED_CALL } from "../sample/data";
 import type { Sample } from "../sample/start";
 
 /** Runs the CLI of one version, and keeps what it prints. */
@@ -30,7 +31,11 @@ interface Tool {
 
 /** The calls that the tests make: one good one for each tool that has one. */
 const CALLS: Record<string, Input> = Object.assign(
-  {},
+  {
+    activity_list: { limit: 2 },
+    activity_get: { id: FAILED_CALL },
+    usage_get: { days: 7 },
+  },
   ...[...CONNECTOR_CASES, ...HOME_LAB_CASES].map(({ calls }) => calls),
 );
 

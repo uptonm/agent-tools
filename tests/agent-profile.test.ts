@@ -137,9 +137,7 @@ test("old calls, approvals, messages and notification senders use both parts of 
   const { AgentPortrait, FromAgent } = await import(
     "../apps/mcp/app/agent-place"
   );
-  const { ledgerOf } = await import(
-    "../apps/mcp/app/(modules)/activity/ledger"
-  );
+  const { ledgerOf } = await import("../apps/mcp/activity/ledger");
   const { connectionVersion } = await import(
     "../apps/mcp/approvals/connection-version"
   );

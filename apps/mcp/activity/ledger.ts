@@ -1,17 +1,12 @@
-import {
-  nameOf,
-  parseItemRef,
-  parseRepo,
-} from "../../../../../packages/github/refs";
-import { type FoundTool, findShownTool } from "../../../calls/run-tool";
-import type { listCalls } from "../../../db/activity";
-import type { DelegatedAnswer } from "../../../db/approval-answers";
-import { dayOf, shortDayOf } from "../../../server/time";
-import { deedOf } from "../../../services/words";
-import { type View, views } from "./selection";
+import { nameOf, parseItemRef, parseRepo } from "../../../packages/github/refs";
+import { type FoundTool, findShownTool } from "../calls/run-tool";
+import type { listCalls } from "../db/activity";
+import type { DelegatedAnswer } from "../db/approval-answers";
+import { dayOf, shortDayOf } from "../server/time";
+import { deedOf } from "../services/words";
+import { type Outcome, type View, verdict, views } from "./selection";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
-export type Outcome = keyof typeof verdict;
 
 export const OPEN_WINDOW = 5 * 60_000;
 export const BURST_WINDOW = 15 * 60_000;
@@ -42,20 +37,6 @@ export function outcomeOf(call: Call, now: number): Outcome {
   }
   return call.errorCode || call.errorMessage !== null ? "failed" : "done";
 }
-
-export const verdict = {
-  running: "Running",
-  open: "No end yet",
-  waiting: "Needs approval",
-  approved: "Approved",
-  requested: "Approval requested",
-  denied: "Denied",
-  expired: "Expired",
-  cancelled: "Cancelled",
-  failed: "Failed",
-  preview: "Previewed",
-  done: "Succeeded",
-} as const;
 
 export function attentionTo(outcome: Outcome) {
   if (outcome === "running" || outcome === "open") return "open";
