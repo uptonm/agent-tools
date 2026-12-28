@@ -25,6 +25,7 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { traceOf } from "../../../../server/trace";
 import { logoOf, ServiceTile } from "../../../../services/service-tile";
+import { livePage } from "../../live-page";
 import { disconnect, save } from "../actions";
 import { type Draft, readDraft } from "../draft";
 import { readNotice } from "../notice";
@@ -77,7 +78,7 @@ export async function generateMetadata({ params }: Props) {
 }
 
 /** One connector. The only place where it's connected, changed or disconnected. */
-export default async function ConnectorPage({ params, searchParams }: Props) {
+async function ConnectorPage({ params, searchParams }: Props) {
   const userId = await requireOwner();
   const [{ service }, search] = await Promise.all([params, searchParams]);
   const offered = findConnector(service);
@@ -396,3 +397,5 @@ async function Connected({
     </>
   );
 }
+
+export default livePage("connectors", ConnectorPage, "Connector status");

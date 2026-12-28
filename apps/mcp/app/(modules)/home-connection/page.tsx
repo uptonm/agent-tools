@@ -13,6 +13,7 @@ import { waitingIn } from "../../../home-box/setup/lock";
 import { isSetupOffered } from "../../../home-box/setup/run";
 import { readNotice } from "../connectors/notice";
 import { NoticeAlert } from "../connectors/notice-alert";
+import { livePage } from "../live-page";
 import { checkBox, checkLock } from "./actions";
 import { CheckButton } from "./check-button";
 import { OpenSignIn } from "./open-sign-in";
@@ -36,7 +37,7 @@ const textIn = (value: string | string[] | undefined) =>
 
 export const metadata = { title: "Home Connection" };
 
-export default async function HomeBoxPage(props: {
+async function HomeBoxPage(props: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
@@ -171,3 +172,5 @@ function Waiting(props: {
     </>
   );
 }
+
+export default livePage("home-connection", HomeBoxPage, "Home Connection");

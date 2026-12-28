@@ -6,6 +6,7 @@ import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { ServiceTile } from "../../../../services/service-tile";
 import { SearchShortcut } from "../../guided-search";
+import { livePage } from "../../live-page";
 import { check } from "../check";
 import { pathOf } from "../draft";
 import { HomeLegend, HomeMark } from "../home";
@@ -15,7 +16,7 @@ import styles from "./page.module.css";
 export const metadata = { title: "Add a connector" };
 
 /** Every connector there is. Each has a page of its own, where it's connected. */
-export default async function AddConnector({
+async function AddConnector({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -111,3 +112,5 @@ async function End({ entry, userId }: { entry: Entry; userId: string }) {
     </span>
   );
 }
+
+export default livePage("connectors", AddConnector);

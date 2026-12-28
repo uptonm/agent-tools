@@ -354,7 +354,19 @@ test.each(PASSED_ON)(
 );
 
 test("only an owner session can check the live badge and page versions", async () => {
-  for (const page of ["tasks", "approvals", "other"]) {
+  for (const page of [
+    "tasks",
+    "approvals",
+    "activity",
+    "agents",
+    "connectors",
+    "machines",
+    "home-connection",
+    "specs",
+    "notifications",
+    "usage",
+    "other",
+  ]) {
     const path = `/freshness?page=${page}&userId=somebody-else`;
     for (const visitor of [
       clients.createBrowser(),
@@ -374,13 +386,15 @@ test("only an owner session can check the live badge and page versions", async (
       const snapshot = await response.json();
       expect(snapshot).toEqual({
         waiting: expect.any(Number),
+        paused: expect.any(Boolean),
+        checkedAt: expect.any(Number),
         version:
           page === "other" ? null : expect.stringMatching(/^[a-f0-9]{32}$/),
       });
       return snapshot;
     };
     const before = await read();
-    expect(await read()).toEqual(before);
+    expect((await read()).version).toEqual(before.version);
     if (page === "approvals") {
       const agent = await addAgent(["linear"]);
       const id = await agent.ask("linear_comment_on_issue", {
@@ -399,13 +413,13 @@ test("only an owner session can check the live badge and page versions", async (
       await database.query("insert into pauses (user_id) values ($1)", [
         "somebody-else",
       ]);
-      expect(await read()).toEqual(before);
+      expect((await read()).version).toEqual(before.version);
       await database.query("insert into pauses (user_id) values ($1)", [OWNER]);
       expect((await read()).version).not.toBe(before.version);
       await database.query("delete from pauses where user_id = any($1)", [
         [OWNER, "somebody-else"],
       ]);
-      expect(await read()).toEqual(before);
+      expect((await read()).version).toEqual(before.version);
     }
   }
 });

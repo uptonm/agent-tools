@@ -4,6 +4,7 @@ import { requireOwner } from "../../../../../auth/clerk";
 import { listEntries } from "../../../../../connectors/entries";
 import { listPresets } from "../../../../../db/presets";
 import { PageHeader } from "../../../../../design/page-header";
+import { livePage } from "../../../live-page";
 import { showPresets } from "../../api-preset";
 import { itemsOf } from "../../permissions";
 import { DeletePreset } from "../delete-preset";
@@ -11,11 +12,7 @@ import { PresetForm } from "../preset-form";
 
 export const metadata = { title: "Preset" };
 
-export default async function PresetPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+async function PresetPage({ params }: { params: Promise<{ id: string }> }) {
   const userId = await requireOwner();
   const { data: id } = z.uuid().safeParse((await params).id);
   const [entries, presets] = await Promise.all([
@@ -44,3 +41,5 @@ export default async function PresetPage({
     </>
   );
 }
+
+export default livePage("agents", PresetPage);

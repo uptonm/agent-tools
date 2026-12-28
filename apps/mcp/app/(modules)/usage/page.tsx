@@ -8,6 +8,7 @@ import {
 } from "../../../usage/history";
 import { readPageLimits } from "../../../usage/limits";
 import type { UsageSelection } from "../../../usage/selection";
+import { livePage } from "../live-page";
 import styles from "./page.module.css";
 import { PlanLimits, planSummary } from "./plan-limits";
 import { Providers } from "./providers";
@@ -63,7 +64,7 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function Usage({ searchParams }: Props) {
+async function Usage({ searchParams }: Props) {
   const [userId, { days, provider, model }] = await Promise.all([
     requireOwner(),
     searchParams,
@@ -106,3 +107,5 @@ export default async function Usage({ searchParams }: Props) {
     </>
   );
 }
+
+export default livePage("usage", Usage, "T3 Code usage");

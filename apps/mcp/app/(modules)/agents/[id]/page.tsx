@@ -25,6 +25,7 @@ import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace, AgentPortrait } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { SearchShortcut } from "../../guided-search";
+import { livePage } from "../../live-page";
 import { AccessOverview, accessFor } from "../access-summary";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
@@ -61,7 +62,7 @@ export const metadata = { title: "Agent" };
  * One agent: who it is, and what it may do. `?tool=github_merge_pr#github_merge_pr`
  * leads to one tool, and `?open=github` opens a row without scripts.
  */
-export default async function AgentPage({
+async function AgentPage({
   params,
   searchParams,
 }: {
@@ -426,3 +427,5 @@ const Tools = ({ agent: { id, toolList } }: { agent: Agent }) => (
     </form>
   </div>
 );
+
+export default livePage("agents", AgentPage);

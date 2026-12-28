@@ -27,6 +27,7 @@ import { quoted } from "../../../../notify/quoted";
 import { durationOf } from "../../../../server/time";
 import { Name, Untrusted } from "../../../untrusted";
 import { activityTimeZone } from "../../activity/load";
+import { livePage } from "../../live-page";
 import { SettingsButton } from "../controls";
 import { deviceRows } from "../device-rows";
 import { Reason, Sender } from "../log";
@@ -138,7 +139,7 @@ function SoundDecision({ deliveries }: Pick<NotificationEntry, "deliveries">) {
   );
 }
 
-export default async function NotificationDetail({
+async function NotificationDetail({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -335,3 +336,5 @@ export default async function NotificationDetail({
     </>
   );
 }
+
+export default livePage("notifications", NotificationDetail);

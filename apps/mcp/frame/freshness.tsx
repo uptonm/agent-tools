@@ -1,219 +1,460 @@
 "use client";
 
 import { Banner, Button, IconButton } from "@agent-tools/design-kit";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
   useTransition,
 } from "react";
+import { usePullToRefresh } from "./pull-to-refresh";
 import styles from "./shell.module.css";
 
+const POLL_MS = 1000;
+const SOURCE_MS = 20_000;
+const STALE_MS = 25_000;
+const TIMEOUT_MS = 5000;
+const SCROLLER = ".ls-shell > .frame > .scroll";
+const EDITABLE =
+  'input:not([type="hidden"], [type="submit"], [type="button"], [type="reset"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
+
 interface View {
-  page: "approvals" | "tasks";
+  page: string;
   version: string;
+  startedAt?: number;
+  source?: string;
+  checkGitHub?: () => Promise<number | undefined>;
   checkLinear?: () => Promise<boolean>;
 }
 
 interface Controls {
   show: (view: View | undefined) => void;
   refresh: () => void;
+  checked: (source: string, at: number, path: string) => void;
   busy: boolean;
 }
 
 export const Live = createContext<Controls | null>(null);
 
 /** Register the version that actually reached the screen, including on Back. */
-export function Refresh({ page, version, checkLinear }: View) {
-  const live = useContext(Live);
-  const show = live?.show;
+export function PageVersion({
+  page,
+  version,
+  startedAt,
+  source,
+  checkLinear,
+  checkGitHub,
+}: View) {
+  const show = useContext(Live)?.show;
   useEffect(() => {
-    show?.({ page, version, checkLinear });
+    show?.({ page, version, startedAt, source, checkLinear, checkGitHub });
     return () => show?.(undefined);
-  }, [show, page, version, checkLinear]);
+  }, [show, page, version, startedAt, source, checkLinear, checkGitHub]);
+  return null;
+}
+
+export const Refresh = PageVersion;
+
+/** A candidate snapshot only counts once the source has actually answered. */
+export function SourceChecked({ source, at }: { source: string; at: number }) {
+  const checked = useContext(Live)?.checked;
+  const path = usePathname();
+  useEffect(() => checked?.(source, at, path), [checked, source, at, path]);
+  return null;
+}
+
+export function RefreshButton() {
+  const live = useContext(Live);
+  if (!live) return null;
   return (
     <IconButton
       size="sm"
       variant="ghost"
       icon="refresh"
-      label={live?.busy ? "Refreshing" : "Refresh"}
-      disabled={live?.busy}
-      onClick={live?.refresh}
+      label={live.busy ? "Refreshing" : "Refresh"}
+      disabled={live.busy}
+      onClick={live.refresh}
     />
   );
 }
 
 function editing() {
-  const active = document.activeElement;
-  return (
-    document.querySelector(
-      'dialog[open], [role="dialog"], [aria-modal="true"]',
-    ) ||
-    active?.matches("input,textarea,select,[contenteditable=true]") ||
-    Array.from(document.querySelectorAll("textarea,input")).some((field) =>
-      field instanceof HTMLTextAreaElement
-        ? field.value !== field.defaultValue
-        : field instanceof HTMLInputElement &&
-          field.type !== "hidden" &&
-          (field.type === "checkbox" || field.type === "radio"
-            ? field.checked !== field.defaultChecked
-            : field.value !== field.defaultValue),
-    )
+  const dialogs = document.querySelectorAll(
+    'dialog[open], [role="dialog"], [aria-modal="true"]',
   );
+  return (
+    Array.from(dialogs).some((dialog) => dialog.getClientRects().length > 0) ||
+    document.activeElement?.matches(EDITABLE)
+  );
+}
+
+function fieldValue(field: Element) {
+  if (
+    field instanceof HTMLInputElement &&
+    ["checkbox", "radio"].includes(field.type)
+  )
+    return String(field.checked);
+  if (field instanceof HTMLSelectElement && field.multiple) {
+    return JSON.stringify(
+      Array.from(field.selectedOptions, (option) => option.value),
+    );
+  }
+  if (
+    field instanceof HTMLInputElement ||
+    field instanceof HTMLSelectElement ||
+    field instanceof HTMLTextAreaElement
+  )
+    return field.value;
+  return field.textContent;
 }
 
 export function useFreshness() {
   const router = useRouter();
-  const [view, show] = useState<View>();
+  const path = usePathname();
+  const current = useRef<View | undefined>(undefined);
+  const show = useCallback((view: View | undefined) => {
+    current.current = view;
+  }, []);
+  const verified = useRef<
+    { source: string; at: number; path: string } | undefined
+  >(undefined);
+  const checked = useCallback((source: string, at: number, path: string) => {
+    if (verified.current?.path === path && verified.current.at > at) return;
+    verified.current = { source, at, path };
+  }, []);
   const [count, setCount] = useState<number>();
+  const [paused, setPaused] = useState<boolean>();
   const [problem, setProblem] = useState(false);
-  const [held, setHeld] = useState(false);
-  const [linearFailed, setLinearFailed] = useState(false);
+  const [held, setHeld] = useState<"editing" | "reading">();
+  const [expiredSource, setExpiredSource] = useState<string>();
   const [busy, start] = useTransition();
+  const [requested, setRequested] = useState(false);
+  const [armed, setArmed] = useState(false);
   const [slow, setSlow] = useState(false);
   const retry = useRef(() => {});
   const rendering = useRef(false);
+
   useEffect(() => {
     rendering.current = busy;
     if (!busy) {
       setSlow(false);
+      setRequested(false);
       return;
     }
-    const timeout = setTimeout(() => setSlow(true), 5000);
+    const timeout = setTimeout(() => setSlow(true), TIMEOUT_MS);
     return () => clearTimeout(timeout);
   }, [busy]);
 
   useEffect(() => {
     let stopped = false;
-    let pointer = false;
+    let usedPage = false;
+    const pointers = new Set<number>();
+    const drafts = new Map<Element, string | null>();
     let last = performance.now();
     let staleSince: number | undefined;
-    // Start-to-start leaves about a second for the changed view to paint.
-    let delay = 1000;
+    let delay = POLL_MS;
     let timer: ReturnType<typeof setTimeout>;
     let flight: AbortController | undefined;
-    let linearDue = last + 20000;
+    let linearChecked = last;
+    let linearDue = last + SOURCE_MS;
     let checking = false;
-    let changed = false;
+    let githubDue = last + SOURCE_MS;
+    let checkingGitHub = false;
+    let linearChanged = false;
     let manual = false;
-    const down = () => {
-      pointer = true;
+    let changed = false;
+    let triedSource: View | undefined;
+    let triedAt = 0;
+    let sourceView: View | undefined;
+    let sourceDeadline = 0;
+    let firstSourceAt: number | undefined;
+    let verifiedStamp: number | undefined;
+    let verifiedAt: number | undefined;
+    let serverTime: { at: number; received: number } | undefined;
+
+    const down = (event: PointerEvent) => {
+      pointers.add(event.pointerId);
+      if (event.target instanceof Element && event.target.closest(SCROLLER))
+        usedPage = true;
+      remember(event);
     };
-    const up = () => {
-      pointer = false;
-    };
+    const up = (event: PointerEvent) => pointers.delete(event.pointerId);
+    const reading = () =>
+      usedPage && (document.querySelector(SCROLLER)?.scrollTop ?? 0) > 0;
+    function scrolling() {
+      // Browsers can move a newly streamed page to keep its first row anchored.
+      usedPage = true;
+    }
+    function keyScroll(event: KeyboardEvent) {
+      if (
+        [
+          "Home",
+          "End",
+          "PageUp",
+          "PageDown",
+          "ArrowUp",
+          "ArrowDown",
+          " ",
+        ].includes(event.key)
+      )
+        scrolling();
+    }
+
+    function remember(event: Event) {
+      const field =
+        event.target instanceof Element && event.target.closest(EDITABLE);
+      if (field && !drafts.has(field)) drafts.set(field, fieldValue(field));
+    }
+    function submit(event: Event) {
+      if (event.target instanceof Element) {
+        const form = event.target;
+        for (const field of drafts.keys()) {
+          if (form.contains(field)) drafts.delete(field);
+        }
+      }
+    }
+    function hasDrafts() {
+      let dirty = false;
+      for (const [field, before] of drafts) {
+        if (!field.isConnected) drafts.delete(field);
+        else if (fieldValue(field) !== before) dirty = true;
+      }
+      return dirty;
+    }
 
     function apply() {
-      if (stopped || document.hidden || rendering.current || !changed) return;
-      if (pointer || editing()) {
-        setHeld(true);
+      if (
+        stopped ||
+        document.hidden ||
+        rendering.current ||
+        (!changed && !manual)
+      )
+        return;
+      if (pointers.size || editing() || hasDrafts()) {
+        setHeld("editing");
+        setRequested(false);
         return;
       }
-      setHeld(false);
+      if (!manual && reading()) {
+        setHeld("reading");
+        return;
+      }
+      setHeld(undefined);
       manual = false;
       changed = false;
+      linearChanged = false;
       rendering.current = true;
       start(() => router.refresh());
     }
 
-    async function linear() {
+    async function linear(view: View | undefined) {
       if (!view?.checkLinear || checking || performance.now() < linearDue)
         return;
       checking = true;
-      linearDue = performance.now() + 20000;
+      linearDue = performance.now() + SOURCE_MS;
       const timeout = setTimeout(() => {
-        if (!stopped) setLinearFailed(true);
-      }, 5000);
+        if (!stopped && current.current === view && !document.hidden)
+          setExpiredSource("Linear");
+      }, TIMEOUT_MS);
       try {
         const different = await view.checkLinear();
-        if (stopped) return;
-        setLinearFailed(false);
+        if (stopped || current.current !== view || document.hidden) return;
+        linearChecked = performance.now();
+        setExpiredSource(undefined);
+        linearChanged ||= different;
         changed ||= different;
         apply();
       } catch {
-        if (!stopped) setLinearFailed(true);
+        if (!stopped && current.current === view && !document.hidden)
+          setExpiredSource("Linear");
       } finally {
         clearTimeout(timeout);
         checking = false;
       }
     }
 
+    async function github(view: View | undefined, immediate = false) {
+      if (
+        !view?.checkGitHub ||
+        checkingGitHub ||
+        (!immediate && performance.now() < githubDue)
+      )
+        return;
+      checkingGitHub = true;
+      githubDue = performance.now() + SOURCE_MS;
+      const timeout = setTimeout(() => {
+        if (!stopped && !document.hidden && current.current?.page === "specs")
+          setExpiredSource("GitHub");
+      }, TIMEOUT_MS);
+      try {
+        const at = await view.checkGitHub();
+        if (
+          !stopped &&
+          !document.hidden &&
+          current.current?.page === "specs" &&
+          at !== undefined
+        ) {
+          if (verified.current?.path !== path || verified.current.at < at) {
+            verified.current = { source: "GitHub", at, path };
+          }
+          setExpiredSource(undefined);
+          void poll();
+        }
+      } catch {
+        if (!stopped && !document.hidden && current.current?.page === "specs")
+          setExpiredSource("GitHub");
+      } finally {
+        clearTimeout(timeout);
+        checkingGitHub = false;
+      }
+    }
+
+    function sourceDue(view: View | undefined, now: number) {
+      if (view?.source && view.startedAt !== undefined) {
+        if (!serverTime) return false;
+        if (sourceView !== view) {
+          sourceView = view;
+          sourceDeadline = serverTime.received + view.startedAt - serverTime.at;
+        }
+        const age = now - sourceDeadline;
+        let displayedAge = age;
+        if (view.source === "GitHub") {
+          firstSourceAt ??= sourceDeadline;
+          const result = verified.current;
+          if (
+            result?.path === path &&
+            result.source === view.source &&
+            result.at !== verifiedStamp
+          ) {
+            verifiedStamp = result.at;
+            verifiedAt = serverTime.received + result.at - serverTime.at;
+          }
+          displayedAge = now - (verifiedAt ?? firstSourceAt);
+        }
+        setExpiredSource(displayedAge >= STALE_MS ? view.source : undefined);
+        if (view.checkGitHub) return false;
+        if (
+          age >= SOURCE_MS &&
+          (triedSource !== view || now - triedAt >= SOURCE_MS)
+        ) {
+          return true;
+        }
+      } else if (view?.checkLinear && now - linearChecked >= STALE_MS) {
+        setExpiredSource("Linear");
+      }
+      return false;
+    }
+
     async function poll() {
       if (stopped || document.hidden || flight) return;
       clearTimeout(timer);
       const began = performance.now();
+      const view = current.current;
       const request = new AbortController();
       flight = request;
-      const timeout = setTimeout(() => request.abort(), 5000);
+      const timeout = setTimeout(() => request.abort(), TIMEOUT_MS);
       try {
         const response = await fetch(
           view ? `/freshness?page=${view.page}` : "/freshness",
-          {
-            signal: request.signal,
-            cache: "no-store",
-            redirect: "error",
-          },
+          { signal: request.signal, cache: "no-store", redirect: "error" },
         );
         if (!response.ok) throw new Error();
-        const { waiting, version } = await response.json();
+        const { waiting, version, paused, checkedAt } = await response.json();
         if (
           !Number.isSafeInteger(waiting) ||
           waiting < 0 ||
+          typeof paused !== "boolean" ||
+          !Number.isSafeInteger(checkedAt) ||
           (view ? typeof version !== "string" : version !== null)
         )
           throw new Error();
-        if (stopped || document.hidden) return;
+        if (stopped || document.hidden || request.signal.aborted) return;
         setCount(waiting);
+        setPaused(paused);
         last = performance.now();
-        delay = 1000;
-        if (view && view.version !== version) staleSince ??= last;
+        delay = POLL_MS;
+        serverTime = { at: checkedAt, received: began };
+        const shown = current.current === view;
+        const behind = shown && !!view && view.version !== version;
+        if (behind) staleSince ??= last;
         else staleSince = undefined;
         setProblem(
-          staleSince !== undefined && last - staleSince > 5000 && !editing(),
+          staleSince !== undefined &&
+            last - staleSince > TIMEOUT_MS &&
+            !heldForReading(),
         );
-        changed ||= manual || (!!view && view.version !== version);
+
+        const due = shown && !!view && sourceDue(view, last);
+        changed ||= behind || due || (shown && linearChanged);
+        if (
+          due &&
+          !rendering.current &&
+          !pointers.size &&
+          !reading() &&
+          !editing() &&
+          !hasDrafts()
+        ) {
+          triedSource = view;
+          triedAt = last;
+        }
         apply();
-        if (!rendering.current) void linear();
+        if (shown) {
+          void github(view);
+          if (!rendering.current) void linear(view);
+        }
       } catch {
         if (!stopped && !document.hidden) {
           setProblem(true);
+          setRequested(false);
           delay = Math.min(delay * 2, 15000);
         }
       } finally {
         clearTimeout(timeout);
         flight = undefined;
-        if (!stopped && !document.hidden)
+        if (!stopped && !document.hidden) {
           timer = setTimeout(
             poll,
             Math.max(100, delay - (performance.now() - began)),
           );
+        }
       }
+    }
+
+    function heldForReading() {
+      return reading() || pointers.size > 0 || !!editing() || hasDrafts();
     }
 
     function resume() {
       if (document.hidden) {
         clearTimeout(timer);
         flight?.abort();
-        up();
+        pointers.clear();
       } else {
-        if (performance.now() - last > 25000) setProblem(true);
+        if (performance.now() - last > STALE_MS) setProblem(true);
         void poll();
       }
     }
 
     retry.current = () => {
+      if (rendering.current || document.hidden) return;
       manual = true;
-      void poll();
+      setRequested(true);
+      void github(current.current, true);
+      if (!flight) void poll();
     };
-    setHeld(false);
-    setLinearFailed(false);
+    setHeld(undefined);
+    setExpiredSource(undefined);
     const watch = setInterval(() => {
-      if (!document.hidden && performance.now() - last > 25000)
-        setProblem(true);
-    }, 1000);
+      if (document.hidden) return;
+      const now = performance.now();
+      if (now - last > STALE_MS) setProblem(true);
+      const view = current.current;
+      if (view?.source || view?.checkLinear) sourceDue(view, now);
+    }, POLL_MS);
     window.addEventListener("focus", resume);
     window.addEventListener("online", resume);
     window.addEventListener("pageshow", resume);
@@ -221,9 +462,18 @@ export function useFreshness() {
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
+    document.addEventListener("wheel", scrolling, {
+      capture: true,
+      passive: true,
+    });
+    document.addEventListener("keydown", keyScroll, true);
+    document.addEventListener("focusin", remember, true);
+    document.addEventListener("beforeinput", remember, true);
+    document.addEventListener("submit", submit, true);
     void poll();
     return () => {
       stopped = true;
+      retry.current = () => {};
       clearInterval(watch);
       clearTimeout(timer);
       flight?.abort();
@@ -234,28 +484,43 @@ export function useFreshness() {
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("pointerup", up, true);
       document.removeEventListener("pointercancel", up, true);
+      document.removeEventListener("wheel", scrolling, true);
+      document.removeEventListener("keydown", keyScroll, true);
+      document.removeEventListener("focusin", remember, true);
+      document.removeEventListener("beforeinput", remember, true);
+      document.removeEventListener("submit", submit, true);
     };
-  }, [view, router]);
+  }, [path, router]);
 
-  const refresh = () => retry.current();
-  const notice =
-    problem || slow
+  const refresh = useCallback(() => retry.current(), []);
+  usePullToRefresh(refresh, setArmed);
+  const refreshing = busy || requested;
+  const notice = armed
+    ? "Release to refresh."
+    : problem || slow
       ? "Updates paused. Reconnecting…"
-      : linearFailed
-        ? "Linear may be out of date."
-        : held
-          ? "Changes available. Finish editing to update."
-          : null;
+      : held === "editing"
+        ? "Changes available. Finish editing to update."
+        : held === "reading"
+          ? "Changes available."
+          : expiredSource
+            ? `${expiredSource} may be out of date.`
+            : requested
+              ? "Refreshing…"
+              : null;
   return {
     count,
-    controls: { show, refresh, busy },
+    paused,
+    controls: { show, refresh, checked, busy: refreshing },
     banner: notice && (
       <div role="status" className={styles.live}>
         <Banner
-          tone="warning"
+          tone={armed || requested ? "info" : "warning"}
           actions={
-            !held && (
-              <Button size="sm" disabled={busy} onClick={refresh}>
+            !armed &&
+            held !== "editing" &&
+            !refreshing && (
+              <Button size="sm" onClick={refresh}>
                 Refresh
               </Button>
             )

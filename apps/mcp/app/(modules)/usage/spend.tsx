@@ -13,6 +13,7 @@ import {
   tokens,
   uncached,
 } from "../../../usage/totals";
+import { SnapshotAge } from "../snapshot-age";
 import { Breakdown } from "./breakdown";
 import { DailyCost } from "./daily-cost";
 import styles from "./page.module.css";
@@ -106,13 +107,15 @@ function UsageNotes({
           </>
         )}
       </p>
-      {stale && (
+      <SnapshotAge
+        remaining={stale ? 0 : Date.parse(readAt) + 25_000 - Date.now()}
+      >
         <p className={styles.historyWarning}>
           <Icon name="history" size={13} />
           Stale snapshot · Checked{" "}
           <time dateTime={readAt}>{checked.format(new Date(readAt))} UTC</time>
         </p>
-      )}
+      </SnapshotAge>
       {incompleteSources > 0 && (
         <p className={styles.historyWarning}>
           {incompleteSources}{" "}

@@ -7,6 +7,7 @@ import {
   type PlanWindow,
   planIsStale,
 } from "../../../usage/limits";
+import { SnapshotAge } from "../snapshot-age";
 import styles from "./page.module.css";
 
 const MINUTE = 60_000;
@@ -119,7 +120,12 @@ function PlanRow({
   const left = Math.min(
     ...windows.map(({ remainingPercent }) => remainingPercent),
   );
-  const stale = planIsStale(plan, now);
+  const remaining = Math.min(
+    Date.parse(checkedAt) + 25_000 - now,
+    ...windows.flatMap(({ resetsAt }) =>
+      resetsAt ? [Date.parse(resetsAt) - now] : [],
+    ),
+  );
   const reset =
     provider.id === "claude" || provider.id === "codex"
       ? "banked reset"
@@ -147,10 +153,14 @@ function PlanRow({
           </span>
         )}
       </div>
-      {(stale || showCheckedAt) && (
+      <SnapshotAge remaining={remaining}>
         <p className={styles.freshness}>
-          {stale && <strong>Stale snapshot</strong>}
-          {showCheckedAt && <CheckedAt at={checkedAt} />}
+          <strong>Stale snapshot</strong>
+        </p>
+      </SnapshotAge>
+      {showCheckedAt && (
+        <p className={styles.freshness}>
+          <CheckedAt at={checkedAt} />
         </p>
       )}
       {windows.length === 0 ? (
@@ -225,7 +235,10 @@ export function planSummary(result: Limits, now: number) {
   const near = result.plans.filter((plan) =>
     plan.windows.some((window) => window.remainingPercent <= NEAR_LIMIT),
   ).length;
-  const stale = result.plans.some((plan) => planIsStale(plan, now));
+  const stale = result.plans.some(
+    (plan) =>
+      planIsStale(plan, now) || now - Date.parse(plan.checkedAt) >= 25_000,
+  );
   const notes = [near && `${near} near limit`, stale && "Stale"].filter(
     Boolean,
   );

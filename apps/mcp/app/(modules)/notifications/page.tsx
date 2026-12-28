@@ -9,13 +9,14 @@ import { pushKeys } from "../../../notify/keys";
 import { withDecisionAnswers } from "../../../notify/log-answers";
 import { selectedFilters } from "../../../notify/log-entries";
 import { activityTimeZone } from "../activity/load";
+import { livePage } from "../live-page";
 import { Health } from "./controls";
 import { deviceRows } from "./device-rows";
 import { NotificationLog } from "./log";
 
 export const metadata = { title: "Notifications" };
 
-export default async function Notifications({
+async function Notifications({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -51,3 +52,5 @@ export default async function Notifications({
     </>
   );
 }
+
+export default livePage("notifications", Notifications);

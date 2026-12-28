@@ -25,7 +25,6 @@ import { reauthorize } from "../actions";
 import { AgentMark } from "../marks";
 import { Coverage, StateBadge } from "../signals";
 import styles from "./impact.module.css";
-import { LookAgain } from "./look-again";
 
 const LATEST = 4;
 const joinNames = new Intl.ListFormat("en");
@@ -126,7 +125,6 @@ function Repair({
     instruction = `Approve ${needed} in ${label}. Existing permissions carry over.`;
     action = (
       <form action={reauthorize}>
-        <LookAgain />
         <input type="hidden" name="service" value={connector.service} />
         <input
           type="hidden"
@@ -187,7 +185,6 @@ function ProviderApproval({
 }) {
   return (
     <span>
-      <LookAgain />
       <Button href={href} iconEnd="external" variant="primary">
         {children}
       </Button>

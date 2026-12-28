@@ -1,5 +1,6 @@
 import { PageHeader as Bar, Breadcrumb } from "@agent-tools/design-kit";
 import type { ComponentProps, ReactNode } from "react";
+import { RefreshButton } from "../frame/freshness";
 import styles from "./page-header.module.css";
 
 /** The kit's bar at the top of a page. It stays there while the page scrolls. */
@@ -45,7 +46,12 @@ export function PageHeader({
             )
           )
         }
-        actions={children}
+        actions={
+          <>
+            {children}
+            <RefreshButton />
+          </>
+        }
       />
     </div>
   );
