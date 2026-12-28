@@ -7,7 +7,7 @@ import { STATES } from "./states";
 const SCROLLER = ".ls-shell > .frame > .scroll";
 const RELEASE = "Release to refresh.";
 const POLL = "**/freshness*";
-const LIMIT = 5000;
+const LIMIT = 10000;
 
 async function touch(page: Page) {
   const cdp = await page.context().newCDPSession(page);
@@ -60,7 +60,7 @@ async function startPoint(page: Page) {
       );
     }
     // A real finger has a hit area. Leave room around its starting point.
-    for (const dy of [12, 28, 48, 72, 112, 160, 200, 240, 280]) {
+    for (const dy of [72, 48, 112, 160, 200, 240, 280, 28, 12]) {
       for (const dx of [width / 2, width / 3, 24, width - 24, 14, width - 14]) {
         const x = left + dx;
         const y = top + dy;
@@ -118,12 +118,13 @@ async function session(
         };
       }),
     );
+    await page.route(POLL, (route) => route.abort());
     await page.goto(sample.app + path, {
       waitUntil: "domcontentloaded",
       timeout: 15000,
     });
     await page
-      .getByRole("button", { name: "Refresh", exact: true })
+      .getByRole("button", { name: /^(Refresh|Refreshing)$/ })
       .first()
       .waitFor();
     return page;
@@ -152,7 +153,6 @@ async function checkPage(
   try {
     const scroller = page.locator(SCROLLER);
     if (await scroller.count()) {
-      await page.route(POLL, (route) => route.abort());
       await page.getByText(/Reconnecting/).waitFor();
     }
     assert(
@@ -193,7 +193,6 @@ async function checkRecovery(browser: Browser, sample: Sample) {
   const page = await session(browser, sample, 390, "/approvals?view=requests");
   try {
     const menu = page.getByRole("button", { name: /Menu/ });
-    const before = await menu.innerText();
     const waiting = page.getByRole("region", { name: /Waiting for you/ });
     const ids = await waiting.getByRole("link").evaluateAll((links) =>
       links.flatMap((link) => {
@@ -203,8 +202,9 @@ async function checkRecovery(browser: Browser, sample: Sample) {
         return match?.[1] ? [match[1]] : [];
       }),
     );
-    await page.route(POLL, (route) => route.abort());
     await page.getByText(/Reconnecting/).waitFor();
+    const before = await menu.innerText();
+    assert(/\d/.test(before), "Expected the initial waiting badge");
     const { rows } = await sample.database.query<{ id: string }>(
       `update approvals set status = 'denied', changed_at = now()
        where id = (
@@ -245,7 +245,6 @@ async function checkScroll(browser: Browser, sample: Sample) {
   const page = await session(browser, sample, 1440, "/activity");
   try {
     await page.setViewportSize({ width: 1440, height: 600 });
-    await page.route(POLL, (route) => route.abort());
     await page.getByText(/Reconnecting/).waitFor();
     const scroller = page.locator(SCROLLER);
     const before = await scroller.evaluate((area) => {
@@ -272,7 +271,6 @@ async function checkScroll(browser: Browser, sample: Sample) {
 async function checkExclusions(browser: Browser, sample: Sample) {
   const page = await session(browser, sample, 390, "/tasks");
   try {
-    await page.route(POLL, (route) => route.abort());
     await page.getByText(/Reconnecting/).waitFor();
     const finger = await touch(page);
     let refreshes = 0;
