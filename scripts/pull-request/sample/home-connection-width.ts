@@ -94,7 +94,7 @@ export async function checkHomeConnectionWidth(
       () => checkWidths(page, parts),
       /overflows horizontally/,
     );
-    await oversized.evaluate((style) => style.remove());
+    await oversized.evaluate((style) => style.parentNode?.removeChild(style));
     await checkWidths(page, parts);
     console.log("The width check caught the deliberately oversized command.");
   } finally {
