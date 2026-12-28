@@ -54,6 +54,34 @@ const nextPoll = (page: Page, name: string) =>
 const idle = (page: Page) =>
   page.getByText(REFRESHING, { exact: true }).waitFor({ state: "hidden" });
 
+async function watchNotices(page: Page) {
+  await page.addInitScript(
+    (labels) => {
+      const notices: string[] = [];
+      Reflect.set(window, "freshnessNotices", notices);
+      new MutationObserver(() => {
+        for (const status of document.querySelectorAll('[role="status"]')) {
+          const label = status.textContent?.trim();
+          if (label && labels.includes(label) && notices.at(-1) !== label) {
+            notices.push(label);
+          }
+        }
+      }).observe(document, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    },
+    [REFRESHING, RECONNECTING, STALE],
+  );
+  return () => page.evaluate(() => Reflect.get(window, "freshnessNotices"));
+}
+
+async function pauseClock(page: Page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(new Date(now + 300));
+}
+
 async function approvals(
   browser: Browser,
   sample: Sample,
@@ -63,25 +91,7 @@ async function approvals(
   const page = await session(browser, sample, width, colorScheme);
   try {
     const renders = watchRenders(page, "/approvals");
-    await page.addInitScript(
-      (labels) => {
-        const notices: string[] = [];
-        Reflect.set(window, "freshnessNotices", notices);
-        new MutationObserver(() => {
-          for (const status of document.querySelectorAll('[role="status"]')) {
-            const label = status.textContent?.trim();
-            if (label && labels.includes(label) && notices.at(-1) !== label) {
-              notices.push(label);
-            }
-          }
-        }).observe(document, {
-          childList: true,
-          subtree: true,
-          characterData: true,
-        });
-      },
-      [REFRESHING, RECONNECTING, STALE],
-    );
+    const status = await watchNotices(page);
     await page.goto(`${sample.app}/approvals?view=requests`);
     const waiting = page.getByRole("region", { name: /Waiting for you/ });
     await waiting.waitFor();
@@ -92,9 +102,7 @@ async function approvals(
       assert(response.ok());
       versions.add((await response.json()).version);
     }
-    const notices = await page.evaluate(() =>
-      Reflect.get(window, "freshnessNotices"),
-    );
+    const notices = await status();
     console.log(
       `${width}px ${colorScheme} Approvals idle: ${renders()} renders, ${versions.size} versions in 7 polls`,
       notices,
@@ -153,7 +161,7 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     const initial = await ready;
     assert(initial.ok());
     const data = await initial.json();
-    await page.clock.pauseAt(new Date(Date.now() + 200));
+    await pauseClock(page);
 
     let checks = 0;
     let mode: "behind" | "offline" | "current" = "behind";
@@ -232,6 +240,35 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
   }
 }
 
+async function quietSource(browser: Browser, sample: Sample) {
+  const page = await session(browser, sample, 1440, "light");
+  try {
+    const status = await watchNotices(page);
+    await page.clock.install();
+    const ready = nextPoll(page, "connectors");
+    await page.goto(`${sample.app}/connectors`);
+    assert((await ready).ok());
+    await pauseClock(page);
+    const render = page.waitForResponse((response) =>
+      isRender(response.request(), "/connectors"),
+    );
+    await page.clock.fastForward(22_000);
+    assert(
+      (await render).ok(),
+      "The provider status should still be rechecked",
+    );
+    await idle(page);
+    assert.deepEqual(
+      await status(),
+      [],
+      "Routine provider checks should stay quiet",
+    );
+    console.log("Connectors: routine provider recheck stayed quiet");
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkSettling(sample: Sample, browser: Browser) {
   await sample.database.query(
     `insert into approvals (id, user_id, agent_id, service, tool, digest, connection, status, created_at, changed_at)
@@ -246,4 +283,5 @@ export async function checkSettling(sample: Sample, browser: Browser) {
     }
   }
   await persistentMismatch(browser, sample);
+  await quietSource(browser, sample);
 }

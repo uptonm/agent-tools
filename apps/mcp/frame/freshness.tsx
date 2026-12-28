@@ -132,6 +132,7 @@ export function useFreshness({ pollPage = true } = {}) {
   const [held, setHeld] = useState<"editing" | "reading">();
   const [expiredSource, setExpiredSource] = useState<string>();
   const [busy, start] = useTransition();
+  const [background, setBackground] = useState(false);
   const [refreshingSource, setRefreshingSource] = useState(false);
   const [pull, setPull] = useState<PullProgress>();
   const [slow, setSlow] = useState(false);
@@ -243,13 +244,10 @@ export function useFreshness({ pollPage = true } = {}) {
       const view = current.current;
       const database =
         databaseChange?.view === view ? databaseChange : undefined;
+      const databaseDue = !!database && database.version !== attempted;
       const sourceDue = !!view && sourceChange === view;
-      if (
-        !manual &&
-        (!database || database.version === attempted) &&
-        !sourceDue &&
-        !(view && linearChange === view)
-      ) {
+      const linearDiffers = !!view && linearChange === view;
+      if (!manual && !databaseDue && !sourceDue && !linearDiffers) {
         setHeld(undefined);
         return;
       }
@@ -289,6 +287,9 @@ export function useFreshness({ pollPage = true } = {}) {
         triedSource = view;
         triedAt = performance.now();
       }
+      // Periodic provider reads keep the page current without showing a
+      // spinner each time the check has nothing new to display.
+      setBackground(!manual && !databaseDue && !linearDiffers);
       manual = false;
       checkedManualSource = false;
       sourceChange = undefined;
@@ -435,7 +436,7 @@ export function useFreshness({ pollPage = true } = {}) {
           if (view && view.version !== version) {
             databaseChange = { view, version };
             setStale(attempted === version);
-          } else {
+          } else if (view) {
             databaseChange = undefined;
             attempted = undefined;
             setStale(false);
@@ -479,7 +480,11 @@ export function useFreshness({ pollPage = true } = {}) {
     }
 
     retry.current = () => {
-      if (rendering.current || document.hidden) return;
+      if (document.hidden) return;
+      if (rendering.current) {
+        setBackground(false);
+        return;
+      }
       manual = true;
       apply();
       void poll();
@@ -487,6 +492,7 @@ export function useFreshness({ pollPage = true } = {}) {
     setHeld(undefined);
     setExpiredSource(undefined);
     setRefreshingSource(false);
+    setBackground(false);
     setStale(false);
     setSlow(false);
     const watch = setInterval(() => {
@@ -536,14 +542,14 @@ export function useFreshness({ pollPage = true } = {}) {
   }, [path, pollPage, router]);
 
   const refresh = useCallback(() => retry.current(), []);
-  const refreshing = busy || refreshingSource;
+  const refreshing = (busy && !background) || refreshingSource;
   usePullToRefresh(refresh, setPull, refreshing, path);
   const notice =
     pull === "ready"
       ? "Release to refresh."
       : pull === "pulling"
         ? "Pull down to refresh."
-        : slow
+        : slow && refreshing
           ? "Refresh is taking longer than usual."
           : refreshing
             ? "Refreshing…"
