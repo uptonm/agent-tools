@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -299,6 +299,20 @@ test("permission gates, credential isolation and rotation during an approved not
     expect(await changePersonalToken(OWNER, undefined, values)).toBe(true);
     await set("allow");
     await discover("allow", "unchecked", "Token saved");
+    try {
+      setSystemTime(new Date(`${values.expiry}T00:00:00Z`));
+      await discover("allow", "blocked", "Replace token");
+      expect(await call()).toMatchObject({
+        ok: false,
+        error: {
+          code: "missing_key",
+          message: expect.stringContaining("expired"),
+        },
+      });
+      expect(sends).toEqual([]);
+    } finally {
+      setSystemTime();
+    }
     const savedForm = await form();
     expect(savedForm).toContain("Replace token");
     expect(savedForm).toContain("Inbox");

@@ -82,6 +82,15 @@ await mock.module("../apps/mcp/calls/connected", () => ({
   },
 }));
 
+const personal = await import("../apps/mcp/db/github-personal");
+await mock.module("../apps/mcp/db/github-personal", () => ({
+  ...personal,
+  async personalMetadata(userId: string) {
+    expect(userId).toBe(owner);
+    return undefined;
+  },
+}));
+
 interface Page {
   total: number;
   nextCursor?: string;
