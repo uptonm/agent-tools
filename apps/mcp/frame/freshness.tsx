@@ -1,9 +1,10 @@
 "use client";
 
-import { Banner, Button, IconButton } from "@agent-tools/design-kit";
+import { Banner, Button, IconButton, Spinner } from "@agent-tools/design-kit";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -11,14 +12,17 @@ import {
   useState,
   useTransition,
 } from "react";
-import { usePullToRefresh } from "./pull-to-refresh";
+import {
+  PAGE_SCROLLER,
+  type PullProgress,
+  usePullToRefresh,
+} from "./pull-to-refresh";
 import styles from "./shell.module.css";
 
 const POLL_MS = 1000;
 const SOURCE_MS = 20_000;
 const STALE_MS = 25_000;
 const TIMEOUT_MS = 5000;
-const SCROLLER = ".ls-shell > .frame > .scroll";
 const EDITABLE =
   'input:not([type="hidden"], [type="submit"], [type="button"], [type="reset"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 
@@ -112,7 +116,7 @@ function fieldValue(field: Element) {
   return field.textContent;
 }
 
-export function useFreshness() {
+export function useFreshness({ pollPage = true } = {}) {
   const router = useRouter();
   const path = usePathname();
   const current = useRef<View | undefined>(undefined);
@@ -133,7 +137,7 @@ export function useFreshness() {
   const [expiredSource, setExpiredSource] = useState<string>();
   const [busy, start] = useTransition();
   const [requested, setRequested] = useState(false);
-  const [armed, setArmed] = useState(false);
+  const [pull, setPull] = useState<PullProgress>();
   const [slow, setSlow] = useState(false);
   const retry = useRef(() => {});
   const rendering = useRef(false);
@@ -178,13 +182,16 @@ export function useFreshness() {
 
     const down = (event: PointerEvent) => {
       pointers.add(event.pointerId);
-      if (event.target instanceof Element && event.target.closest(SCROLLER))
+      if (
+        event.target instanceof Element &&
+        event.target.closest(PAGE_SCROLLER)
+      )
         usedPage = true;
       remember(event);
     };
     const up = (event: PointerEvent) => pointers.delete(event.pointerId);
     const reading = () =>
-      usedPage && (document.querySelector(SCROLLER)?.scrollTop ?? 0) > 0;
+      usedPage && (document.querySelector(PAGE_SCROLLER)?.scrollTop ?? 0) > 0;
     function scrolling() {
       // Browsers can move a newly streamed page to keep its first row anchored.
       usedPage = true;
@@ -244,6 +251,14 @@ export function useFreshness() {
         return;
       }
       setHeld(undefined);
+      if (manual && !navigator.onLine) return;
+      if (manual) {
+        // The refreshed server frame includes the badges, even if polling fails.
+        setCount(undefined);
+        setPaused(undefined);
+        linearChecked = performance.now();
+        linearDue = linearChecked + SOURCE_MS;
+      }
       manual = false;
       changed = false;
       linearChanged = false;
@@ -350,7 +365,7 @@ export function useFreshness() {
     }
 
     async function poll() {
-      if (stopped || document.hidden || flight) return;
+      if (!pollPage || stopped || document.hidden || flight) return;
       clearTimeout(timer);
       const began = performance.now();
       const view = current.current;
@@ -409,7 +424,6 @@ export function useFreshness() {
       } catch {
         if (!stopped && !document.hidden) {
           setProblem(true);
-          setRequested(false);
           delay = Math.min(delay * 2, 15000);
         }
       } finally {
@@ -434,22 +448,30 @@ export function useFreshness() {
         flight?.abort();
         pointers.clear();
       } else {
-        if (performance.now() - last > STALE_MS) setProblem(true);
+        if (pollPage && performance.now() - last > STALE_MS) setProblem(true);
+        apply();
         void poll();
       }
     }
 
     retry.current = () => {
       if (rendering.current || document.hidden) return;
+      if (!navigator.onLine) {
+        setProblem(true);
+        return;
+      }
       manual = true;
       setRequested(true);
+      apply();
       void github(current.current, true);
-      if (!flight) void poll();
+      void poll();
     };
     setHeld(undefined);
     setExpiredSource(undefined);
     const watch = setInterval(() => {
       if (document.hidden) return;
+      if (manual && navigator.onLine) apply();
+      if (!pollPage) return;
       const now = performance.now();
       if (now - last > STALE_MS) setProblem(true);
       const view = current.current;
@@ -490,24 +512,29 @@ export function useFreshness() {
       document.removeEventListener("beforeinput", remember, true);
       document.removeEventListener("submit", submit, true);
     };
-  }, [path, router]);
+  }, [path, pollPage, router]);
 
   const refresh = useCallback(() => retry.current(), []);
-  usePullToRefresh(refresh, setArmed);
   const refreshing = busy || requested;
-  const notice = armed
-    ? "Release to refresh."
-    : problem || slow
-      ? "Updates paused. Reconnecting…"
-      : held === "editing"
-        ? "Changes available. Finish editing to update."
-        : held === "reading"
-          ? "Changes available."
-          : expiredSource
-            ? `${expiredSource} may be out of date.`
-            : requested
-              ? "Refreshing…"
-              : null;
+  usePullToRefresh(refresh, setPull, refreshing);
+  const notice =
+    pull === "ready"
+      ? "Release to refresh."
+      : pull === "pulling"
+        ? "Pull down to refresh."
+        : slow
+          ? "Refresh is taking longer than usual."
+          : refreshing
+            ? "Refreshing…"
+            : held === "editing"
+              ? "Changes available. Finish editing to update."
+              : problem
+                ? "Updates paused. Reconnecting…"
+                : held === "reading"
+                  ? "Changes available."
+                  : expiredSource
+                    ? `${expiredSource} may be out of date.`
+                    : null;
   return {
     count,
     paused,
@@ -515,9 +542,9 @@ export function useFreshness() {
     banner: notice && (
       <div role="status" className={styles.live}>
         <Banner
-          tone={armed || requested ? "info" : "warning"}
+          tone={pull || refreshing ? "info" : "warning"}
           actions={
-            !armed &&
+            !pull &&
             held !== "editing" &&
             !refreshing && (
               <Button size="sm" onClick={refresh}>
@@ -526,9 +553,36 @@ export function useFreshness() {
             )
           }
         >
-          {notice}
+          <span className={styles.refreshNotice}>
+            {refreshing && <Spinner size={14} />}
+            {notice}
+          </span>
         </Banner>
       </div>
     ),
   };
+}
+
+/** Standalone pages have no badges or background freshness requests. */
+export function StandaloneRefresh({ children }: { children: ReactNode }) {
+  return useContext(Live) ? (
+    children
+  ) : (
+    <StandalonePage>{children}</StandalonePage>
+  );
+}
+
+function StandalonePage({ children }: { children: ReactNode }) {
+  const { controls, banner } = useFreshness({ pollPage: false });
+  return (
+    <div data-standalone-page>
+      <Live value={controls}>
+        <div className={styles.standaloneRefresh}>
+          <RefreshButton />
+        </div>
+        {children}
+      </Live>
+      {banner}
+    </div>
+  );
 }
