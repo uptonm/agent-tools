@@ -1,3 +1,4 @@
+import { personalRoute, retiredImport } from "@agent-tools/github";
 import {
   type GitHubCredential,
   githubNotificationRefusals,
@@ -81,12 +82,20 @@ export function credentialFor(
   app: GitHubCredential,
   personal: GitHubCredential,
 ): GitHubCredential {
-  const credential =
-    tool.name === NOTIFICATIONS
-      ? app.state === "blocked" && personal.state !== "blocked"
-        ? { ...personal, state: "blocked" as const, reason: app.reason }
-        : personal
-      : app;
+  if (tool.apiDetails?.authentication === "Retired")
+    return { ...app, state: "blocked", reason: retiredImport };
+  const entry = personalRoute(tool.name);
+  const credential = entry
+    ? app.state === "blocked" && personal.state !== "blocked"
+      ? { ...personal, state: "blocked" as const, reason: app.reason }
+      : tool.name === NOTIFICATIONS || personal.state === "blocked"
+        ? personal
+        : {
+            ...personal,
+            state: "unchecked" as const,
+            reason: `Personal token saved. GitHub checks target access and scopes (${entry.scopes}) when called.`,
+          }
+    : app;
   return tool.apiDetails?.missing.length
     ? {
         ...credential,

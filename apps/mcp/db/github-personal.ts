@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { personalNames } from "@agent-tools/github";
 import {
   type GitHubTokenObservation,
   githubTokenObservation,
 } from "@agent-tools/internal";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./client";
 import { approvals } from "./schema/approvals";
@@ -32,7 +33,7 @@ export async function cancelPersonalRequests(tx: Transaction, userId: string) {
       and(
         eq(approvals.userId, userId),
         eq(approvals.service, "github"),
-        eq(approvals.tool, NOTIFICATIONS),
+        inArray(approvals.tool, [...personalNames]),
         eq(approvals.status, "waiting"),
       ),
     );

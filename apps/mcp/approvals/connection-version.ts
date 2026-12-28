@@ -1,10 +1,7 @@
+import { personalRoute } from "@agent-tools/github";
 import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
-import {
-  NOTIFICATIONS,
-  personalMetadata,
-  personalTokenExpired,
-} from "../db/github-personal";
+import { personalMetadata, personalTokenExpired } from "../db/github-personal";
 import { listSavedFields } from "../db/key-store";
 import { TASK_COMMENT_TOOLS, TASK_EDITS } from "../queue/tool-names";
 
@@ -74,7 +71,7 @@ export async function connectionVersion(
 ): Promise<string> {
   if (service === "artifacts")
     return (await artifactConnectionVersion(userId)).version;
-  if (service === "github" && tool === NOTIFICATIONS)
+  if (service === "github" && tool && personalRoute(tool))
     return (await notificationsVersion(userId, apiVersion)).connection;
   if (tool === "connectors_update_settings")
     return (await settingsVersion(userId)).version;

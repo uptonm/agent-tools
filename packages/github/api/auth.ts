@@ -1,15 +1,13 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 import type { ApiCall, ApiRequest } from "@agent-tools/internal/api";
-import { parseRepo, pathOf } from "../refs";
+import {
+  isImport,
+  personalRoute,
+  reservedPath,
+  retiredImport,
+} from "../personal";
+import { parseRepo } from "../refs";
 import saved from "./calls.json";
-
-// Reviewed separately from the generated catalog. No previews are authorized.
-const personal = {
-  name: "github_api_activity_list_repo_notifications_for_authenticated_user",
-  method: "GET",
-  path: "/repos/{owner}/{repo}/notifications",
-  mode: "Personal access token",
-} as const;
 
 export function refuseRoute(): never {
   throw new ToolError(
@@ -19,44 +17,61 @@ export function refuseRoute(): never {
 }
 
 export function authentication(call: ApiCall) {
-  if (call.name !== personal.name) {
-    if (call.method === personal.method && call.path === personal.path)
-      refuseRoute();
+  if (isImport(call.path)) return "Retired";
+  const entry = personalRoute(call.name);
+  if (!entry) {
+    if (reservedPath(call.path)) refuseRoute();
     return "GitHub App installation";
   }
   if (
-    call.method !== personal.method ||
-    call.path !== personal.path ||
-    call.effect !== "read" ||
-    call.before ||
+    call.method !== entry.method ||
+    call.path !== entry.path ||
+    call.effect !== entry.effect ||
     call.headers ||
-    saved.calls.find((each) => each.name === personal.name) !== call
+    call.old ||
+    call.media !== (entry.json ? "application/json" : undefined) ||
+    call.needs.length ||
+    call.alternatives ||
+    saved.calls.find((each) => each.name === call.name) !== call
   )
     refuseRoute();
-  return personal.mode;
+  return "Personal access token";
 }
 
-/** Capture the original inputs before interpolation. Never infer permission from a URL. */
+/** Bind the target before interpolation. Never authorize a synthesized preview. */
 export function bindPersonal(
   call: ApiCall,
   values: Readonly<Record<string, unknown>>,
+  requestOf?: () => ApiRequest,
 ) {
-  if (authentication(call) !== personal.mode) return;
-  const { owner, repo } = values;
-  if (typeof owner !== "string" || typeof repo !== "string") refuseRoute();
-  const target = parseRepo(`${owner}/${repo}`);
-  if (target.owner !== owner || target.name !== repo) refuseRoute();
-  const path = `${pathOf(target)}/notifications`;
+  const mode = authentication(call);
+  if (mode === "Retired") throw new ToolError("not_allowed", retiredImport);
+  if (mode !== "Personal access token") return;
+  const entry = personalRoute(call.name);
+  if (!entry) refuseRoute();
+  const path = entry.path.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const value = values[key];
+    if (typeof value !== "string" && typeof value !== "number") refuseRoute();
+    const part = String(value);
+    if (!part || /[\\/%?#\s]/.test(part) || /^\.+$/.test(part)) refuseRoute();
+    return pathPart(part);
+  });
+  if (entry.path.startsWith("/repos/"))
+    parseRepo(`${values.owner}/${values.repo}`);
+  const expected = requestOf?.();
+  const query = expected?.query.toString() ?? "";
   return (request: ApiRequest) => {
     if (
-      authentication(call) !== personal.mode ||
-      request.method !== personal.method ||
+      authentication(call) !== mode ||
+      personalRoute(call.name) !== entry ||
+      request.method !== entry.method ||
       request.path !== path ||
       request.headers ||
-      request.body !== undefined ||
-      request.media
+      request.media !== call.media ||
+      request.body !== expected?.body ||
+      request.query.toString() !== query
     )
       refuseRoute();
-    return path;
+    return { path, entry, name: call.name };
   };
 }

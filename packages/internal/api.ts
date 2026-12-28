@@ -127,6 +127,7 @@ export interface ApiConnector {
   bindSend?(
     call: ApiCall,
     values: Readonly<Record<string, unknown>>,
+    requestOf?: () => ApiRequest,
   ): ApiConnector["send"];
   send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
   /** Presents connector-specific input formats while preserving the generated call. */
