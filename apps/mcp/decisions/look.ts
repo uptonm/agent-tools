@@ -25,9 +25,7 @@ import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 export {
   answeredDecisionIds,
-  latestNotification,
   notificationDecisionSenders,
-  notificationRequestExists,
   pageVersion,
   taskDecisions,
   withdrawnIds,

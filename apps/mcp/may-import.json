@@ -238,6 +238,7 @@
     "calls/owner-change",
     "db",
     "decisions/look",
+    "decisions/notification-requests",
     "inbox/terminal",
     "server"
   ],

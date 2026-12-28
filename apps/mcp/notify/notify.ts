@@ -23,7 +23,7 @@ import type { NotificationReason } from "../db/schema/notifications";
 import {
   latestNotification,
   notificationRequestExists,
-} from "../decisions/look";
+} from "../decisions/notification-requests";
 import { note } from "../server/note";
 import { ownAddress } from "../server/own-address";
 import { traceOf } from "../server/trace";

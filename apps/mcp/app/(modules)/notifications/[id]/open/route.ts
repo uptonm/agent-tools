@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../../auth/clerk";
 import { openNotification } from "../../../../../db/notifications";
-import { notificationRequestExists } from "../../../../../decisions/look";
+import { notificationRequestExists } from "../../../../../decisions/notification-requests";
 
 export async function GET(
   _request: Request,
