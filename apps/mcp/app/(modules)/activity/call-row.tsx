@@ -307,10 +307,10 @@ export function LedgerRow({
               <span className={styles.attribution}>
                 {related.href ? (
                   <TextLink href={related.href}>
-                    <Name text={related.text} />
+                    <Name text={related.text} isWhole />
                   </TextLink>
                 ) : (
-                  <Name text={related.text} />
+                  <Name text={related.text} isWhole />
                 )}
                 {" · "}
                 <UntrustedLine text={answered.answer} />

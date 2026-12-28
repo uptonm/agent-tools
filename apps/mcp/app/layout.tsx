@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import "@agent-tools/design-kit/kit.css";
 import "../design/base.css";
 import "./clerk.css";
+import { pageViewport, statusBarStyle } from "./viewport";
 
 const NAME = "Agent Tools";
 const description = "One set of tools for every agent.";
@@ -22,22 +23,13 @@ export const metadata: Metadata = {
     email: false,
     url: false,
   },
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, statusBarStyle },
   // Next emits the unprefixed capability tag. Also send Safari's legacy tag.
   other: { "apple-mobile-web-app-capable": "yes" },
   openGraph: { type: "website", siteName: NAME, title: NAME, description },
 };
 
-export const viewport: Viewport = {
-  // A browser can't read --bg-base here.
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f9f9fa" },
-    { media: "(prefers-color-scheme: dark)", color: "#121213" },
-  ],
-  colorScheme: "light dark",
-  // The tab bar and the header leave room for the notch themselves.
-  viewportFit: "cover",
-};
+export const viewport: Viewport = pageViewport;
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
