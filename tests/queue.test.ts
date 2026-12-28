@@ -13094,6 +13094,67 @@ test("Ask for a replacement binds both reviews and starts neither plan", async (
   expect((await app.approvals(OWNER)).size).toBe(0);
 });
 
+test("bulk withdrawal skips an answered preview item and shows the retired item once in history", async () => {
+  issue("Check the synthetic newsletter");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [first] = await waiting(START_PLAN);
+  if (!first) throw new Error("Missing first plan request");
+  const preview = {
+    id: first.id,
+    seen: (await decisionOf(first.id)).seen ?? "",
+    plan: "Launch",
+  };
+  expect(await say(first.id, "no")).toBe("done");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [second] = await waiting(START_PLAN);
+  if (!second) throw new Error("Missing second plan request");
+  const { withdrawPlansAsOwner } = await import(
+    "../apps/mcp/decisions/withdraw"
+  );
+  const result = await withdrawPlansAsOwner(
+    OWNER,
+    [
+      preview,
+      {
+        id: second.id,
+        seen: (await decisionOf(second.id)).seen ?? "",
+        plan: "Launch",
+      },
+    ],
+    "Retire the synthetic batch",
+  );
+  expect(result.map(({ status }) => status)).toEqual([
+    "Already answered",
+    "Withdrawn",
+  ]);
+  expect((await decisionOf(first.id)).saved?.answer).toBe("no");
+  expect(await waiting(START_PLAN)).toEqual([]);
+  const { listPending, getApproval } = await import(
+    "../apps/mcp/inbox/for-agents"
+  );
+  const pending = await listPending(OWNER, { limit: 100 });
+  const history = await listPending(OWNER, { limit: 100, history: true });
+  expect(pending.pending.filter(({ id }) => id === second.id)).toHaveLength(0);
+  if (!("decided" in history)) throw new Error("Missing Decided history");
+  expect(history.decided.filter(({ id }) => id === second.id)).toHaveLength(1);
+  const { approvalBuckets } = await import(
+    "../apps/mcp/app/(modules)/approvals/buckets"
+  );
+  const overlapping = { id: second.id };
+  expect(approvalBuckets([overlapping], [overlapping], [overlapping])).toEqual({
+    waiting: [],
+    inProgress: [],
+    decided: [overlapping],
+  });
+  expect(await getApproval(OWNER, second.id)).toMatchObject({
+    approval: {
+      state: "withdrawn",
+      actor: { name: "The owner" },
+      reason: "Retire the synthetic batch",
+    },
+  });
+});
+
 test("proxy controls cannot approve worker-created work even with the owner page snapshot", async () => {
   await proxyControls();
   const task = issue("Inspect the gate");

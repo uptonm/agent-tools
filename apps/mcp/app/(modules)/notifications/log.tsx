@@ -96,7 +96,16 @@ function LogRow({
             "–"
           )}
         </span>
-        <span className={styles.outcome}>{outcome}</span>
+        <span className={styles.outcome}>
+          {outcome}
+          {entry.terminal && (
+            <span className={styles.cut}>
+              {" "}
+              · <Name text={entry.terminal.actor.name} /> ·{" "}
+              <Name text={entry.terminal.reason} />
+            </span>
+          )}
+        </span>
       </Link>
     </li>
   );

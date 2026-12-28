@@ -35,12 +35,14 @@ import {
 } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { listWaiting } from "../../../inbox/list";
+import { retiredCall, retiredDecision } from "../../../inbox/terminal";
 import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
 import { FromAgent } from "../../agent-place";
 import { UntrustedLine } from "../../untrusted";
 import { reviewInSpecs } from "../specs/linked-review";
 import { proposalPath } from "../specs/spec-links";
+import { approvalBuckets } from "./buckets";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { AnsweredRow, OverRow, UpdateRow, WaitingRow } from "./decisions/rows";
@@ -53,9 +55,6 @@ import { type NotRun, outcomeOf } from "./outcome";
 import { RailGroup } from "./rail-group";
 import { Request, TimeLeft } from "./request";
 import { RequestFilter } from "./request-filter";
-
-/** As many as the list has of what's over. */
-const MOST_DECIDED = 10;
 
 /** Everything that needs the owner, and beside it one of them in full. */
 export async function Inbox({
@@ -124,27 +123,38 @@ export async function Inbox({
           : kind === "message-question" || viewOf(kind).question
             ? "questions"
             : "decisions");
-  const all = waitingItems.filter((each) =>
-    "request" in each
-      ? matchesCall(each.request)
-      : matchesDecision(each.decision),
-  );
-  const unsure = uncertain.filter(matchesCall);
-  const waiting = all.flatMap((each) =>
-    "request" in each ? [each.request] : [],
-  );
-  const decisions = all.flatMap((each) =>
-    "decision" in each ? [each.decision] : [],
-  );
-  // Checking what waits can move it into history.
+  // Read history after Waiting, and prefer the furthest observed state
+  // if a request moves while these reads are in flight.
   const [past, replies, previous] = await Promise.all([
     listEnded(userId),
     listAnswered(userId),
     listOver(userId),
   ]);
   const ended = past.filter(matchesCall);
-  const answered = replies.filter(matchesDecision);
   const over = previous.filter(matchesDecision);
+  const buckets = approvalBuckets(
+    waitingItems,
+    [...replies, ...uncertain],
+    [...past, ...previous],
+  );
+  const activeIds = new Set(buckets.inProgress.map(({ id }) => id));
+  const answered = replies.filter(
+    (each) => activeIds.has(each.id) && matchesDecision(each),
+  );
+  const unsure = uncertain.filter(
+    (each) => activeIds.has(each.id) && matchesCall(each),
+  );
+  const all = buckets.waiting.filter((each) =>
+    "request" in each
+      ? matchesCall(each.request)
+      : matchesDecision(each.decision),
+  );
+  const waiting = all.flatMap((each) =>
+    "request" in each ? [each.request] : [],
+  );
+  const decisions = all.flatMap((each) =>
+    "decision" in each ? [each.decision] : [],
+  );
   const foundTools = new Map(
     await Promise.all(
       [...waiting, ...unsure, ...ended].map(
@@ -262,29 +272,47 @@ export async function Inbox({
     );
   };
   const isChosen = (each: { id: string }) => each.id === id;
-  const waitingRows = all.map((each) => ({
-    id: each.id,
-    content:
-      "request" in each ? (
-        row(each.request, {
-          subtitle: each.request.question ? (
-            <>
-              {each.request.question.from} asks you: {aboutOf(each.request)}
-            </>
-          ) : (
-            aboutOf(each.request)
-          ),
-          trail: <TimeLeft request={each.request} />,
-        })
-      ) : (
-        <WaitingRow
-          decision={each.decision}
-          suffix={suffix}
-          isChosen={isChosen(each)}
-        />
-      ),
-  }));
+  const waitingRows = all
+    .filter((each) => !("decision" in each && each.decision.status === "stuck"))
+    .map((each) => ({
+      id: each.id,
+      content:
+        "request" in each ? (
+          row(each.request, {
+            subtitle: each.request.question ? (
+              <>
+                {each.request.question.from} asks you: {aboutOf(each.request)}
+              </>
+            ) : (
+              aboutOf(each.request)
+            ),
+            trail: <TimeLeft request={each.request} />,
+          })
+        ) : (
+          <WaitingRow
+            decision={each.decision}
+            suffix={suffix}
+            isChosen={isChosen(each)}
+          />
+        ),
+    }));
   const inProgress = [
+    ...all.flatMap((each) =>
+      "decision" in each && each.decision.status === "stuck"
+        ? [
+            {
+              id: each.id,
+              content: (
+                <WaitingRow
+                  decision={each.decision}
+                  suffix={suffix}
+                  isChosen={isChosen(each.decision)}
+                />
+              ),
+            },
+          ]
+        : [],
+    ),
     ...answered.map((each) => ({
       id: each.id,
       content: (
@@ -314,9 +342,16 @@ export async function Inbox({
     ...over
       .filter((decision) => decision.status !== "recorded")
       .map((decision) => ({ at: decision.changedAt, decision })),
-  ]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, MOST_DECIDED);
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const terminal = decided.map((item) =>
+    "call" in item ? retiredCall(item.call) : retiredDecision(item.decision),
+  );
+  const subtotals = (["withdrawn", "superseded", "expired"] as const).map(
+    (state) => ({
+      state,
+      count: terminal.filter((receipt) => receipt?.state === state).length,
+    }),
+  );
   const [byDecision, byActivity] = await Promise.all([
     delegatedDecisions(
       userId,
@@ -380,6 +415,9 @@ export async function Inbox({
   return (
     <>
       <PageHeader title="Approvals" isRepeated>
+        <Button href="/approvals/bulk" variant="ghost">
+          Withdraw plan requests
+        </Button>
         <div className={styles.requestsLink}>
           {!showRequests && (
             <Button
@@ -397,7 +435,10 @@ export async function Inbox({
         <aside className={styles.list} aria-label="Requests">
           <header className={styles.listHeader}>
             <RequestFilter value={type} />
-            <span>{waitingRows.length} waiting</span>
+            <span>
+              {waitingRows.length + inProgress.length + decidedRows.length}{" "}
+              requests
+            </span>
           </header>
           <div className={styles.groups}>
             <NoNotifications userId={userId} />
@@ -415,6 +456,14 @@ export async function Inbox({
                 selected={id}
                 limit={2}
               />
+            )}
+            {subtotals.some(({ count }) => count > 0) && (
+              <p>
+                {subtotals
+                  .filter(({ count }) => count > 0)
+                  .map(({ state, count }) => `${count} ${state}`)
+                  .join(" · ")}
+              </p>
             )}
             {decided.length > 0 && (
               <RailGroup

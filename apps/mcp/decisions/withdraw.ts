@@ -29,3 +29,38 @@ export async function withdrawAsOwner(
     return "withdrawn";
   return (await readDecision(userId, id))?.status ?? "changed";
 }
+
+function withdrawalConflict(row: Awaited<ReturnType<typeof readDecision>>) {
+  if (!row) return "Unavailable";
+  if (row.ending?.withdrawal?.supersededBy) return "Superseded";
+  if (row.status === "withdrawn") return "Already withdrawn";
+  if (row.status === "late") return "Expired";
+  if (row.saved) return "Already answered";
+  return "Changed";
+}
+
+export async function withdrawPlansAsOwner(
+  userId: string,
+  items: readonly { id: string; seen: string; plan: string }[],
+  reason: string,
+) {
+  const results: { id: string; plan: string; status: string }[] = [];
+  for (const { id, seen, plan } of items) {
+    try {
+      const row = await planRequest(userId, id);
+      if (row?.status !== "waiting") {
+        results.push({ id, plan, status: withdrawalConflict(row) });
+        continue;
+      }
+      const status = await withdrawAsOwner(userId, id, seen, reason);
+      const result =
+        status === "withdrawn"
+          ? "Withdrawn"
+          : withdrawalConflict(await planRequest(userId, id));
+      results.push({ id, plan, status: result });
+    } catch {
+      results.push({ id, plan, status: "Try again" });
+    }
+  }
+  return results;
+}

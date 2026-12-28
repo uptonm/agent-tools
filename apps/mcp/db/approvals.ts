@@ -643,17 +643,26 @@ export function listWaitingCallNames(userId: string) {
 
 /** What ended in the last day, newest first. */
 export async function listEnded(userId: string): Promise<SavedRequest[]> {
+  const deadline = sql`${approvals.createdAt} + ${`${HOURS_TO_DECIDE} hours`}::interval`;
+  const endedAt = sql`case when ${isOver} then ${deadline} else ${approvals.changedAt} end`;
   const rows = await withAgent()
     .where(
       and(
         eq(approvals.userId, userId),
-        inArray(approvals.status, ["done", "denied", "expired", "cancelled"]),
-        gt(approvals.changedAt, ago(1, "days")),
+        or(
+          inArray(approvals.status, ["done", "denied", "expired", "cancelled"]),
+          isOver,
+        ),
+        gt(endedAt, ago(1, "days")),
       ),
     )
-    .orderBy(desc(approvals.changedAt))
-    .limit(10);
-  return rows.map(openRequest);
+    .orderBy(desc(endedAt));
+  return rows.map((row) => {
+    const request = openRequest(row);
+    return request.status === "waiting"
+      ? { ...request, status: "expired", changedAt: request.expiresAt }
+      : request;
+  });
 }
 
 /**

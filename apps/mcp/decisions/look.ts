@@ -9,6 +9,7 @@ import {
   decisionSuggestionSenders,
   endUndecided,
   listDecisions,
+  listPastDeadline,
   readAsker,
   readDecisionState,
   readIfPossible,
@@ -242,6 +243,9 @@ export async function notificationDecisionState(userId: string, id: string) {
   const row = await readDecisionState(userId, id);
   if (!row) return undefined;
   return {
+    ...(statusOf({ ...row, endsAt: row.endsAt ?? undefined }) === "late" && {
+      expired: true,
+    }),
     withdrawn: row.status === "withdrawn" && !row.successor,
     ...(row.successor && { superseded: true }),
     answered:
@@ -446,15 +450,34 @@ export async function listAnswered(
 
 /** What ended in the last day, newest first. Nobody can say how one ended that can't be read. */
 export async function listOver(userId: string): Promise<PresentedDecision[]> {
-  const over = await listDecisions(
-    userId,
-    kindNames(),
-    ["done", "dropped", "late", "gone", "recorded", "withdrawn"],
-    new Date(Date.now() - DAY_MS),
-  );
+  const kinds = kindNames();
+  const since = new Date(Date.now() - DAY_MS);
+  const [over, late] = await Promise.all([
+    listDecisions(
+      userId,
+      kinds,
+      ["done", "dropped", "late", "gone", "recorded", "withdrawn"],
+      since,
+    ),
+    listPastDeadline(userId, kinds, since),
+  ]);
+  const already = new Set(over.map(({ id }) => id));
   return presentRecorded(
     userId,
-    over.filter((each) => !each.isUnreadable),
+    [
+      ...over.filter((each) => !each.isUnreadable),
+      ...late.flatMap((each) =>
+        each.isUnreadable || already.has(each.id)
+          ? []
+          : [
+              {
+                ...each,
+                status: "late" as const,
+                changedAt: each.endsAt ?? each.changedAt,
+              },
+            ],
+      ),
+    ].sort((a, b) => Number(b.changedAt) - Number(a.changedAt)),
   );
 }
 
