@@ -259,7 +259,14 @@ async function quietSource(browser: Browser, sample: Sample) {
       .getByRole("heading", { name: "Connectors", exact: true })
       .waitFor();
     assert((await ready).ok());
+    // Allow setup-related database changes to settle before testing a source-only recheck.
+    const settled = await nextPoll(page, "connectors");
+    assert(settled.ok());
+    const data = await settled.json();
+    await idle(page);
     await pauseClock(page);
+    const previousNotices = (await status()).length;
+    await page.route(FRESHNESS, (route) => route.fulfill({ json: data }));
     const render = page.waitForResponse((response) =>
       isRender(response.request(), "/connectors"),
     );
@@ -270,7 +277,7 @@ async function quietSource(browser: Browser, sample: Sample) {
     );
     await idle(page);
     assert.deepEqual(
-      await status(),
+      (await status()).slice(previousNotices),
       [],
       "Routine provider checks should stay quiet",
     );
