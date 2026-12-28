@@ -11,6 +11,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import { titleShown } from "../../../../calls/run-tool";
 import { listCalls } from "../../../../db/activity";
 import { agentIdentities } from "../../../../db/agent-profiles";
+import { type TaskSession, taskSessions } from "../../../../db/task-sessions";
 import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
@@ -24,6 +25,7 @@ import { MOST_TEXT } from "../../../../queue/text";
 import { ago } from "../../../../server/time";
 import { AgentPortrait } from "../../../agent-place";
 import { TaskLabels } from "../../../task-labels";
+import { TaskSessionLink } from "../../../task-session-link";
 import { Name, UntrustedLine, UntrustedMarkdown } from "../../../untrusted";
 import { livePage } from "../../live-page";
 import { listAddress, taskAddress } from "../task-address";
@@ -304,6 +306,28 @@ function History({ detail }: { detail: Detail }) {
   );
 }
 
+function SessionHistory({ sessions }: { sessions: TaskSession[] }) {
+  if (!sessions.length) return null;
+  return (
+    <section>
+      <h2>T3 session history</h2>
+      <ul className={styles.history}>
+        {sessions.map((session) => (
+          <li key={`${session.runId}/${session.role}`}>
+            <span>
+              {session.role} · {session.active ? "In progress" : "Ended"}
+            </span>
+            <time dateTime={session.startedAt.toISOString()}>
+              {ago(session.startedAt)}
+            </time>
+            <TaskSessionLink href={session.url} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 async function TaskPage({
   params,
   searchParams,
@@ -316,6 +340,7 @@ async function TaskPage({
   if (id.length > 200) notFound();
   const detail = await taskDetailOf(userId, id);
   if (!detail) notFound();
+  const sessions = await taskSessions(userId, detail.task.id);
   const { task, kind, descendants, open, plan, approved, priority, action } =
     detail;
   const back = listAddress(query.list);
@@ -416,6 +441,12 @@ async function TaskPage({
             <span>{status}</span>
             {!asEpic && <TaskLabels labels={labels} />}
           </div>
+          {!asEpic &&
+            (sessions.current || open || task.state === "started") && (
+              <div>
+                <TaskSessionLink href={sessions.current?.url ?? null} />
+              </div>
+            )}
           {query.notSaved !== undefined && (
             <InlineAlert tone="warning">
               {query.notSaved === "stop"
@@ -546,6 +577,7 @@ async function TaskPage({
             </section>
             <Related detail={detail} userId={userId} requests={requests} />
             <History detail={detail} />
+            <SessionHistory sessions={sessions.history} />
           </div>
         </SidePanel>
       </div>

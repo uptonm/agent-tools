@@ -2,11 +2,13 @@
 
 import { Button } from "@agent-tools/design-kit";
 import { type ReactNode, useId, useState } from "react";
+import { TaskSessionLink } from "../../task-session-link";
 import styles from "./inbox.module.css";
 
 export function RailGroup({
   title,
   rows,
+  sessions,
   selected,
   limit,
   waiting,
@@ -14,6 +16,7 @@ export function RailGroup({
 }: {
   title: string;
   rows: { id: string; content: ReactNode }[];
+  sessions?: ReadonlyMap<string, string | null>;
   selected?: string | undefined;
   limit: number;
   waiting?: boolean;
@@ -30,11 +33,19 @@ export function RailGroup({
         {title} <span>{note ?? rows.length}</span>
       </h3>
       <div id={`${id}-rows`}>
-        {rows.map((row) => (
-          <div key={row.id} hidden={!expanded && !preview.includes(row)}>
-            {row.content}
-          </div>
-        ))}
+        {rows.map((row) => {
+          const href = sessions?.get(row.id);
+          return (
+            <div key={row.id} hidden={!expanded && !preview.includes(row)}>
+              {row.content}
+              {href !== undefined && (
+                <div className={styles.rowSession}>
+                  <TaskSessionLink href={href} />
+                </div>
+              )}
+            </div>
+          );
+        })}
         {rows.length === 0 && (
           <p className={styles.none}>Nothing is waiting for you.</p>
         )}

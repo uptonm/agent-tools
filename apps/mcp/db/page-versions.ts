@@ -50,7 +50,7 @@ const settings = [
 const home = [homeBoxes, homeBoxSetups];
 const access = [agentColumns, agentTools, agentPartLevels, agentLevels];
 const byPage = {
-  activity: [...identities, activity, approvalAnswers],
+  activity: [...identities, activity, approvalAnswers, runs],
   agents: [
     ...identities,
     ...settings,
