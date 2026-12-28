@@ -36,7 +36,9 @@ for _ in 1 2 3 4 5; do
   pkill -KILL -u "$uid" || break
   sleep 1
 done
-userdel --remove "$user"
+said="$(userdel --remove "$user" 2>&1)" || fail "$said"
+# It also warns that there's no mail spool, and this user never had one.
+sed '/ mail spool .* not found$/d; /^$/d' <<< "$said" >&2
 rm -f "$record"
 
 printf '%s\n' \
