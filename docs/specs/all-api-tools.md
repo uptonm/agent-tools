@@ -100,7 +100,7 @@ Starting, messaging, configuring or answering a worker requires approval each ti
 
 A tool whose right you haven't given is in, and says which one is missing when it's called. Nobody asks you for one now.
 
-Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,662, and Spotify 51 of 55.
+GitHub’s [route counts](#github-repository-notifications) include calls that need a personal token. Cloudflare takes 1,292 of 3,662, and Spotify 51 of 55.
 
 ## In which order
 
