@@ -1,6 +1,6 @@
 ---
 name: agent-tools
-description: The user's own command line for their accounts and home, already signed in. Reads and changes things in Linear, GitHub, Google (Gmail, Calendar, Drive), Discord, Spotify, Vercel, Cloudflare, Home Assistant, Sonos, UniFi, UniFi Protect cameras, Uptime Kuma and Beszel. Reads cached T3 Code usage. Also runs Graphite and text to speech. Use it when a task needs one of these.
+description: The user's own command line for their accounts and home, already signed in. Reads and changes things in Linear, GitHub, Google (Gmail, Calendar, Drive), Discord, Spotify, Vercel, Clerk Development, Cloudflare, Home Assistant, Sonos, UniFi, UniFi Protect cameras, Uptime Kuma and Beszel. Reads cached T3 Code usage. Also runs Graphite and text to speech. Use it when a task needs one of these.
 ---
 
 # agent-tools

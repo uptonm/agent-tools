@@ -90,3 +90,11 @@ export function giveClerkItsKey(): void {
 export function migrationUrl(): string {
   return z.url().parse(process.env.DATABASE_URL_UNPOOLED);
 }
+
+/** No site key leaves the server for the connector. */
+export function isSeparateClerkKey(candidate: string) {
+  return (
+    candidate !== process.env.CLERK_SECRET_KEY?.trim() &&
+    candidate !== process.env.CLERK_DEVELOPMENT_SECRET_KEY?.trim()
+  );
+}

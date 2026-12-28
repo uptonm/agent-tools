@@ -438,6 +438,8 @@ export async function createClients(stack: LocalStack, repo?: string) {
     if (page.includes(CHECK_ADDRESS)) {
       return connectInSteps(browser, path, fields);
     }
+    if (service === "clerk")
+      return browser.submit(path, 'name="developmentKey"', fields);
     const button = page.includes(">Save<") ? ">Save<" : ">Connect ";
     return browser.submit(path, button, fields);
   }
