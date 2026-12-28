@@ -16,6 +16,7 @@ import {
   type StateType,
   saveResearchFindings,
   searchTaskCatalog,
+  stageEdit,
   stageTask,
   stageTaskProject,
   type TaskListQuery,
@@ -157,3 +158,8 @@ export const catalogTask = (userId: string, task: string) =>
 
 export const catalogTaskDependencies = (userId: string, id: string) =>
   readTaskDependencies(connection(userId), id);
+
+export const draftEdit = (
+  userId: string,
+  input: Parameters<typeof stageEdit>[1],
+) => stageEdit(connection(userId), input);

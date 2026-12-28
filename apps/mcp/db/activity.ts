@@ -15,6 +15,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { TASK_EDITS } from "../queue/tool-names";
 import { displayName, profileJoin } from "./agent-profiles";
 import { statusNow } from "./approvals";
 import { db } from "./client";
@@ -67,7 +68,8 @@ export async function recordCall(call: NewCall): Promise<void> {
         errorMessage,
         durationMs,
         approvalId,
-        input: call.input,
+        // The edit recorded its before and after values before writing to Linear.
+        input: TASK_EDITS.includes(call.tool) ? activity.input : call.input,
       },
     });
   await db()

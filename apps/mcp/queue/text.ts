@@ -363,6 +363,8 @@ export function textFor(
     `If your agent has access to task comments and its sign-in already owns this run, read comments with agent-tools tasks list-comments --run ${runId} --task ${identifier}. Post with ${tell("add-comment", `--task ${identifier} --body -`)} and add --reply-to COMMENT to reply. Edit your own comment with ${tell("edit-comment", `--task ${identifier} --comment COMMENT --version VERSION --body -`)}.`,
     !research &&
       `If the owner enabled Create task for your agent, use ${tell("create-task", '--project "PLAN" --title "A FEW WORDS" --description - --difficulty Standard')} to add an unapproved task to your own plan.`,
+    !research &&
+      `If the owner enabled Update task, you may change only your own priority with ${tell("update-task", `--task ${identifier} --priority high`)}.`,
     `If the owner enabled Get task for your agent, read your own task with agent-tools tasks get-task --run ${runId} --task ${identifier}.`,
     "After a question, stop: the owner's answer is written to you here.",
     WAITING,

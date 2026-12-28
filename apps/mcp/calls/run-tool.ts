@@ -9,6 +9,7 @@ import {
 import type { AgentCaller } from "../auth/caller";
 import { claimRun, START_PENDING, workerRunFor } from "../db/queue";
 import { callOnHomeBox } from "../home-box/call";
+import { TASK_EDITS } from "../queue/tool-names";
 import { titleOf } from "../services/words";
 import {
   type AnyToolbox,
@@ -114,7 +115,8 @@ export async function runTool(
         ...((tool.name === DELEGATED_ANSWER_TOOL ||
           tool.name === UPDATE ||
           tool.name === WITHDRAW ||
-          tool.name === WITHDRAW_FOR_OWNER) &&
+          tool.name === WITHDRAW_FOR_OWNER ||
+          TASK_EDITS.includes(tool.name)) &&
           options?.execution && {
             execution: options.execution,
           }),

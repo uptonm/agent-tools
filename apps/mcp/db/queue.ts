@@ -1,4 +1,5 @@
-import { seal, unseal } from "@agent-tools/internal";
+import { randomUUID } from "node:crypto";
+import { seal, ToolError, unseal } from "@agent-tools/internal";
 import {
   and,
   asc,
@@ -52,6 +53,7 @@ export type {
 };
 
 export interface Settings {
+  readonly taskEdit?: typeof queueSettings.$inferSelect.taskEdit;
   readonly workers: number;
   readonly models: readonly string[];
   readonly efforts: Readonly<Record<string, string>>;
@@ -308,6 +310,7 @@ export async function startPlan(
   texts: readonly Text[],
   approvedAt: Date,
   promote: readonly Approved[] = [],
+  observedEdit?: string,
 ): Promise<boolean> {
   const picked: Picked = { id, name, repo };
   return db().transaction(async (transaction) => {
@@ -324,6 +327,14 @@ export async function startPlan(
     const inQueue = saved.projects.find((one) => one.id === id);
     if (inQueue ? inQueue.repo !== repo : !adds) return false;
     const issueIds = [...texts, ...promote].map(({ issueId }) => issueId);
+    const edit = saved.taskEdit;
+    if (
+      edit?.id !== observedEdit ||
+      (edit?.issueId &&
+        issueIds.includes(edit.issueId) &&
+        (edit.until ?? 0) > Date.now())
+    )
+      return false;
     if (issueIds.length > 0) {
       // Reservation holds this same row until its builder has a place.
       await transaction
@@ -1688,4 +1699,80 @@ export function activeWorkers(userId: string) {
     .from(runs)
     .where(and(eq(runs.userId, userId), isNull(runs.endedAt)))
     .orderBy(asc(runs.createdAt), asc(runs.id));
+}
+
+/** Record the intended change before dispatch. Never send a write without an Activity row.
+ * For approval-bearing edits, serialize with startPlan and reservation, then commit
+ * the withdrawal before Linear can see the request, even if its reply gets lost.
+ */
+export async function applyTaskEdit(
+  userId: string,
+  activityId: string,
+  audit: object,
+  issueId: string | undefined,
+  apply: () => Promise<void>,
+) {
+  await db().transaction(async (tx) => {
+    const rows = await tx
+      .update(activity)
+      .set({
+        input: sql`coalesce(${activity.input}::jsonb, '{}'::jsonb) || ${JSON.stringify(audit)}::jsonb`,
+      })
+      .where(
+        and(
+          eq(activity.id, activityId),
+          eq(activity.userId, userId),
+          eq(activity.errorCode, "unfinished"),
+        ),
+      )
+      .returning({ id: activity.id });
+    if (!rows.length)
+      throw new ToolError(
+        "upstream",
+        "Could not record this edit in Activity.",
+      );
+    if (!issueId) return;
+    await tx
+      .insert(queueSettings)
+      .values({ ...START, userId })
+      .onConflictDoNothing();
+    const [saved] = await tx
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    if ((saved?.taskEdit?.until ?? 0) > Date.now())
+      throw new ToolError(
+        "invalid_input",
+        "Another task edit is in progress. Try again.",
+      );
+    await tx
+      .delete(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)));
+    if ((await openBuilders(userId, [issueId], tx)).size)
+      throw new ToolError(
+        "not_allowed",
+        "This task already has a worker. Wait for its run to end before changing its instructions.",
+      );
+    await tx
+      .update(queueSettings)
+      .set({
+        taskEdit: { id: activityId, issueId, until: Date.now() + 6 * 60_000 },
+      })
+      .where(eq(queueSettings.userId, userId));
+  });
+  try {
+    await apply();
+  } finally {
+    if (issueId)
+      await db()
+        .update(queueSettings)
+        .set({ taskEdit: { id: randomUUID() } })
+        .where(
+          and(
+            eq(queueSettings.userId, userId),
+            sql`${queueSettings.taskEdit}->>'id' = ${activityId}`,
+          ),
+        );
+  }
 }

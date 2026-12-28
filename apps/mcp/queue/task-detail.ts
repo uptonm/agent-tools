@@ -46,12 +46,12 @@ export async function taskRunModels(userId: string, ids: readonly string[]) {
 }
 
 export async function taskDetailOf(userId: string, id: string) {
+  const settings = await readSettings(userId);
   const detail = await detailIssue(userId, id);
   if (!detail) return undefined;
   const { task, descendants } = detail;
   const ids = [task.id, ...descendants.map(({ id }) => id)];
-  const [settings, yeses, busy, open, history] = await Promise.all([
-    readSettings(userId),
+  const [yeses, busy, open, history] = await Promise.all([
     approvals(userId),
     openBuilders(userId, ids),
     openTaskRun(userId, task.id),
@@ -128,11 +128,13 @@ export async function taskDetailOf(userId: string, id: string) {
               issue.id,
               issue.parent?.id,
               issue.priority,
+              issue.labels,
               version,
               labels,
               previous?.approvedAt,
             ]),
           ),
+          observedEdit: settings.taskEdit?.id,
           entries,
         }
       : undefined;
@@ -207,7 +209,14 @@ export async function startNow(
     previous ? [previous] : [],
   );
   if (
-    !(await startPlan(userId, { ...plan, adds: false }, texts, now, promote))
+    !(await startPlan(
+      userId,
+      { ...plan, adds: false },
+      texts,
+      now,
+      promote,
+      nowAction.observedEdit,
+    ))
   ) {
     throw changed();
   }

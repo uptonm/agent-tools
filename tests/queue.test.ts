@@ -49,6 +49,7 @@ import {
   QUEUE_CONTROLS,
   SEARCH_TASKS,
   TASK_COMMENT_TOOLS,
+  TASK_EDITS,
   WORKER_RUN_TOOLS,
   WORKER_SPEC_TOOLS,
 } from "../apps/mcp/queue/tool-names";
@@ -657,6 +658,7 @@ test("the queue's tools never answer an owner decision", () => {
     SEARCH_TASKS,
     CREATE_TASK,
     "tasks_create_project",
+    ...TASK_EDITS,
   ]);
   expect(tools.find(({ name }) => name === RAISE)?.description).toContain(
     "Keep working unless the answer says to stop for a new builder.",
@@ -705,6 +707,7 @@ test("whichever file of the queue loads first, in a process of its own, the list
     SEARCH_TASKS,
     CREATE_TASK,
     "tasks_create_project",
+    ...TASK_EDITS,
     true,
   ].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
@@ -12987,4 +12990,147 @@ test("proxy controls cannot approve worker-created work even with the owner page
   await app.startNow(OWNER, task.id, page.snapshot);
   await settle();
   expect((await app.approvals(OWNER)).has(task.id)).toBe(true);
+});
+
+test("task edits withdraw approval even on a label raise, and log both versions without private words", async () => {
+  const a = issue("Paint the side gate");
+  const b = issue("Check the hinge");
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  const update = "tasks_update_task";
+  const task = a.identifier;
+  expect(errorOf(await asMuse(update, { task, title: "Without access" }))).toBe(
+    "not_allowed",
+  );
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...[...TASK_EDITS, GET_TASK].map((tool) => ({
+      tool,
+      setting: "allow" as const,
+    })),
+  );
+  const get = () => asMuse(GET_TASK, { task }).then(ok);
+  const edit = (input: object) => asMuse(update, { task, ...input }).then(ok);
+  await edit({ priority: "urgent", state: backlog.name });
+  expect(a.state?.type).toBe("backlog");
+  expect(await get()).toMatchObject({ approved: true });
+  await edit({ state: todo.name });
+  const pair = { task, blocker: b.identifier };
+  ok(await asMuse("tasks_link_blocker", pair));
+  expect(await get()).toMatchObject({
+    approved: true,
+    waitsFor: [b.identifier],
+  });
+  expect(
+    (
+      await asMuse("tasks_unlink_blocker", {
+        task: b.identifier,
+        blocker: task,
+      })
+    ).ok,
+  ).toBe(false);
+  expect(await get()).toMatchObject({ waitsFor: [b.identifier] });
+  ok(await asMuse("tasks_unlink_blocker", pair));
+  expect(await get()).toMatchObject({ approved: true, waitsFor: [] });
+  await edit({ labels: "Hard, Sensitive" });
+  expect(await get()).toMatchObject({ approved: false });
+  expect(await startPlan()).toBe("done");
+  expect(errorOf(await asMuse(update, { task, labels: "Light" }))).toBe(
+    "not_allowed",
+  );
+  expect(await get()).toMatchObject({ approved: true });
+  await edit({
+    title: "Paint the gate blue",
+    body: "Private changed instructions",
+  });
+  expect(await get()).toMatchObject({ approved: false });
+  expect(await get()).not.toHaveProperty("description");
+  await app.saveSettings(OWNER, { pools: null });
+  await look();
+  expect(await firstOf(a)).toBeUndefined();
+  expect(await startPlan()).toBe("done");
+  expect((await runOf(a)).text).toContain("Private changed instructions");
+  expect(
+    errorOf(await asMuse(update, { task, title: "Change during run" })),
+  ).toBe("not_allowed");
+  expect(await get()).toMatchObject({ approved: true });
+  const { rows } = await database.query(
+    "select input from activity where agent_id=$1 and tool=any($2) and error_code is null",
+    [muse, TASK_EDITS],
+  );
+  expect(rows).toHaveLength(6);
+  for (const { input } of rows)
+    expect(input).toMatchObject({
+      before: expect.any(Object),
+      after: expect.any(Object),
+      attribution: expect.stringContaining("Muse"),
+    });
+  expect(JSON.stringify(rows)).not.toContain("Private changed instructions");
+});
+
+test("task edits move between projects and update plan content without approving work", async () => {
+  const a = issue("Check the paint");
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
+  expect(await startPlan()).toBe("done");
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...TASK_EDITS.map((tool) => ({ tool, setting: "allow" as const })),
+  );
+  const task = a.identifier;
+  const old = twin.content;
+  try {
+    ok(
+      await asMuse("tasks_update_project", {
+        project: twin.id,
+        content: "Revised overview",
+      }),
+    );
+    expect(twin.content).toContain("Revised overview");
+    expect((await app.approvals(OWNER)).has(a.id)).toBe(true);
+    for (const project of [twin, launch]) {
+      ok(await asMuse("tasks_move_to_project", { task, project: project.id }));
+      expect(a.project?.id).toBe(project.id);
+      expect((await app.approvals(OWNER)).has(a.id)).toBe(false);
+    }
+  } finally {
+    twin.content = old;
+  }
+});
+
+test("task edits bind a builder to its own active task and cannot remove Sensitive", async () => {
+  const a = issue("Fit the gate");
+  a.labels = { nodes: [taskLabels.sensitive] };
+  const b = issue("Fit the latch");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(a);
+  const { call, agentId } = await unnamed();
+  await app.claimRun(OWNER, run.id, agentId, true);
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...TASK_EDITS.map((tool) => ({ tool, setting: "allow" as const })),
+  );
+  const input = { task: a.identifier, run: run.id, priority: "urgent" };
+  const update = "tasks_update_task";
+  for (const change of [
+    { task: b.identifier },
+    { run: undefined },
+    { labels: "Light" },
+    { body: "Different work" },
+    { state: done.name },
+  ]) {
+    expect(errorOf(await call(update, { ...input, ...change }))).toBe(
+      "not_allowed",
+    );
+  }
+  expect(
+    errorOf(
+      await call("tasks_move_to_project", { task: a.id, project: twin.id }),
+    ),
+  ).toBe("not_allowed");
+  expect(a.labels.nodes).toEqual([taskLabels.sensitive]);
+  ok(await call(update, input));
+  expect(a.priority).toBe(1);
 });

@@ -220,3 +220,9 @@ export const searchTaskCatalog = async (
 
 export const readTaskDependencies = async (context: ToolContext, id: string) =>
   taskDependencies(await clientOf(context), id);
+
+import { prepareEdit } from "./operations/task-edits";
+export const stageEdit = async (
+  context: ToolContext,
+  edit: Parameters<typeof prepareEdit>[1],
+) => prepareEdit(await connect(context), edit);
