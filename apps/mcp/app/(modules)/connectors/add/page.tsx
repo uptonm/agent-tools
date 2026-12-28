@@ -1,13 +1,13 @@
 import { Icon, ListRow } from "@agent-tools/design-kit";
 import { Suspense } from "react";
 import { requireOwner } from "../../../../auth/clerk";
+import { type Entry, listEntries } from "../../../../connectors/entries";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { ServiceTile } from "../../../../services/service-tile";
 import { SearchShortcut } from "../../guided-search";
 import { check } from "../check";
 import { pathOf } from "../draft";
-import { type Entry, listEntries } from "../entries";
 import { HomeLegend, HomeMark } from "../home";
 import { Catalog } from "./catalog";
 import styles from "./page.module.css";

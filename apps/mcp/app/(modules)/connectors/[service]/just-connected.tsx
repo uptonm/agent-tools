@@ -1,8 +1,8 @@
 import { Button, Card, SuccessState } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
+import { listEntries } from "../../../../connectors/entries";
 import { headlineOf } from "../answer";
 import { pathOf } from "../draft";
-import { listEntries } from "../entries";
 import type { Notice } from "../notice";
 
 /** The end of the steps: what the service said, and the next one at home. */

@@ -6,6 +6,7 @@ import {
   TextLink,
 } from "@agent-tools/design-kit";
 import { fleetCapacity, machineSlots } from "../../../machines/capacity";
+import { workerMachinePage } from "../../../machines/on-machines";
 import {
   availability,
   type WorkerPlaces,
@@ -24,7 +25,6 @@ import {
   stateOf,
   status,
 } from "./machine-display";
-import { workerMachinePage } from "./on-machines";
 import { type Reading, resourceReadings } from "./resource-readings";
 import { Resources } from "./resources";
 import { WorkControls } from "./work-controls";

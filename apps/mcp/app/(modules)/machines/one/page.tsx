@@ -21,6 +21,17 @@ import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { LONGEST_MACHINE_NAME } from "../../../../machines/cordon";
+import {
+  type AgentOn,
+  guardPageOf,
+  LONGEST_NAME,
+  listOnMachines,
+  type OnMachine,
+  type OwnSignIn,
+  pairsInContainers,
+  pairsUnderOneUser,
+  type UnnamedSignIn,
+} from "../../../../machines/on-machines";
 import { systemName } from "../../../../server/system-name";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { AgentPlace } from "../../../agent-place";
@@ -36,17 +47,6 @@ import {
   takeBackSeparateFor,
 } from "../actions";
 import { badgeOf } from "../kind-words";
-import {
-  type AgentOn,
-  guardPageOf,
-  LONGEST_NAME,
-  listOnMachines,
-  type OnMachine,
-  type OwnSignIn,
-  pairsInContainers,
-  pairsUnderOneUser,
-  type UnnamedSignIn,
-} from "../on-machines";
 import styles from "../page.module.css";
 import detail from "./detail.module.css";
 import { RevokeSignIn } from "./revoke-sign-in";

@@ -1,10 +1,10 @@
 import { ListRow } from "@agent-tools/design-kit";
+import type { Entry } from "../../../connectors/entries";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { canFind } from "../../../home-box/find";
 import { ServiceTile } from "../../../services/service-tile";
 import { search } from "../connectors/actions";
-import type { Entry } from "../connectors/entries";
 import styles from "./overview.module.css";
 
 /** What the box can look for and isn't connected yet. What it finds is on the connector's page. */

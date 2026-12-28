@@ -230,7 +230,15 @@ function expectToolRows(html: string, tools: readonly Tool[]) {
 test("an open agent service shows only the individual tools in each column", async () => {
   const id = await addAgent(database, "Muse");
   expectToolRows(await agentPage(id), []);
-  for (const part of ["specs", "t3-code", "tasks", "approvals"] as const) {
+  for (const part of [
+    "specs",
+    "t3-code",
+    "tasks",
+    "approvals",
+    "agents",
+    "connectors",
+    "machines",
+  ] as const) {
     const box = app.toolboxes.find(({ service }) => service === part);
     if (!box) throw new Error(`Missing ${part}.`);
     const api = "runsOn" in box ? await loadApi(box) : undefined;

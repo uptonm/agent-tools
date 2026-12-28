@@ -189,6 +189,16 @@ Activity and Usage are separate Reads permissions. Every tool starts Off for eve
 - `activity_get` reads the same metadata for one call by its Activity ID. These reads exclude recorded inputs, error messages and approval contents.
 - `usage_get` reads the provider plan limits and the Usage page's API-equivalent estimates for seven or thirty days, with optional provider and model filters. It reports stale and unavailable data and shows gaps where costs or token counts are unknown.
 
+## An agent that reads Connectors, Agents or Machines
+
+Each read tool starts Off and has its own permission. On Ask, you see the exact answer before the agent gets it. On Allow, the agent can read these details across your account.
+
+- `connectors_list` and `connectors_get` show connection state, missing grants by their dashboard names, and switched-on resources. They distinguish a status probe from permission checks and mark partial availability. A GitHub repo switch is a saved selection. The read can report a repo missing at the last sync.
+- `agents_list` shows sign-ins, pauses and active queue workers. `agents_get` shows one agent’s access summary. With an exact tool name it shows that tool’s effective setting, sign-in blocks and saved connection state. Use the connector read to check the service's grants and resource switches.
+- `machines_list` and `machines_get` show machine sign-ins, worker capacity, available slots, cordons, drains and worker tasks.
+
+These reads exclude credential values, raw connection responses, and worker prompts.
+
 ## Letting an agent in
 
 1. The agent signs in, and you approve it. That only says who it is.

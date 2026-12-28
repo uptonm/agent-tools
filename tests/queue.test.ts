@@ -2894,6 +2894,11 @@ test("the queue leaves tasks in line while all worker machines are cordoned", as
   expect(jobs()).toEqual([gate.identifier]);
 });
 
+const machineReadAccess = [
+  { tool: "machines_list", setting: "allow" },
+  { tool: "machines_get", setting: "allow" },
+] as const;
+
 test("only an explicitly granted agent can cordon or uncordon a named machine", async () => {
   const callFromMachine = await machine();
   destinations = [{ id: "worker-laptop", name: "laptop", canStart: true }];
@@ -2920,6 +2925,10 @@ test("only an explicitly granted agent can cordon or uncordon a named machine", 
   await approveIt(request);
   expect(await cordons()).toEqual([{ name: "laptop" }]);
   await set("allow");
+  const hidden = await asMuse(tool, { ...input, machine: "Laptop" });
+  expect(errorOf(hidden)).toBe("upstream");
+  expect(JSON.stringify(hidden)).not.toContain("worker-laptop");
+  await app.changePermissions(OWNER, muse, ...machineReadAccess);
   expect(errorOf(await asMuse(tool, { ...input, machine: "Laptop" }))).toBe(
     "not_found",
   );
@@ -3072,7 +3081,10 @@ test("a renamed destination keeps its cordon when another machine reuses its lab
   const one = { id: "one", name: "Boris", canStart: true };
   destinations = [one, two];
   const tool = "machines_set_cordon";
-  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  await app.changePermissions(OWNER, muse, ...machineReadAccess, {
+    tool,
+    setting: "allow",
+  });
   ok(
     await asMuse(tool, {
       machine: "Boris",
@@ -7156,7 +7168,7 @@ test("a worker cannot drain either destination even with an accidental CLI grant
   const { laptop } = await testFleet();
   const tool = "machines_drain_machine";
   const worker = await unnamed();
-  await app.changePermissions(OWNER, worker.agentId, {
+  await app.changePermissions(OWNER, worker.agentId, ...machineReadAccess, {
     tool,
     setting: "allow",
   });
@@ -7224,6 +7236,7 @@ test("one proxy drain fences dispatch, steers only live turns and keeps checkpoi
   await app.changePermissions(
     OWNER,
     muse,
+    ...machineReadAccess,
     { tool, setting: "allow" },
     { tool: "machines_set_cordon", setting: "allow" },
   );
@@ -7325,7 +7338,10 @@ test("one drain call follows more live threads than the connection pool to verif
   const { server, laptop } = await testFleet();
   const input = { machine: laptop.label, environment: laptop.environmentId };
   const tool = "machines_drain_machine";
-  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  await app.changePermissions(OWNER, muse, ...machineReadAccess, {
+    tool,
+    setting: "allow",
+  });
   const live = Array.from(
     { length: 12 },
     (_, index): FakeThread => ({
@@ -7393,7 +7409,10 @@ test("a drain never declares zero when the inventory is lost and names stuck tur
   const { server, laptop } = await testFleet();
   const input = { machine: laptop.label, environment: laptop.environmentId };
   const tool = "machines_drain_machine";
-  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  await app.changePermissions(OWNER, muse, ...machineReadAccess, {
+    tool,
+    setting: "allow",
+  });
   const busy = server.state.threads.find((thread) => thread.id === "works-1");
   if (!busy) throw new Error("No fake live thread");
   busy.environment = input.environment;

@@ -1,18 +1,22 @@
 import { Button, EmptyState, StatusIndicator } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
+import type { Entry } from "../../../connectors/entries";
+import {
+  hasPartialAvailability,
+  inspect,
+  missingGrants,
+} from "../../../connectors/inspection";
+import { prefixOf, readUsage } from "../../../connectors/usage";
 import { listCalls } from "../../../db/activity";
 import { Page } from "../../../design/page";
 import { readHomeBox } from "../../../home-box/state";
 import { GROUPS } from "../../../services/groups";
 import { headlineOf } from "./answer";
 import styles from "./connected.module.css";
-import type { Entry } from "./entries";
 import { FilterOverview, type Item } from "./filter-overview";
 import { HealthStrip, type Listed } from "./health-strip";
 import { HomeIncident, RepairIncident } from "./incidents";
-import { hasPartialAvailability, inspect, missingGrants } from "./inspection";
 import { RecentActivity } from "./recent-activity";
-import { prefixOf, readUsage } from "./usage";
 import { ConnectorRow, WorkingColumns } from "./working-row";
 
 export const Checking = () => <StatusIndicator busy>Checking…</StatusIndicator>;

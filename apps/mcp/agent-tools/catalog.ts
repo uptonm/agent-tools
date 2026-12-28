@@ -43,7 +43,7 @@ const input = z.strictObject({
 const accessOf = { refuse: "off", ask: "ask", run: "allow" } as const;
 
 /** Keep the access decision separate from whether the connection can serve it. */
-function entry(
+export function catalogEntry(
   caller: AgentAccess,
   box: AnyToolbox,
   tool: Tool,
@@ -80,7 +80,10 @@ function entry(
 /** Unlike find_tools, this includes disconnected services and ungranted APIs.
  * The index and cursor use public names so permissions can change between
  * pages without moving tools. No per-agent data is cached. */
-async function inventory({ service, tool }: z.output<typeof input>) {
+export async function inventory({
+  service,
+  tool,
+}: Pick<z.output<typeof input>, "service" | "tool">) {
   const boxes = toolboxes.filter((box) => !service || box.service === service);
   return Promise.all(
     boxes.map(async (box) => {
@@ -155,7 +158,7 @@ export const listTools = defineTool({
           label: box.label,
           connection,
           tools: rows.map(({ tool }) =>
-            entry(
+            catalogEntry(
               caller,
               box,
               tool,
