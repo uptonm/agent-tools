@@ -66,3 +66,16 @@
     bottom: calc(var(--bar) + var(--space-16) + env(safe-area-inset-bottom));
   }
 }
+
+.refreshNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.standaloneRefresh {
+  position: fixed;
+  top: calc(var(--space-12) + env(safe-area-inset-top));
+  right: calc(var(--space-16) + env(safe-area-inset-right));
+  z-index: var(--layer-toast);
+}

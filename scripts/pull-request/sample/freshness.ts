@@ -9,14 +9,14 @@ import { findQueue, runHeavy } from "../runs";
 import { checkOut, newWork, skipTypes } from "../versions";
 
 const [, , repo, executable, suite] = process.argv;
-if (!repo) {
+if (!repo || repo === "refresh" || repo === "refresh-interactions") {
   const work = await newWork();
   const folder = join(work, "version");
   await checkOut(await git("rev-parse", "HEAD"), folder);
   await skipTypes(folder);
   const log = join(work, "log");
   const code = await runHeavy(
-    ["bun", import.meta.path, folder, findBrowser()],
+    ["bun", import.meta.path, folder, findBrowser(), ...(repo ? [repo] : [])],
     { work, queue: findQueue(work), log },
   );
   console.log(await Bun.file(log).text());
@@ -27,6 +27,28 @@ const { startSample } = await import("./start");
 const { checkPages } = await import("./freshness-pages");
 const sample = await startSample(repo, { realTime: true });
 const browser = await launchBrowser(executable);
+if (
+  suite === "refresh" ||
+  suite === "gestures" ||
+  suite === "refresh-interactions"
+) {
+  try {
+    const { checkRefresh, checkRefreshInteractions } = await import(
+      "./refresh-pages"
+    );
+    if (suite === "refresh-interactions") {
+      await sample.states["home only"]();
+      await sample.states["in use"]();
+      await checkRefreshInteractions(sample, browser);
+    } else {
+      await checkRefresh(sample, browser);
+    }
+  } finally {
+    await browser.close();
+    await sample.stop();
+  }
+  process.exit(0);
+}
 try {
   await sample.states.new();
   await sample.states["home only"]();
@@ -57,7 +79,7 @@ try {
     return page;
   }
   if (suite !== "foundation") await checkPages(sample, session, suite);
-  if (suite !== "pages" && suite !== "gestures" && suite !== "github") {
+  if (suite !== "pages" && suite !== "github") {
     const phone = await session(390, "/approvals");
     const tasks = await session(1440, "/tasks?view=now");
     const editing = await session(1440, "/tasks");

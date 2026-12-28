@@ -12,6 +12,7 @@ export default function GlobalError({ reset }: { reset: () => void }) {
       <body>
         <title>Something went wrong · Agent Tools</title>
         <LonePage
+          refreshable={false}
           icon="alert"
           tone="danger"
           title="Something went wrong"
