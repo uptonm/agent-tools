@@ -80,8 +80,8 @@ export function usePullToRefresh(
         indicate(undefined);
         return;
       }
-      if (!event.cancelable || !canPullFrom(origin.target)) return cancel();
-      event.preventDefault();
+      if (!canPullFrom(origin.target)) return cancel();
+      if (event.cancelable) event.preventDefault();
       indicate(y >= DISTANCE ? "ready" : y >= 16 ? "pulling" : undefined);
     }
     function end(event: TouchEvent) {

@@ -9,7 +9,7 @@ import { findQueue, runHeavy } from "../runs";
 import { checkOut, newWork, skipTypes } from "../versions";
 
 const [, , repo, executable, suite] = process.argv;
-if (!repo || repo === "refresh") {
+if (!repo || repo === "refresh" || repo === "refresh-interactions") {
   const work = await newWork();
   const folder = join(work, "version");
   await checkOut(await git("rev-parse", "HEAD"), folder);
@@ -27,10 +27,22 @@ const { startSample } = await import("./start");
 const { checkPages } = await import("./freshness-pages");
 const sample = await startSample(repo, { realTime: true });
 const browser = await launchBrowser(executable);
-if (suite === "refresh" || suite === "gestures") {
+if (
+  suite === "refresh" ||
+  suite === "gestures" ||
+  suite === "refresh-interactions"
+) {
   try {
-    const { checkRefresh } = await import("./refresh-pages");
-    await checkRefresh(sample, browser);
+    const { checkRefresh, checkRefreshInteractions } = await import(
+      "./refresh-pages"
+    );
+    if (suite === "refresh-interactions") {
+      await sample.states["home only"]();
+      await sample.states["in use"]();
+      await checkRefreshInteractions(sample, browser);
+    } else {
+      await checkRefresh(sample, browser);
+    }
   } finally {
     await browser.close();
     await sample.stop();

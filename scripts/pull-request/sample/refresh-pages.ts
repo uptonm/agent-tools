@@ -48,18 +48,30 @@ async function startPoint(page: Page) {
       }
       return false;
     }
-    for (const dy of [12, 28, 48, 72, 112, 160, 200]) {
-      for (const dx of [width / 2, width / 3, 24, width - 24, 8, width - 8]) {
+    function isSurface(x: number, y: number) {
+      const target = document.elementFromPoint(x, y);
+      return (
+        target &&
+        area?.contains(target) &&
+        !target.closest(
+          'a,button,input,select,textarea,label,code,pre,[contenteditable],[role="dialog"],.ls-code,.ls-code-input',
+        ) &&
+        !isInnerScroller(target, area)
+      );
+    }
+    // A real finger has a hit area. Leave room around its starting point.
+    for (const dy of [12, 28, 48, 72, 112, 160, 200, 240, 280]) {
+      for (const dx of [width / 2, width / 3, 24, width - 24, 14, width - 14]) {
         const x = left + dx;
         const y = top + dy;
-        const target = document.elementFromPoint(x, y);
         if (
-          target &&
-          area.contains(target) &&
-          !target.closest(
-            'a,button,input,select,textarea,label,code,pre,[contenteditable],[role="dialog"],.ls-code,.ls-code-input',
-          ) &&
-          !isInnerScroller(target, area)
+          [
+            [0, 0],
+            [10, 0],
+            [-10, 0],
+            [0, 10],
+            [0, -10],
+          ].every(([ox, oy]) => isSurface(x + (ox ?? 0), y + (oy ?? 0)))
         )
           return { x, y };
       }
@@ -106,7 +118,10 @@ async function session(
         };
       }),
     );
-    await page.goto(sample.app + path);
+    await page.goto(sample.app + path, {
+      waitUntil: "domcontentloaded",
+      timeout: 15000,
+    });
     await page
       .getByRole("button", { name: "Refresh", exact: true })
       .first()
@@ -175,41 +190,46 @@ async function checkPage(
 }
 
 async function checkRecovery(browser: Browser, sample: Sample) {
-  const page = await session(browser, sample, 390, "/approvals");
-  const writer = await session(browser, sample, 1440, "/approvals");
+  const page = await session(browser, sample, 390, "/approvals?view=requests");
   try {
     const menu = page.getByRole("button", { name: /Menu/ });
     const before = await menu.innerText();
-    const title = await page
-      .locator('a[href^="/approvals/"] .t')
-      .first()
-      .innerText();
-    const item = page.getByText(title, { exact: true }).first();
+    const waiting = page.getByRole("region", { name: /Waiting for you/ });
+    const ids = await waiting.getByRole("link").evaluateAll((links) =>
+      links.flatMap((link) => {
+        const match = new URL((link as HTMLAnchorElement).href).pathname.match(
+          /^\/approvals\/([0-9a-f-]{36})$/,
+        );
+        return match?.[1] ? [match[1]] : [];
+      }),
+    );
     await page.route(POLL, (route) => route.abort());
     await page.getByText(/Reconnecting/).waitFor();
-    await writer
-      .getByRole("button", { name: "Deny", exact: true })
-      .first()
-      .click();
-    // Wait for the writer's action to finish before pulling in the other tab.
-    await writer
-      .getByText(title, { exact: true })
-      .first()
-      .waitFor({ state: "hidden" });
+    const { rows } = await sample.database.query<{ id: string }>(
+      `update approvals set status = 'denied', changed_at = now()
+       where id = (
+         select id from approvals where id = any($1::uuid[]) and status = 'waiting' limit 1
+       )
+       returning id`,
+      [ids],
+    );
+    const denied = rows[0]?.id;
+    assert(denied, "Expected a visible synthetic waiting approval");
+    const item = waiting.locator(`a[href="/approvals/${denied}"]`);
     await item.waitFor();
     const started = performance.now();
     await pull(page);
     await item.waitFor({ state: "hidden" });
-    await page.waitForFunction(
-      (text) =>
-        Array.from(document.querySelectorAll("button")).some(
-          (button) =>
-            button.textContent?.includes("Menu") &&
-            button.textContent.trim() !== text.trim() &&
-            button.getAttribute("aria-haspopup") === "dialog",
-        ),
-      before,
-    );
+    await page.waitForFunction((text) => {
+      const buttons = document.querySelectorAll(
+        'button[aria-haspopup="dialog"]',
+      );
+      return Array.from(buttons).some(
+        (button) =>
+          button.textContent?.trim().startsWith("Menu") &&
+          button.textContent.trim() !== text.trim(),
+      );
+    }, before);
     assert.notEqual(await menu.innerText(), before);
     console.log(
       "Approval and badge with polling blocked",
@@ -217,13 +237,14 @@ async function checkRecovery(browser: Browser, sample: Sample) {
       "ms",
     );
   } finally {
-    await Promise.all([page.close(), writer.close()]);
+    await page.close();
   }
 }
 
 async function checkScroll(browser: Browser, sample: Sample) {
-  const page = await session(browser, sample, 1440, "/approvals");
+  const page = await session(browser, sample, 1440, "/activity");
   try {
+    await page.setViewportSize({ width: 1440, height: 600 });
     await page.route(POLL, (route) => route.abort());
     await page.getByText(/Reconnecting/).waitFor();
     const scroller = page.locator(SCROLLER);
@@ -330,6 +351,15 @@ async function checkExclusions(browser: Browser, sample: Sample) {
   }
 }
 
+export async function checkRefreshInteractions(
+  sample: Sample,
+  browser: Browser,
+) {
+  await checkExclusions(browser, sample);
+  await checkScroll(browser, sample);
+  await checkRecovery(browser, sample);
+}
+
 export async function checkRefresh(sample: Sample, browser: Browser) {
   const failures: unknown[] = [];
   for (const state of STATES) {
@@ -354,9 +384,12 @@ export async function checkRefresh(sample: Sample, browser: Browser) {
       }
     }
     if (state === "in use") {
-      await checkExclusions(browser, sample);
-      await checkScroll(browser, sample);
-      await checkRecovery(browser, sample);
+      try {
+        await checkRefreshInteractions(sample, browser);
+      } catch (error) {
+        console.error("Refresh interactions", error);
+        failures.push(error);
+      }
     }
   }
   assert.equal(failures.length, 0, "Page refresh failures");
