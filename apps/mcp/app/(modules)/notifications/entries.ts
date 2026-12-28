@@ -24,6 +24,7 @@ export const outcomes = [
   "Opened",
   "Answered",
   "Withdrawn",
+  "Superseded",
   "Any failure",
 ] as const;
 
@@ -38,21 +39,24 @@ export function deliveryOf({
   openedAt,
   answered,
   withdrawn,
+  superseded,
 }: NotificationEntry) {
   const sent = deliveries.filter(({ result }) => result === "sent");
   const failed = deliveries.filter(({ result }) => result !== "sent");
   const total = deliveries.length;
-  const outcome = withdrawn
-    ? "Withdrawn"
-    : sent.length === 0
-      ? "Failed"
-      : failed.length > 0
-        ? "Partial"
-        : answered
-          ? "Answered"
-          : openedAt
-            ? "Opened"
-            : "Delivered";
+  const outcome = superseded
+    ? "Superseded"
+    : withdrawn
+      ? "Withdrawn"
+      : sent.length === 0
+        ? "Failed"
+        : failed.length > 0
+          ? "Partial"
+          : answered
+            ? "Answered"
+            : openedAt
+              ? "Opened"
+              : "Delivered";
   const expired = failed.filter(({ result }) => result === "ended");
   const outage = failed.some(({ result }) => result === "failed");
   const problems = [

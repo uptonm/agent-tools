@@ -15,5 +15,6 @@ export function originalRequest(context: string) {
   return request;
 }
 
+export const UPDATE = "approvals_update";
 export const WITHDRAW = "approvals_withdraw";
 export const WITHDRAW_FOR_OWNER = "approvals_withdraw_for_owner";
