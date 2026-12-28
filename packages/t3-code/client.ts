@@ -118,14 +118,28 @@ export function atEnvironment(
   };
 }
 
+export interface RelayCall {
+  jsonrpc: "2.0";
+  id: 1;
+  method: "tools/call";
+  params: { name: string; arguments: Input };
+}
+export type Relay = (
+  tool: string,
+  input: Input,
+) => Promise<RelayCall | undefined>;
+
 /** Make one for each thing to do. */
-export function createT3CodeClient({
-  address,
-  accessToken,
-}: {
-  address: string;
-  accessToken: string;
-}): T3CodeClient {
+export function createT3CodeClient(
+  {
+    address,
+    accessToken,
+  }: {
+    address: string;
+    accessToken: string;
+  },
+  relay?: Relay,
+): T3CodeClient {
   let isSure = false;
 
   async function check(signal: AbortSignal) {
@@ -139,6 +153,12 @@ export function createT3CodeClient({
     signal: AbortSignal,
     modeLimit?: string,
   ) {
+    const request = (await relay?.(tool, input)) ?? {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: tool, arguments: input },
+    };
     const { status, body } = await ask(tokenAddress(address, "/mcp"), {
       headers: {
         authorization: `Bearer ${accessToken}`,
@@ -149,10 +169,8 @@ export function createT3CodeClient({
         ...(modeLimit && { "t3-mode-limit": modeLimit }),
       },
       body: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: tool, arguments: input, _meta: META },
+        ...request,
+        params: { ...request.params, _meta: META },
       },
       signal,
     });

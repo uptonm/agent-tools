@@ -12,6 +12,7 @@ import {
   cliReleaseSchema,
   connectorStatusesSchema,
   foundToolsSchema,
+  type Heartbeat,
   homeBoxStatusSchema,
   homeBoxTokenSchema,
   type MachineAnswer,
@@ -55,6 +56,7 @@ async function send<Schema extends z.ZodType>(
   let response: Response;
   try {
     response = await fetch(new URL(path, app), {
+      redirect: "manual",
       method: body === undefined ? "GET" : "POST",
       headers: {
         "content-type": "application/json",
@@ -134,12 +136,13 @@ export async function getConnectorStatuses(
 /** What this machine needs as the home box. Both are null when it isn't. An older hosted app says nothing about the tunnel. */
 export async function getHomeBoxTokens(
   login: SavedLogin,
+  report?: Heartbeat,
 ): Promise<{ token: string | null; tunnelToken: string | null | undefined }> {
   const { token, tunnelToken } = await send(
     login.app,
-    "/api/home-box/token",
+    report ? "/api/daemons/heartbeat" : "/api/home-box/token",
     homeBoxTokenSchema,
-    { token: login.token, agent: login.agent, body: {} },
+    { token: login.token, agent: login.agent, body: report ?? {} },
   );
   return { token, tunnelToken: token === null ? null : tunnelToken };
 }

@@ -5,7 +5,7 @@ import {
   type ToolContext,
   ToolError,
 } from "@agent-tools/internal";
-import { atEnvironment, type T3CodeClient } from "./client";
+import { atEnvironment, type Relay, type T3CodeClient } from "./client";
 import { connect } from "./connect";
 import type { Level } from "./levels";
 import { inventory, repositoryOf } from "./operations/inventory";
@@ -34,6 +34,7 @@ export type { WorkerMachine } from "./operations/machine";
 export { MOST_LETTERS } from "./operations/start";
 
 interface Routing {
+  relay?: Relay;
   isCordoned(machine: WorkerMachine): Promise<boolean>;
   admit(request: string, machine: WorkerMachine): Promise<boolean>;
   releaseRefused(request: string, machine: WorkerMachine): Promise<boolean>;
@@ -90,7 +91,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
 
   async function forRun(run: string) {
     const [machine, thread] = partsOf(run);
-    const client = await connect(context);
+    const client = await connect(context, routing?.relay);
     // Run IDs that predate routing already contain the primary environment ID.
     const target = routing && machine ? atEnvironment(client, machine) : client;
     return { client, machine, thread, target };
@@ -106,7 +107,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       },
       dispatch = (launch: () => Promise<string>) => launch(),
     ) {
-      const client = await connect(context);
+      const client = await connect(context, routing?.relay);
       const primary = await readMachine(client);
       if (!routing)
         return `${primary.id}/${await startThread(client, thread, { launch: dispatch })}`;
@@ -287,7 +288,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         readonly previousEnvironment?: string;
       },
     ) {
-      const client = await connect(context);
+      const client = await connect(context, routing?.relay);
       const target = job.environment
         ? atEnvironment(client, job.environment)
         : client;
@@ -300,13 +301,13 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
     },
     async inventory(environment: string) {
       return inventory(
-        atEnvironment(await connect(context), environment),
+        atEnvironment(await connect(context, routing?.relay), environment),
         environment,
       );
     },
     async repository(environment: string, project: string) {
       return repositoryOf(
-        atEnvironment(await connect(context), environment),
+        atEnvironment(await connect(context, routing?.relay), environment),
         project,
       );
     },
@@ -366,7 +367,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
       await stopThread(target, thread);
     },
     async models(requested: readonly string[] = []) {
-      const client = await connect(context);
+      const client = await connect(context, routing?.relay);
       const local = await modelsOf(client, requested);
       const offered = new Map(local.map((model) => [model.id, model]));
       if (routing) {

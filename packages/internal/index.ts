@@ -41,6 +41,13 @@ export {
   type ServedConnector,
 } from "./connector";
 export {
+  type Capability,
+  daemonCapabilities,
+  type Heartbeat,
+  heartbeat,
+  needs,
+} from "./daemon";
+export {
   askDevice,
   type Device,
   type DeviceAnswer,
