@@ -139,7 +139,7 @@ export interface TaskLine {
   readonly after: readonly string[];
   readonly waitingForMachine?: boolean;
   /** Zero-based position across all picked projects. */
-  readonly queueOrder?: number;
+  readonly queueOrder: number;
   readonly cordonedMachines?: readonly string[];
   readonly labels: TaskLabelChips;
   readonly kind: "Task" | "Idea";
@@ -272,7 +272,7 @@ export const plansForAgents = async (userId: string) =>
         queueOrder,
         waitingForMachine,
       }) => ({
-        position: (queueOrder ?? 0) + 1,
+        position: queueOrder + 1,
         ...(waitingForMachine && { waitingForMachine }),
         task,
         is,

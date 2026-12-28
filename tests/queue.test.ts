@@ -4849,6 +4849,15 @@ test("a blocked first slot stays put while the page, tool and worker agree on th
       { task: second.identifier, position: 3 },
     ],
   );
+  const { readQueue } = await import("../apps/mcp/queue/read");
+  const queue = await readQueue(OWNER);
+  expect(queue.projects.tasksShown).toBe(queue.tasks?.length ?? null);
+  expect(queue.tasks?.slice(0, 3)).toEqual([
+    { task: first.identifier, position: 1, is: "blocked" },
+    { task: third.identifier, position: 2, is: "in line" },
+    { task: second.identifier, position: 3, is: "in line" },
+  ]);
+  expect(JSON.stringify(queue)).not.toContain(third.title);
   const child = Bun.spawn(
     [
       process.execPath,
