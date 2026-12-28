@@ -38,3 +38,11 @@
     position: static;
   }
 }
+
+@media (width <= 768px), (width <= 1000px) and (height <= 500px) {
+  .page :global(.ls-authpage > .frame) {
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
