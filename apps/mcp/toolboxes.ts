@@ -171,7 +171,7 @@ const entries: readonly OwnEntry[] = [
     about: "the queue that gives the owner's plans to workers, task by task",
     icon: "checklist",
     readsShow:
-      "task and project search, approved task text, and task comments from your Linear, also while Linear is off",
+      "task and project titles before approval, approved task text, and comments from your Linear, also while Linear is off",
     writesChange:
       "what waits for you in Approvals, and projects, tasks and task comments in Linear",
     showsAnswerFor: (tool) => tool === LIST_COMMENTS || isTaskCatalogRead(tool),

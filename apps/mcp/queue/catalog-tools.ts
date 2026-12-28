@@ -317,7 +317,13 @@ const createProjectTool = definePlannedTool(
     action: ({ name, team }) =>
       `create the Linear project "${name}" for team "${team}"`,
     async plan({ name, team, content }, context) {
-      await workerRun(context, undefined);
+      const caller = context.calledBy;
+      if (!caller || !("agentId" in caller) || caller.onMachine) {
+        throw new ToolError(
+          "not_allowed",
+          "Use an agent sign-in through MCP to create a project.",
+        );
+      }
       const author = await byline(context);
       return draftProject(context.userId, {
         name,
