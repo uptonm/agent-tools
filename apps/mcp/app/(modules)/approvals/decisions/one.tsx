@@ -148,6 +148,17 @@ export function OneDecision({
           {reviewingSpec && userId && shown && (
             <AcceptedComparison userId={userId} decision={decision} />
           )}
+          {plan?.supersedes && (
+            <TextLink href={`/approvals/${plan.supersedes}`}>
+              Supersedes the previous request
+            </TextLink>
+          )}
+          {plan?.needsReplacement && decision.status === "waiting" && (
+            <InlineAlert tone="warning">
+              The tasks or settings changed. This review shows the original
+              plan. Replace the request before starting it.
+            </InlineAlert>
+          )}
           {shown && Details && <Details details={details} />}
           {choices && shown && decision.can.choose && !onlyTells && (
             <Choices formId={formId} choices={choices}>
@@ -169,17 +180,6 @@ export function OneDecision({
                 </div>
               ))}
             </div>
-          )}
-          {plan?.supersedes && (
-            <TextLink href={`/approvals/${plan.supersedes}`}>
-              Supersedes the previous request
-            </TextLink>
-          )}
-          {plan?.needsReplacement && decision.status === "waiting" && (
-            <InlineAlert tone="warning">
-              The tasks or settings changed. This review shows the original
-              plan. Replace the request before starting it.
-            </InlineAlert>
           )}
           <WhoseWords decision={decision} />
           {reviewingSpec && (
@@ -397,13 +397,15 @@ function HowItIs({
         )}{" "}
         The plan didn’t start.
         <p className={request.next}>
-          {supersededBy && (
+          <Untrusted text={reason} />
+        </p>
+        {supersededBy && (
+          <p className={request.next}>
             <TextLink href={`/approvals/${supersededBy}`}>
               Superseded by a new request
             </TextLink>
-          )}
-          <Untrusted text={reason} />
-        </p>
+          </p>
+        )}
         <TextLink href={`/activity/${decision.id}`}>Activity</TextLink>
       </InlineAlert>
     );
