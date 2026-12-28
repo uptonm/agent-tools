@@ -330,6 +330,37 @@ test("a linked worker gets its own tunnel and cannot replace a call or take the 
       params: { arguments: args },
     });
     expect(await relay("t3_thread_send", {})).toBeUndefined();
+    // Migrate the default worker while the linked worker is enrolled.
+    const { saveHomeBox } = await import("../apps/mcp/db/home-box");
+    const home = await database.query(
+      "insert into machines(user_id,name,system,token_hash,is_home_connection) values ($1,'home','linux',$2,true) returning id",
+      [OWNER, hashOf("atm_home")],
+    );
+    const homeId = home.rows[0].id;
+    await saveHomeBox(OWNER, {
+      machineId: homeId,
+      address: "https://home.example.com",
+      accessId: "test",
+      accessSecret: "synthetic",
+      accessExpiresOn: null,
+    });
+    const homeEnrollment = {
+      action: "enroll",
+      id: homeId,
+      allowed: ["queue-worker", "home-services", "usage"],
+    };
+    expect((await manage(request(owner, homeEnrollment))).status).toBe(204);
+    // The default is offline. Only an explicit peer rollback can bypass it.
+    const rollback = { action: "restore-legacy", id };
+    expect((await manage(request(owner, rollback))).status).toBe(204);
+    expect(await relay("t3_thread_send", args)).toBeUndefined();
+    await expect(relay("t3_thread_send", {})).rejects.toThrow();
+    expect((await manage(request(owner, enroll))).status).toBe(204);
+    await expect(relay("t3_thread_send", args)).rejects.toThrow();
+    tunnelToken = (await (await beat(request(token, report))).json()).token;
+    expect(await relay("t3_thread_send", args)).toMatchObject({
+      params: { arguments: args },
+    });
     tamper = true;
     await expect(relay("t3_thread_send", args)).rejects.toThrow();
     expect(
