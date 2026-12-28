@@ -8,6 +8,8 @@ Every pull request shows what it changes and that it works. `bun run pull-reques
 
 **Always wait for Mike** for money, terms, new keys, DNS, deletions, weakening security, Clerk production, home systems, and new work he hasn't approved. Only Mike makes keys. He merges pull requests that touch `.github` and ones for tasks that workers or standing security plans added.
 
+When you add a package, page or connector bin, or change a workflow, update the affected [README map](README.md#find-your-way-around-the-repo). Follow the [README map rules](CONTRIBUTING.md#keep-the-readme-map-current).
+
 ## What it's for
 
 Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do. Every tool is on Off, Ask or Allow for it, by the tool's column, Reads or Writes, or by itself.
