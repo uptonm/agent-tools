@@ -1,8 +1,14 @@
+import type { GitHubCredential } from "@agent-tools/internal";
 import { defineTool, type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { loadApi } from "../access/api-catalog";
 import { type AgentAccess, isStopped, mayCall } from "../access/may-call";
 import { connectedConnectors } from "../calls/connected";
+import {
+  appCredential,
+  credentialFor,
+  notificationsCredential,
+} from "../calls/github-credentials";
 import { findAgent } from "../db/agents";
 import { type AnyToolbox, isOwn, toolboxes } from "../toolboxes";
 
@@ -42,8 +48,11 @@ function entry(
   box: AnyToolbox,
   tool: Tool,
   unavailable: boolean,
+  personal?: GitHubCredential,
 ) {
   const access = accessOf[mayCall(caller, box, tool)];
+  const githubCredential =
+    personal && credentialFor(tool, appCredential(!unavailable), personal);
   const status =
     access === "off"
       ? "disabled"
@@ -53,11 +62,19 @@ function entry(
           ? "connection_unavailable"
           : tool.apiDetails?.missing.length
             ? "insufficient_permissions"
-            : access === "ask"
-              ? "approval_required"
-              : "allowed";
+            : githubCredential?.state === "blocked"
+              ? "credential_blocked"
+              : access === "ask"
+                ? "approval_required"
+                : "allowed";
   // Only registration metadata, never inputs, account details or grant names.
-  return { name: tool.name, effect: tool.effect, access, status };
+  return {
+    name: tool.name,
+    effect: tool.effect,
+    access,
+    status,
+    ...(githubCredential && { githubCredential }),
+  };
 }
 
 /** Unlike find_tools, this includes disconnected services and ungranted APIs.
@@ -121,6 +138,9 @@ export const listTools = defineTool({
     const page = matches.slice(start, start + query.limit);
     const nextCursor =
       start + page.length < matches.length ? page.at(-1)?.tool.name : undefined;
+    const personal = page.some(({ box }) => box.service === "github")
+      ? await notificationsCredential(userId)
+      : undefined;
     const groups = [...Map.groupBy(page, ({ box }) => box)].map(
       ([box, rows]) => {
         const connection = isOwn(box)
@@ -135,7 +155,13 @@ export const listTools = defineTool({
           label: box.label,
           connection,
           tools: rows.map(({ tool }) =>
-            entry(caller, box, tool, connection === "unavailable"),
+            entry(
+              caller,
+              box,
+              tool,
+              connection === "unavailable",
+              box.service === "github" ? personal : undefined,
+            ),
           ),
         };
       },

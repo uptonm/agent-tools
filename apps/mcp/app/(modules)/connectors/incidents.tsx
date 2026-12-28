@@ -18,14 +18,17 @@ export function RepairIncident({
   row: Listed;
   lastBlocked?: Date | undefined;
 }) {
-  const { connector, result, missing, permissions, usage } = row;
+  const { connector, result, missing, permissions, usage, notifications } = row;
   const { service, label } = connector;
   const href = pathOf(service);
   const blocked = new Set(missing.flatMap(({ tools }) => tools));
   const affected = usage.affectedBy(blocked);
   const needsGrant = missing.length > 0;
   return (
-    <div className={styles.incident} data-tone="danger">
+    <div
+      className={styles.incident}
+      data-tone={result.ok && !needsGrant ? "warning" : "danger"}
+    >
       <Card>
         <header>
           <ServiceTile service={service} size={32} />
@@ -33,10 +36,12 @@ export function RepairIncident({
             <h2>
               <TextLink href={href}>{label}</TextLink>
             </h2>
-            <StateBadge tone="danger">
+            <StateBadge tone={result.ok && !needsGrant ? "warning" : "danger"}>
               {needsGrant
                 ? "Needs reauthorization"
-                : !result.ok && problemOf(connector, result)}
+                : result.ok
+                  ? "Partially available"
+                  : problemOf(connector, result)}
             </StateBadge>
           </div>
           {permissions && <Coverage grants={permissions.grants} />}
@@ -58,12 +63,20 @@ export function RepairIncident({
               <AgentMarks agents={affected} />
             </div>
           </>
+        ) : !result.ok ? (
+          <UntrustedLine text={result.error.message} />
         ) : (
-          !result.ok && <UntrustedLine text={result.error.message} />
+          notifications && <p>{notifications.reason}</p>
         )}
         <footer>
           <Button
-            href={needsGrant ? `${href}#permissions` : href}
+            href={
+              needsGrant
+                ? `${href}#permissions`
+                : result.ok && notifications
+                  ? `${href}#personal-access-token`
+                  : href
+            }
             variant={needsGrant ? "primary" : "secondary"}
             size="sm"
           >

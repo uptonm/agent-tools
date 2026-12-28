@@ -1,5 +1,6 @@
-import type { Connector } from "@agent-tools/internal";
+import type { Connector, GitHubCredential } from "@agent-tools/internal";
 import { connectedConnectors } from "../../../calls/connected";
+import { notificationsCredential } from "../../../calls/github-credentials";
 import { offeredConnectors } from "../../../calls/offered";
 import { listSavedFields } from "../../../db/key-store";
 
@@ -7,6 +8,7 @@ import { listSavedFields } from "../../../db/key-store";
 export interface Entry {
   connector: Connector;
   isConnected: boolean;
+  notifications?: GitHubCredential | undefined;
   /** Whether something is saved. One that works without only counts when it answers, such as Sonos. */
   hasSaved: boolean;
 }
@@ -18,7 +20,11 @@ export async function listEntries(userId: string): Promise<Entry[]> {
     connectedConnectors(userId),
     listSavedFields(userId),
   ]);
+  const notifications = offered.some(({ service }) => service === "github")
+    ? await notificationsCredential(userId)
+    : undefined;
   return offered.map((connector) => ({
+    ...(connector.service === "github" && { notifications }),
     connector,
     isConnected: connected.some(({ service }) => service === connector.service),
     hasSaved:

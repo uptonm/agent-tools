@@ -10,7 +10,7 @@ import type { Entry } from "./entries";
 import { FilterOverview, type Item } from "./filter-overview";
 import { HealthStrip, type Listed } from "./health-strip";
 import { HomeIncident, RepairIncident } from "./incidents";
-import { inspect, missingGrants } from "./inspection";
+import { hasPartialAvailability, inspect, missingGrants } from "./inspection";
 import { RecentActivity } from "./recent-activity";
 import { prefixOf, readUsage } from "./usage";
 import { ConnectorRow, WorkingColumns } from "./working-row";
@@ -48,7 +48,7 @@ export async function Connected({
           ? "waiting"
           : missing.length > 0
             ? "reauthorize"
-            : result.ok
+            : result.ok && !hasPartialAvailability(inspection)
               ? "working"
               : "problem";
         return {
@@ -56,6 +56,7 @@ export async function Connected({
           usage,
           result,
           permissions,
+          notifications: inspection.notifications,
           state,
           missing,
           account: result.ok ? headlineOf(result.output) : undefined,

@@ -105,12 +105,18 @@ export async function inspectInstallation(
     );
   }
   if (enabledApiTools.size > 0) {
-    const [{ api }, { permissionsForCall }] = await Promise.all([
-      import("../api"),
-      import("../api/send"),
-    ]);
+    const [{ api }, { authentication }, { permissionsForCall }] =
+      await Promise.all([
+        import("../api"),
+        import("../api/auth"),
+        import("../api/send"),
+      ]);
     for (const call of api.calls) {
-      if (!enabledApiTools.has(call.name)) continue;
+      if (
+        !enabledApiTools.has(call.name) ||
+        authentication(call) !== "GitHub App installation"
+      )
+        continue;
       for (const [permission, level] of Object.entries(
         permissionsForCall(call),
       )) {

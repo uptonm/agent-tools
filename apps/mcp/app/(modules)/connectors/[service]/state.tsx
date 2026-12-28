@@ -7,7 +7,7 @@ import { connect } from "../actions";
 import { CheckState } from "../check-state";
 import { pathOf } from "../draft";
 import { HomeProblem } from "../home";
-import { inspect, missingGrants } from "../inspection";
+import { hasPartialAvailability, inspect, missingGrants } from "../inspection";
 import { StateBadge } from "../signals";
 import { LookAgain } from "./look-again";
 
@@ -21,6 +21,8 @@ export async function State({ connector, userId }: Props) {
   const inspection = await inspect(connector, userId);
   return missingGrants(inspection).length > 0 ? (
     <StateBadge tone="danger">Needs reauthorization</StateBadge>
+  ) : hasPartialAvailability(inspection) ? (
+    <StateBadge tone="warning">Partially available</StateBadge>
   ) : (
     <CheckState connector={connector} result={inspection.result} />
   );

@@ -7,4 +7,14 @@ export const catalogEntry = ({
   effect,
   returnsFile,
   inputSchema,
-}: Tool) => ({ name, description, effect, returnsFile, inputSchema });
+  access,
+  githubCredential,
+}: Tool) => ({
+  name,
+  description,
+  effect,
+  returnsFile,
+  inputSchema,
+  ...(access && { access }),
+  ...(githubCredential && { githubCredential }),
+});
