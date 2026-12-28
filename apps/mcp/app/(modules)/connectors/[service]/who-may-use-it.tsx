@@ -1,10 +1,10 @@
 import type { Connector } from "@agent-tools/internal";
 import { notificationsCredential } from "../../../../calls/github-credentials";
+import { listAgentProfiles, profileName } from "../../../../db/agent-profiles";
 import { listAgents } from "../../../../db/agents";
 import { TitledCard } from "../../../../design/titled-card";
-import { AgentIcon } from "../../../../design/worker-provider";
 import { count } from "../../../../texts/hidden";
-import { AgentPlace } from "../../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { ConnectorPermissions } from "../../agents/agent-permissions";
 import { connectorPermissionItems, isIn } from "../../agents/permissions";
@@ -20,7 +20,11 @@ export async function WhoMayUseIt({
   userId: string;
   open?: string;
 }) {
-  const agents = (await listAgents(userId)).filter(isIn);
+  const [all, profiles] = await Promise.all([
+    listAgents(userId),
+    listAgentProfiles(userId),
+  ]);
+  const agents = all.filter(isIn);
   if (agents.length === 0) return null;
   return (
     <TitledCard
@@ -45,12 +49,16 @@ export async function WhoMayUseIt({
           permissions,
           lead: (
             <span aria-hidden="true" className={styles.icon}>
-              <AgentIcon origin={returnsTo} />
+              <AgentPortrait
+                name={profileName(name, profiles.get(id))}
+                picture={profiles.get(id)?.picture}
+                origin={returnsTo}
+              />
             </span>
           ),
           title: (
             <span className={styles.who}>
-              <Name text={name} />
+              <Name text={profileName(name, profiles.get(id))} />
               <AgentPlace text={returnsTo} isAfterName />
             </span>
           ),

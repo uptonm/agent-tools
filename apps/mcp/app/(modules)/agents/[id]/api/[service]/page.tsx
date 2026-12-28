@@ -9,6 +9,7 @@ import {
   notificationsCredential,
 } from "../../../../../../calls/github-credentials";
 import { offeredConnectors } from "../../../../../../calls/offered";
+import { listAgentProfiles } from "../../../../../../db/agent-profiles";
 import { findAgentWithName } from "../../../../../../db/agents";
 import type { Wanted } from "../../../api-tools/model";
 import { ApiToolsView } from "../../../api-tools/view";
@@ -25,9 +26,10 @@ export default async function ApiToolsPage({
   const user = await requireOwner();
   const { id, service } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
-  const [agent, connectors] = await Promise.all([
+  const [agent, connectors, profiles] = await Promise.all([
     findAgentWithName(user, id),
     offeredConnectors(user),
+    listAgentProfiles(user, id),
   ]);
   const connector = connectors.find((each) => each.service === service);
   if (!agent || agent.isWaiting || !connector) notFound();
@@ -53,6 +55,7 @@ export default async function ApiToolsPage({
       agent={id}
       agentName={agent.name}
       returnsTo={agent.returnsTo}
+      profile={profiles.get(id)}
       loaded={{ ...loaded, tools }}
       permissions={agent.permissions}
       wanted={await searchParams}

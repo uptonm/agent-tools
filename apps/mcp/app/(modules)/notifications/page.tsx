@@ -3,6 +3,7 @@ import { requireOwner } from "../../../auth/clerk";
 import { QUIET_HOURS } from "../../../db/devices";
 import { mutedNotificationReasons } from "../../../db/notification-sounds";
 import { LOG_SIZE, listNotifications } from "../../../db/notifications";
+import { notificationDecisionSenders } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { pushKeys } from "../../../notify/keys";
 import { activityTimeZone } from "../activity/load";
@@ -25,7 +26,7 @@ export default async function Notifications({
   const [rows, mutedReasons, entries, zone, params] = await Promise.all([
     deviceRows(userId),
     mutedNotificationReasons(userId),
-    listNotifications(userId),
+    listNotifications(userId, notificationDecisionSenders),
     activityTimeZone(),
     searchParams,
   ]);

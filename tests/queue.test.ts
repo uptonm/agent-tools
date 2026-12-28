@@ -11877,8 +11877,21 @@ test("plan withdrawal binds the requester and version, retains the snapshot and 
   const { activityUpdate } = await import(
     "../apps/mcp/app/(modules)/activity/recorded-updates"
   );
-  expect(await activityUpdate(OWNER, id)).toMatchObject({
+  const { saveAgentProfile } = await import("../apps/mcp/db/agent-profiles");
+  const picture =
+    "data:image/webp;base64,UklGRjgAAABXRUJQVlA4ICwAAACQAQCdASoBAAEAAUAmJaACdLoAA5gA/qTX/1OP/k4/+Tj+vt/V2J8KCwAAAA==";
+  await saveAgentProfile(
+    { userId: OWNER, agentId: muse },
+    { displayName: "Current plan requester", picture },
+  );
+  const presentation = {
     status: "withdrawn",
+    withdrawnBy: { agentId: muse, name: "Current plan requester", picture },
+    ending: { withdrawal: { actor: { agentId: muse, name: "Muse" } } },
+  };
+  expect(await decisionOf(id)).toMatchObject(presentation);
+  expect(await activityUpdate(OWNER, id)).toMatchObject({
+    ...presentation,
   });
   await database.query(
     "update decisions set changed_at=now()-interval '45 days' where id=$1",

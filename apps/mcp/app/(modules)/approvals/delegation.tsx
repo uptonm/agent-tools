@@ -3,14 +3,18 @@ import type { DelegatedAnswer } from "../../../db/approval-answers";
 import { Stack } from "../../../design/page";
 import { TitledCard } from "../../../design/titled-card";
 import { ago } from "../../../server/time";
-import { AgentPlace } from "../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../agent-place";
 import { Name, Untrusted, UntrustedLine } from "../../untrusted";
 import styles from "./inbox.module.css";
 
 export function DelegatedBy({ answer }: { answer: DelegatedAnswer }) {
   return (
     <>
-      Answered by <Name text={answer.agentName} /> for you
+      Answered by{" "}
+      {answer.agentPicture && (
+        <AgentPortrait name={answer.agentName} picture={answer.agentPicture} />
+      )}{" "}
+      <Name text={answer.agentName} /> for you
     </>
   );
 }

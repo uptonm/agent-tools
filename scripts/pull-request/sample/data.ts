@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { seal } from "@agent-tools/internal";
@@ -1286,6 +1286,64 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   repos.add("example/first-website").isArchived = true;
 }
 
+export const SAMPLE_PROPOSAL = id(8750);
+
+/** An older proposal with its author on the suggestion row. */
+async function specProposal(place: Place) {
+  const { rows } = await place.database.query<{ repo_id: string }>(
+    "select repo_id from repo_folders where user_id = $1 and folder = 'docs/specs' and name = 'example/basement'",
+    [OWNER],
+  );
+  const repo = rows[0];
+  if (!repo) return;
+  const key = Buffer.from(place.stack.env.KEY_ENCRYPTION_KEY, "base64");
+  const about = id(8751);
+  const choice = id(8752);
+  const path = `${repo.repo_id}/docs/specs/review-notes.md`;
+  const kind = "specs";
+  const textDigest = createHmac("sha256", key)
+    .update(JSON.stringify(["suggestions for", OWNER, kind, path]))
+    .digest("base64url");
+  await insert(place, "decisions", [
+    {
+      id: SAMPLE_PROPOSAL,
+      user_id: OWNER,
+      kind,
+      about,
+      status: "waiting",
+      encrypted_title: seal(
+        key,
+        `${OWNER}/decision/${SAMPLE_PROPOSAL}/${kind}/${about}/title`,
+        "A new spec: Release review",
+      ),
+      created_at: ago("45 minutes"),
+    },
+  ]);
+  await insert(place, "suggestions", [
+    {
+      id: choice,
+      user_id: OWNER,
+      agent_id: ASSISTANT,
+      kind,
+      request: about,
+      text_digest: textDigest,
+      digest: "sample-release-review",
+      status: "waiting",
+      encrypted_change: seal(
+        key,
+        `${OWNER}/suggestion/${choice}/${ASSISTANT}/${kind}/${textDigest}/change`,
+        JSON.stringify({
+          place: path,
+          section: "",
+          after:
+            "# Release review\n\nRecord the tested browser widths before shipping.\n",
+          why: "So the reviewer can see which layouts were tested.",
+        }),
+      ),
+    },
+  ]);
+}
+
 /** Fills the site as if the owner, a few agents and machines had used it for some weeks. */
 export async function fillWithData(place: Place) {
   const { database } = place;
@@ -1362,7 +1420,33 @@ export async function fillWithData(place: Place) {
   await answerExample(place);
   await activityExample(place, hasMachines);
   await copySpecs(place);
+  await specProposal(place);
   await seenAsBefore(place);
+  // Change the profiles after the records and notifications were made.
+  await insert(
+    place,
+    "agent_profiles",
+    [
+      {
+        agent_id: ASSISTANT,
+        display_name: "Aster Star",
+        picture:
+          "data:image/webp;base64,UklGRjABAABXRUJQVlA4ICQBAAAQBwCdASowADAAPp0+nUmloyMhLjQLMLATiWcAdgAq2atzcyKoB0RPQAJt6Qa6He2uCMb8DAtweAY2mhivMHkwgAD+8U2v/qIiCkXr/4bVWaxOArSLTPhtNtnPz4KwUitNtp2ZVDG/obBkSIyH8eofj/XA6lvMwUsVs7f/fp19pcntYVZVy+HzWdtCzNJH6YQ/3w30lyztGaoaW1wxemKNp4mPCutzB0+zL6ML2X6n+KRLu2MAw95dIKrWylhe7z5ngfYlUwTn4s0YTjchtKc/9NH0RbaTi3x9nkK2ugfxMy9U3FSjpLC/N2/fFcKp48szUAMWsTlu0y/IBN9M11C+yLQsD/Bdec9zL5gEKR7ERV1bI23/jjU3vte0oM1FE6687QgA",
+      },
+      {
+        agent_id: CODER,
+        display_name: "Juniper Vale",
+        picture:
+          "data:image/webp;base64,UklGRhABAABXRUJQVlA4IAQBAAAwBgCdASowADAAPok4lEglI6IhPHYIAKARCWIAuSGKO+hUlZ96jUjVraqyRT/PQitwDOiBIFEMNxNAAP7wmmY7/kdhDdgpd+48cMzjYyS34miaEVGjll7EZHBqZk/HvlOIlVbpvjQMrJx9X4WuljI/146gPkNnJkGUPw+moO+FvFjGo9+WXF5J/I9+pF1mjp4MFCjzFc8b92M77H8+UuxpGx8iMlakXqomZctGUxvJ9HQBR3BzarFqVSd7asPC3QlfmhbvcpmFbXxtVy0DgGQNWZu8i2d/jIz+/ZmAobY+Yx89g1KSrd3A7sKMUXiL7ZvUaM/nALb1bqYISXVGwGkAAWcAAA==",
+      },
+      {
+        agent_id: IN_CONTAINER,
+        display_name: "Cobalt Ring",
+        picture:
+          "data:image/webp;base64,UklGRo4BAABXRUJQVlA4IIIBAACQCwCdASowADAAPp1KnUulpCKho4sAsBOJZACy/9qCyU/0r24DZAP4AfBnqy/9V5C/of2AP1T9AD11+i7+pKwv4EZXcaQttk1UB2OoTDUF1cgHhTEhtuWk+sSMLbjF1L7BDvtjAAD8IZao3IcXntuGMEUUHiE1a9+o5V3AVUn1tWziZM127b4GIx30D0fMmjuT2K9V5MLxsFrUTuJl2uB0vp1bf4mxrtjcb/B76RQxZslTXIjOKPONjKnzGrjrmbv4KsXEtAMZ+ybLQMWHpIYYnHFBAEOpA0Rihi4TMQK4/MyW1k0Obrca4ZZaZCjuW5MI2UPaJZW2cN3kYs9CoifujQzf5AzTEuatgXNhkaBuqJB/Xft9yvqUxT/9Tn0/zQ66Vn5J+LOmicHA9zG8kLM0JhqcqziHMGkNlUMeJapB0b1Q6Quyhn2Ea9TTcXj3MGT+bdSt2qdugx30fht1qIvlJFeBzHkhaN1OpO6ypJzDJ2F9+7c53A0ZcAl0fozRLAAAAA==",
+      },
+    ].filter(({ agent_id }) => hasMachines || agent_id !== IN_CONTAINER),
+  );
   if (
     existsSync(
       join(place.repo, "apps/mcp/app/(modules)/agents/access-summary.tsx"),

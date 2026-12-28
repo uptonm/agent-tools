@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
+import { agentIdentities, shortAgentName } from "../db/agent-profiles";
 import {
   countOpen,
   type Decision,
+  decisionMessageSenders,
+  decisionRunWorkers,
+  decisionSuggestionSenders,
   endUndecided,
   listDecisions,
   readAsker,
@@ -12,13 +17,14 @@ import {
 import type { DecisionStatus } from "../db/schema/decisions";
 import { quoted } from "../notify/quoted";
 import { inTime, problemOf, TO_SHOW } from "./failures";
-import type { Answered, Shown, Told } from "./kind";
+import type { Answered, Asker, Shown, Told } from "./kind";
 import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
 export {
   answeredDecisionIds,
+  notificationDecisionSenders,
   taskDecisions,
   withdrawnIds,
 } from "../db/decisions";
@@ -47,7 +53,12 @@ export interface Buttons {
 }
 
 /** A decision as things are now. */
-export interface LookedUp extends Decision {
+export interface PresentedDecision extends Decision {
+  readonly requester?: Asker | undefined;
+  readonly withdrawnBy?: Asker | undefined;
+}
+
+export interface LookedUp extends PresentedDecision {
   /** Undefined when it can't be shown now, or not any more. Then nobody can answer it either. */
   readonly shown: Shown | undefined;
   /** It has another version now than the one that the owner answered. So it isn't shown: under "You approved", it would look like that. */
@@ -57,6 +68,132 @@ export interface LookedUp extends Decision {
   /** Stands for all of what the owner is shown, with its version. Their answer has to bring it back. */
   readonly seen: string | undefined;
   readonly can: Buttons;
+}
+
+function messageKind(kind: string) {
+  return (
+    kind === "message-task" ||
+    kind === "message-question" ||
+    kind === "message-update"
+  );
+}
+
+const suggestionDetails = z.object({
+  suggestions: z.array(z.object({ id: z.uuid() })),
+});
+
+/** The content of a receipt stays sealed as it was. Its identity is looked up for display. */
+async function currentAttribution(
+  userId: string,
+  entries: { decision: Decision; shown?: Shown | undefined }[],
+) {
+  const [messages, suggestions, workers] = await Promise.all([
+    decisionMessageSenders(
+      userId,
+      entries.flatMap(({ decision }) =>
+        messageKind(decision.kind) && !decision.askedBy ? [decision.id] : [],
+      ),
+    ),
+    decisionSuggestionSenders(
+      userId,
+      entries.flatMap(
+        ({ shown }) =>
+          suggestionDetails
+            .safeParse(shown?.details)
+            .data?.suggestions.map(({ id }) => id) ?? [],
+      ),
+    ),
+    decisionRunWorkers(
+      userId,
+      entries.flatMap(({ decision }) =>
+        (decision.kind === "worker-update" || decision.kind === "run-asks") &&
+        !decision.askedBy &&
+        z.uuid().safeParse(decision.about).success
+          ? [decision.about]
+          : [],
+      ),
+    ),
+  ]);
+  const refs = entries.map(({ decision, shown }) => {
+    const askedBy = decision.askedBy;
+    const requester =
+      askedBy && "agentId" in askedBy
+        ? askedBy.agentId
+        : (messages.get(decision.id) ??
+          workers.get(decision.about) ??
+          undefined);
+    const firstSuggestion = suggestionDetails.safeParse(shown?.details).data
+      ?.suggestions[0]?.id;
+    const source =
+      shown?.from?.agentId ??
+      (shown?.from && firstSuggestion && suggestions.get(firstSuggestion)) ??
+      requester;
+    const choices = shown?.choices?.map(
+      (choice) =>
+        choice.from?.agentId ?? suggestions.get(choice.value) ?? requester,
+    );
+    return { decision, shown, requester, source, choices };
+  });
+  const identities = await agentIdentities(
+    userId,
+    refs.flatMap(({ decision, requester, source, choices }) => [
+      requester,
+      source,
+      decision.ending?.withdrawal?.actor?.agentId,
+      ...(choices ?? []),
+    ]),
+  );
+  const current = (
+    from: Asker | undefined,
+    agentId?: string,
+  ): Asker | undefined => {
+    const identity = agentId && identities.get(agentId);
+    return identity && agentId ? { ...identity, agentId } : from;
+  };
+  return refs.map(({ decision, shown, requester, source, choices }) => {
+    const agent = current(undefined, requester);
+    const from = current(shown?.from, source);
+    const actor = decision.ending?.withdrawal?.actor;
+    return {
+      decision: {
+        ...decision,
+        ...(agent &&
+          messageKind(decision.kind) && {
+            title: decision.title.replace(
+              /^(Task|Question): “[^:]*: /u,
+              (_, kind: string) =>
+                `${kind}: “${quoted(shortAgentName(agent.name), 21).slice(1, -1)}: `,
+            ),
+          }),
+        requester: agent ?? from,
+        withdrawnBy: current(actor, actor?.agentId),
+      },
+      shown: shown && {
+        ...shown,
+        ...(from && { from }),
+        ...(shown.choices && {
+          choices: shown.choices.map((choice, at) => {
+            const from = choice.from && current(choice.from, choices?.[at]);
+            return { ...choice, ...(from && { from }) };
+          }) as Shown["choices"],
+        }),
+      },
+    };
+  });
+}
+
+async function presentRecorded(userId: string, decisions: Decision[]) {
+  const presented = await currentAttribution(
+    userId,
+    decisions.map((decision) => ({
+      decision,
+      shown: decision.context as Shown | undefined,
+    })),
+  );
+  return presented.map(({ decision, shown }) => ({
+    ...decision,
+    context: shown,
+  }));
 }
 
 /** The owner's page can use the same form to decline or to send a reply. The tool names them separately. */
@@ -151,6 +288,7 @@ export async function lookUp(
   let seen: string | undefined;
   /** Its kind says so. After an error, nobody knows. */
   let isNothingLeft = false;
+  let presented: PresentedDecision = decision;
   try {
     const show = async () => {
       if (isOpen) return kind?.show(askedOf(decision), { onlyLooks });
@@ -161,7 +299,12 @@ export async function lookUp(
         return decision.context as Shown | undefined;
       }
     };
-    const now = await inTime(show(), TO_SHOW);
+    const raw = await inTime(show(), TO_SHOW);
+    const [current] = await currentAttribution(decision.userId, [
+      { decision, shown: raw },
+    ]);
+    presented = current?.decision ?? decision;
+    const now = current?.shown;
     // This fails for what isn't plain JSON. Then it can't be shown, and the
     // rest of the page can: one kind's mistake is only its own.
     if (now && isWaiting) seen = seenOf(decision, now);
@@ -190,7 +333,7 @@ export async function lookUp(
   const goesOn =
     isStuck && (!(hasChanged || isHopeless) || (await canGoOn(decision)));
   return {
-    ...decision,
+    ...presented,
     status,
     problem,
     shown: hasChanged ? undefined : shown,
@@ -228,8 +371,10 @@ const NAME_CHARACTERS = 60;
 /** Who asked, when that was noted: an agent by the name that it gave itself, with its address, and anybody else in Agent Tools' own words. */
 export async function askerOf(
   decision: LookedUp | Unreadable,
-): Promise<{ name: string; returnsTo?: string } | undefined> {
-  if (decision.isUnreadable || !decision.askedBy) return undefined;
+): Promise<(Pick<Asker, "name"> & Partial<Asker>) | undefined> {
+  if (decision.isUnreadable) return undefined;
+  if (decision.requester) return decision.requester;
+  if (!decision.askedBy) return undefined;
   const { userId, askedBy } = decision;
   if ("isOwner" in askedBy) return { name: "The owner, on their own page" };
   const asker = await readAsker(userId, askedBy);
@@ -287,14 +432,17 @@ export async function listAnswered(
 }
 
 /** What ended in the last day, newest first. Nobody can say how one ended that can't be read. */
-export async function listOver(userId: string): Promise<Decision[]> {
+export async function listOver(userId: string): Promise<PresentedDecision[]> {
   const over = await listDecisions(
     userId,
     kindNames(),
     ["done", "dropped", "late", "gone", "recorded", "withdrawn"],
     new Date(Date.now() - DAY_MS),
   );
-  return over.filter((each) => !each.isUnreadable);
+  return presentRecorded(
+    userId,
+    over.filter((each) => !each.isUnreadable),
+  );
 }
 
 /** Recorded updates can be read without looking up or changing an open decision. */
@@ -305,7 +453,10 @@ export async function listRecorded(
   status: "recorded" | "done" | "withdrawn" = "recorded",
 ) {
   const rows = await listDecisions(userId, kinds, [status], undefined, most);
-  return rows.filter((each) => !each.isUnreadable);
+  return presentRecorded(
+    userId,
+    rows.filter((each) => !each.isUnreadable),
+  );
 }
 
 export async function findRecorded(
@@ -321,7 +472,7 @@ export async function findRecorded(
     row.status === status &&
     kinds.includes(row.kind)
   )
-    return row;
+    return (await presentRecorded(userId, [row]))[0];
 }
 
 /** How many need the owner. An answer that's still tried again doesn't. */
@@ -347,7 +498,8 @@ export async function findTitle(
 ): Promise<string | undefined> {
   const decision = await readIfPossible(userId, id);
   if (!decision || !kindOf(decision)) return undefined;
-  return decision.isUnreadable ? UNREADABLE : decision.title;
+  if (decision.isUnreadable) return UNREADABLE;
+  return (await presentRecorded(userId, [decision]))[0]?.title;
 }
 
 /** The kind of one decision, without looking up its current contents. */

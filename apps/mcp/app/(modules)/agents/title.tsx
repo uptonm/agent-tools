@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { profileName } from "../../../db/agent-profiles";
 import { Name } from "../../untrusted";
 import { type AgentProfile, IdentityMark, ProfileName } from "./identity";
 import type { Agent } from "./permissions";
@@ -19,7 +20,12 @@ export const Title = ({
   children?: ReactNode;
 }) => (
   <header className={styles.title}>
-    <IdentityMark decorative origin={returnsTo} picture={profile?.picture} />
+    <IdentityMark
+      decorative
+      origin={returnsTo}
+      name={profileName(name, profile)}
+      picture={profile?.picture}
+    />
     <h1 className="ls-h1">
       {profile?.displayName ? (
         <ProfileName name={name} profile={profile} />

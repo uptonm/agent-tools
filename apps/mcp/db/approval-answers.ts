@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, like, type SQL, sql } from "drizzle-orm";
+import { agentIdentities, pictureLink } from "./agent-profiles";
 import { db } from "./client";
 import { approvalAnswers } from "./schema/approval-answers";
 import { openValues, sealValues } from "./sealed-values";
@@ -43,7 +44,40 @@ function open(row: Row) {
   return { ...where, agentName, agentPlace, answer, context };
 }
 
-export type DelegatedAnswer = ReturnType<typeof open>;
+export type DelegatedAnswer = ReturnType<typeof open> & {
+  readonly agentPicture?: string | null | undefined;
+};
+
+export function delegatedIdentity({
+  agentId,
+  agentName,
+  agentPicture,
+}: DelegatedAnswer) {
+  const pictureUrl = pictureLink(agentId, agentPicture);
+  return { by: agentName, ...(pictureUrl && { pictureUrl }) };
+}
+
+async function currentAnswers(
+  userId: string,
+  rows: Row[],
+): Promise<DelegatedAnswer[]> {
+  const agents = await agentIdentities(
+    userId,
+    rows.map(({ agentId }) => agentId),
+  );
+  return rows.map((row) => {
+    const answer = open(row);
+    const agent = agents.get(row.agentId);
+    return agent
+      ? {
+          ...answer,
+          agentName: agent.name,
+          agentPlace: agent.returnsTo,
+          agentPicture: agent.picture,
+        }
+      : answer;
+  });
+}
 
 const recent = gt(approvalAnswers.answeredAt, sql`now() - interval '30 days'`);
 
@@ -54,7 +88,7 @@ async function answersFor(userId: string, ...items: SQL[]) {
     .where(and(eq(approvalAnswers.userId, userId), ...items))
     .orderBy(desc(approvalAnswers.answeredAt))
     .limit(10);
-  return rows.map(open);
+  return currentAnswers(userId, rows);
 }
 
 export const delegatedAnswers = (userId: string, itemId: string) =>
@@ -76,7 +110,9 @@ export async function delegatedDecisions(userId: string, ids: string[]) {
       ),
     )
     .orderBy(approvalAnswers.itemId, desc(approvalAnswers.answeredAt));
-  return new Map(rows.map((row) => [row.itemId, open(row)]));
+  return new Map(
+    (await currentAnswers(userId, rows)).map((row) => [row.itemId, row]),
+  );
 }
 
 export async function delegatedAnswer(userId: string, activityId: string) {
@@ -89,7 +125,7 @@ export async function delegatedAnswer(userId: string, activityId: string) {
         eq(approvalAnswers.activityId, activityId),
       ),
     );
-  return row && open(row);
+  return row && (await currentAnswers(userId, [row]))[0];
 }
 
 export async function delegatedActivity(userId: string, ids: string[]) {
@@ -103,5 +139,7 @@ export async function delegatedActivity(userId: string, ids: string[]) {
         inArray(approvalAnswers.activityId, ids),
       ),
     );
-  return new Map(rows.map((row) => [row.activityId, open(row)]));
+  return new Map(
+    (await currentAnswers(userId, rows)).map((row) => [row.activityId, row]),
+  );
 }

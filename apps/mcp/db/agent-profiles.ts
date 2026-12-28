@@ -1,11 +1,75 @@
+import { createHash } from "node:crypto";
 import { isUnnamedName, ToolError } from "@agent-tools/internal";
-import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { ownAddress } from "../server/own-address";
 import { db } from "./client";
 import { agentProfiles } from "./schema/agent-profiles";
 import { agents, pauses, signInPauses } from "./schema/agents";
 
 type Agent = { userId: string; agentId: string };
 type Profile = Omit<typeof agentProfiles.$inferSelect, "agentId">;
+
+export interface AgentIdentity {
+  readonly name: string;
+  readonly returnsTo: string;
+  readonly picture?: string | null | undefined;
+}
+
+export const profileName = (
+  name: string,
+  profile?: Pick<Profile, "displayName">,
+) => profile?.displayName || name;
+
+/** Presentation columns for queries that already join agents. */
+export const displayName = sql<string>`coalesce(${agentProfiles.displayName}, ${agents.name})`;
+export const profileJoin = eq(agentProfiles.agentId, agents.id);
+
+/** Current display identity, including agents that have since signed out. */
+export async function agentIdentities(
+  userId: string,
+  ids: readonly (string | null | undefined)[],
+): Promise<Map<string, AgentIdentity>> {
+  const wanted = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  if (!wanted.length) return new Map();
+  const rows = await db()
+    .select({
+      id: agents.id,
+      name: displayName,
+      returnsTo: agents.returnsTo,
+      picture: agentProfiles.picture,
+    })
+    .from(agents)
+    .leftJoin(agentProfiles, profileJoin)
+    .where(and(eq(agents.userId, userId), inArray(agents.id, wanted)));
+  return new Map(rows.map(({ id, ...identity }) => [id, identity]));
+}
+
+export async function agentIdentity(userId: string, id: string) {
+  return (await agentIdentities(userId, [id])).get(id);
+}
+
+/** How much of the sender's name fits before a message title. */
+export function shortAgentName(name: string) {
+  const characters = Array.from(name);
+  return characters.length > 20
+    ? `${characters.slice(0, 20).join("").trimEnd()}…`
+    : name;
+}
+
+export const picturePrefix = "data:image/webp;base64,";
+
+export function pictureVersion(picture?: string | null) {
+  if (picture?.startsWith(picturePrefix)) {
+    return createHash("sha256").update(picture).digest("base64url");
+  }
+}
+
+/** A short link for text and JSON outputs where embedding a picture would obscure the answer. */
+export function pictureLink(agentId?: string, picture?: string | null) {
+  const version = pictureVersion(picture);
+  if (agentId && version)
+    return `${ownAddress()}/agents/${agentId}/picture/${version}`;
+}
 
 /** Separate from listAgents: no profile data in sign-ins or tool responses. */
 export async function listAgentProfiles(
