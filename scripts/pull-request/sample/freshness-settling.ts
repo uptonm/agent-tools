@@ -61,8 +61,10 @@ async function watchNotices(page: Page) {
       Reflect.set(window, "freshnessNotices", notices);
       new MutationObserver(() => {
         for (const status of document.querySelectorAll('[role="status"]')) {
-          const label = status.textContent?.trim();
-          if (label && labels.includes(label) && notices.at(-1) !== label) {
+          const label = labels.find((label) =>
+            status.textContent?.includes(label),
+          );
+          if (label && notices.at(-1) !== label) {
             notices.push(label);
           }
         }
