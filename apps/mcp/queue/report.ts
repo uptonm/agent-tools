@@ -36,7 +36,7 @@ import {
   repoPath,
   reposOff,
 } from "./github";
-import { type PlanBrief, waitingIn } from "./kinds";
+import { type PlanBrief, startPlan, waitingIn } from "./kinds";
 import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
 import { addIssue, listIssues, listProjects, recordCheckpoint } from "./linear";
 import { lookSoon } from "./look";
@@ -611,7 +611,7 @@ const NAME_CHARACTERS = 60;
  * press does. The name is Linear's, and an agent can have written it, so it's
  * in quotes that it can't end.
  */
-function noticeOf(tasks: number, name: string, repo: string) {
+export function noticeOf(tasks: number, name: string, repo: string) {
   const count = tasks === 1 ? "1 task" : `${tasks} tasks`;
   const where = `${quoted(name, NAME_CHARACTERS)}, in ${repo.replace("github.com/", "")}`;
   return `Start ${count} from ${where}. Workers merge their own pull requests after the required checks pass.`;
@@ -670,13 +670,22 @@ export async function askToStart(
   if (waiting.length === 0) {
     throw refuse("No task of that plan waits for the owner's yes.");
   }
+  const about = picked ? id : aboutPlan(id, inRepo);
+  const pinned = await startPlan.show({
+    userId,
+    id,
+    about,
+    context: { brief },
+  });
+  if (!pinned?.details || pinned.details.isRepoOff)
+    throw refuse("The plan changed. Reopen it.");
   return ask(userId, {
     ...{ kind: START_PLAN, named: name, askedBy },
-    ...(brief && { context: { brief } }),
-    about: picked ? id : aboutPlan(id, inRepo),
+    context: { pinned },
+    about,
     notice: {
       title: "Plan to start",
-      text: noticeOf(waiting.length, name, inRepo),
+      text: noticeOf(pinned.details.tasks.length, name, inRepo),
     },
   });
 }

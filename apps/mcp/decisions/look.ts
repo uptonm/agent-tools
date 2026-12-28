@@ -349,7 +349,11 @@ export async function lookUp(
     isUnsure: goesOn === undefined,
     seen,
     can: {
-      yes: open !== undefined && !open.choices && kind?.yes !== undefined,
+      yes:
+        open !== undefined &&
+        !open.blocksYes &&
+        !open.choices &&
+        kind?.yes !== undefined,
       choose: open?.choices !== undefined && kind?.choose !== undefined,
       no: open !== undefined && kind?.no !== undefined,
       tryAgain: goesOn === true,

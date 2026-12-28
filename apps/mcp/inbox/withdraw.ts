@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { defineTool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { isStopped, mayCall } from "../access/may-call";
 import { asLines } from "../approvals/as-lines";
-import { WITHDRAW, WITHDRAW_FOR_OWNER } from "../approvals/delegation";
+import { UPDATE, WITHDRAW, WITHDRAW_FOR_OWNER } from "../approvals/delegation";
 import { findShownTool } from "../calls/run-tool";
 import {
   findAgentToCarryOut,
@@ -10,9 +11,11 @@ import {
   holdPermissions,
 } from "../db/agents";
 import { readRequest } from "../db/approvals";
+import { tell } from "../decisions/ask";
 import { LONGEST_SENTENCE } from "../decisions/kind";
-
 import { planRequest, withdrawPlan } from "../decisions/withdraw";
+import { type PlanToStart, startPlan } from "../queue/kinds";
+import { noticeOf } from "../queue/report";
 import { approvalToAnswer } from "./for-agents";
 
 function schema() {
@@ -61,43 +64,81 @@ async function conflict(userId: string, id: string): Promise<never> {
   const row = await planRequest(userId, id);
   throw new ToolError(
     "invalid_input",
-    row?.status === "withdrawn"
-      ? "Already withdrawn."
-      : row?.saved
-        ? "Already answered."
-        : "The plan changed or no longer waits. Reopen it.",
+    row?.ending?.withdrawal?.supersededBy
+      ? "Superseded. Reopen the new request."
+      : row?.status === "withdrawn"
+        ? "Already withdrawn."
+        : row?.saved
+          ? "Already answered."
+          : "The plan changed or no longer waits. Reopen it.",
   );
 }
 
-export function withdrawalTool(delegated: boolean) {
+async function successor({ decision }: Awaited<ReturnType<typeof target>>) {
+  const { userId, about, id, shown } = decision;
+  const brief = (shown?.details as PlanToStart | undefined)?.brief;
+  const next = await startPlan.show({ userId, about, id, context: { brief } });
+  if (
+    !next?.details ||
+    next.details.isRepoOff ||
+    next.version !==
+      (shown?.blocksYes ? shown.replacementVersion : shown?.version)
+  )
+    return conflict(userId, id);
+  if (
+    !shown?.blocksYes &&
+    (decision.context as { pinned?: unknown } | undefined)?.pinned
+  )
+    throw new ToolError("invalid_input", "The plan hasn't changed.");
+  const details = { ...next.details, supersedes: id };
+  return {
+    id: randomUUID(),
+    context: { pinned: { ...next, details } },
+    details,
+  };
+}
+
+export function withdrawalTool(delegated: boolean, replace = false) {
   const input = schema();
-  const name = delegated ? WITHDRAW_FOR_OWNER : WITHDRAW;
+  const name = replace ? UPDATE : delegated ? WITHDRAW_FOR_OWNER : WITHDRAW;
   return defineTool({
     name,
     startsOff: true,
     effect: "destructive",
-    careful: "Withdraws a plan",
+    careful: replace ? "Replaces a plan" : "Withdraws a plan",
     privateInputs: ["reason"],
     input,
     ...(delegated && { mostIs: "ask" as const }),
-    title: delegated
-      ? "Ask to withdraw another agent's plan request"
-      : "Withdraw your own plan request",
-    description:
-      (delegated
-        ? "Ask the owner each time to withdraw another agent's waiting start-plan request."
-        : "Withdraw your own waiting start-plan request.") +
-      " Use id and seen from approvals_get_approval and give a reason. The plan will not start. Unavailable to agents signed in on machines.",
+    title: replace
+      ? "Replace your own plan request"
+      : delegated
+        ? "Ask to withdraw another agent's plan request"
+        : "Withdraw your own plan request",
+    description: replace
+      ? "Supersede your own waiting start-plan request with the current eligible Linear tasks and execution settings. Keeps the brief. Requires fresh approval. Give id and seen from approvals_get_approval and a reason."
+      : (delegated
+          ? "Ask the owner each time to withdraw another agent's waiting start-plan request."
+          : "Withdraw your own waiting start-plan request.") +
+        " Use id and seen from approvals_get_approval and give a reason. The plan will not start. Unavailable to agents signed in on machines.",
     action: ({ id }) =>
-      `withdraw plan request ${id}${delegated ? " for the owner" : ""}`,
+      `${replace ? "replace" : "withdraw"} plan request ${id}${delegated ? " for the owner" : ""}`,
     async preview(values, context) {
-      const { exact } = await target(context, values, delegated);
+      const current = await target(context, values, delegated);
+      const { exact } = current;
+      if (replace)
+        return asLines({
+          reason: values.reason,
+          original: exact,
+          replacement: (await successor(current)).details,
+        });
       return asLines({ reason: values.reason, plan: exact });
     },
     async run(values, context) {
       const { userId, execution } = context;
       if (!execution) refused();
-      const { agentId, decision } = await target(context, values, delegated);
+      const current = await target(context, values, delegated);
+      const { agentId, decision } = current;
+      const next = replace ? await successor(current) : undefined;
       const { approvedRequest } = execution;
       const found = await findShownTool(name);
       const agent = await findAgentWithName(userId, agentId);
@@ -146,8 +187,25 @@ export function withdrawalTool(delegated: boolean) {
           )
             refused();
         },
+        next,
       );
       if (!moved) return conflict(userId, id);
+      if (next) {
+        const { plan, repo, tasks } = next.details;
+        tell(
+          userId,
+          {
+            kind: decision.kind,
+            about: decision.about,
+            notice: {
+              title: "Replacement plan to start",
+              text: noticeOf(tasks.length, plan, repo),
+            },
+          },
+          next.id,
+        );
+        return { id, status: "superseded", supersededBy: next.id };
+      }
       return { id, status: "withdrawn" };
     },
   });

@@ -137,4 +137,5 @@ export const approvalTools: readonly Tool[] = [
   answerTool,
   withdrawalTool(false),
   withdrawalTool(true),
+  withdrawalTool(false, true),
 ];

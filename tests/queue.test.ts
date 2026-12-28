@@ -1022,8 +1022,9 @@ test("the yes counts for the project, the repo and the texts that the owner saw:
   ).toBe("changed");
   await nothing();
   expect(((await decisionOf(id)).shown.details as PlanToStart).plan).toBe(
-    "Twins",
+    "Twin",
   );
+  expect((await decisionOf(id)).can.yes).toBeFalse();
   Object.assign(project ?? {}, { name: "Twin" });
   // Another text.
   expect(
@@ -1179,10 +1180,11 @@ test("a sign-in pause lets a worker report and the queue start the next task", a
   expect(await app.readPause(OWNER)).toBeUndefined();
 });
 
-test("a text that changes while the plan waits: the press doesn't count, and the owner sees the new one", async () => {
+test("a text that changes while the plan waits: the press doesn't count, and the owner still sees the original", async () => {
   const gate = issue("Fix the gate");
   const id = await app.askToStart(OWNER, OWNERS, launch.id);
   const before = await decisionOf(id);
+  const original = gate.description;
   gate.description = "Take the gate away.";
   expect(
     await app.answer(OWNER, id, before.seen ?? "", { answer: "yes" }),
@@ -1195,9 +1197,8 @@ test("a text that changes while the plan waits: the press doesn't count, and the
   await expect(app.startPlan.yes?.(stale)).rejects.toThrow("has changed since");
   expect((await app.approvals(OWNER)).size).toBe(0);
   const { shown } = await decisionOf(id);
-  expect((shown.details as PlanToStart).tasks[0]?.text).toBe(
-    "Take the gate away.",
-  );
+  expect((shown.details as PlanToStart).tasks[0]?.text).toBe(original ?? "");
+  expect((await decisionOf(id)).can.yes).toBeFalse();
 });
 
 test("a worker only starts with a text that the owner said yes to", async () => {
@@ -1335,6 +1336,7 @@ test("only the owner can lower labels, and both choices hold through edits and r
     is: "no yes",
     labels: { difficulty: "Hard", risk: "Sensitive" },
   });
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
   const lower = await app.askToStart(OWNER, OWNERS, PICKED.id);
   const { shown } = await decisionOf(lower);
   expect((shown.details as PlanToStart).tasks[0]?.labels).toMatchObject({
@@ -1342,7 +1344,6 @@ test("only the owner can lower labels, and both choices hold through edits and r
     risk: "Routine",
     builderPool: "Light",
   });
-  await app.saveSettings(OWNER, { pools: NO_MODELS });
   expect(await say(lower, "yes")).toBe("done");
   task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { pools: null });
@@ -10635,7 +10636,7 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   ok(await asMuse(ASK, { plan: "Launch" }));
   const [waitingPlan] = await waiting(START_PLAN);
   if (!waitingPlan) throw new Error("No plan to answer.");
-  const { id } = waitingPlan;
+  let { id } = waitingPlan;
   const delegate = await addAgent(database, "Akira");
   const grant = (agent: string, setting: Setting) =>
     app.changePermissions(OWNER, agent, { tool: "approvals_answer", setting });
@@ -10665,6 +10666,41 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
     text: expect.stringContaining("changed"),
   });
   expect(await statesOf()).toEqual([]);
+  const previous = await decisionOf(id);
+  expect(previous.can.yes).toBeFalse();
+  const tool = "approvals_update";
+  const input = {
+    id,
+    seen: (await toldOf(id)).seen,
+    reason: "Correct the hinge",
+    confirm: true,
+  };
+  expect((await asMuse(tool, input)).ok).toBeFalse();
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  expect((await asMuse(tool, { ...input, seen: own.seen })).ok).toBeFalse();
+  const attempts = await Promise.all([
+    asMuse(tool, input),
+    asMuse(tool, input),
+  ]);
+  expect(attempts.filter((one) => one.ok)).toHaveLength(1);
+  await settle();
+  expect(titles.filter((t) => t === "Replacement plan to start")).toHaveLength(
+    1,
+  );
+  const old = await decisionOf(id);
+  expect(old.status).toBe("withdrawn");
+  expect(old.shown.details).toEqual(previous.shown.details);
+  expect(
+    await app.answer(OWNER, id, previous.seen ?? "", { answer: "yes" }),
+  ).toBe("withdrawn");
+  expect(await statesOf()).toEqual([]);
+  const [replacement] = await waiting(START_PLAN);
+  if (!replacement) throw new Error("Missing replacement");
+  expect(old.ending?.withdrawal?.supersededBy).toBe(replacement.id);
+  expect((await decisionOf(replacement.id)).shown.details).toMatchObject({
+    supersedes: id,
+  });
+  id = replacement.id;
   const fresh = await toldOf(id, delegate);
   expect(fresh.offered).toMatchObject({ yes: true, no: true, answer: false });
   expect(
@@ -10676,7 +10712,7 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
     isError: true,
     text: expect.stringContaining("isn't offered"),
   });
-  expect(await waiting(START_PLAN)).toEqual([waitingPlan]);
+  expect(await waiting(START_PLAN)).toEqual([replacement]);
   expect(await statesOf()).toEqual([]);
   expect((await press(delegate, fresh.seen)).isError).toBeFalsy();
   await settle();

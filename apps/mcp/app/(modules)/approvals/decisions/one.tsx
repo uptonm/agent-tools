@@ -170,6 +170,17 @@ export function OneDecision({
               ))}
             </div>
           )}
+          {plan?.supersedes && (
+            <TextLink href={`/approvals/${plan.supersedes}`}>
+              Supersedes the previous request
+            </TextLink>
+          )}
+          {plan?.needsReplacement && decision.status === "waiting" && (
+            <InlineAlert tone="warning">
+              The tasks or settings changed. This review shows the original
+              plan. Replace the request before starting it.
+            </InlineAlert>
+          )}
           <WhoseWords decision={decision} />
           {reviewingSpec && (
             <p className="ls-help">
@@ -359,10 +370,13 @@ function HowItIs({
 }) {
   const { status, problem, saved, shown, hasChanged } = decision;
   if (status === "withdrawn" && decision.ending?.withdrawal) {
-    const { actor, reason } = decision.ending.withdrawal;
+    const { actor, reason, supersededBy } = decision.ending.withdrawal;
     const by = decision.withdrawnBy ?? actor;
     return (
-      <InlineAlert tone="neutral" title="Withdrawn">
+      <InlineAlert
+        tone="neutral"
+        title={supersededBy ? "Superseded" : "Withdrawn"}
+      >
         {by ? (
           <>
             <AgentPortrait
@@ -372,15 +386,22 @@ function HowItIs({
             />
             <Name text={by.name} />
             <AgentPlace text={by.returnsTo} isWhole isAfterName />{" "}
-            {actor?.delegated
-              ? "withdrew this for you."
-              : "withdrew their request."}
+            {supersededBy
+              ? "replaced their request."
+              : actor?.delegated
+                ? "withdrew this for you."
+                : "withdrew their request."}
           </>
         ) : (
           "You withdrew this request."
         )}{" "}
         The plan didn’t start.
         <p className={request.next}>
+          {supersededBy && (
+            <TextLink href={`/approvals/${supersededBy}`}>
+              Superseded by a new request
+            </TextLink>
+          )}
           <Untrusted text={reason} />
         </p>
         <TextLink href={`/activity/${decision.id}`}>Activity</TextLink>

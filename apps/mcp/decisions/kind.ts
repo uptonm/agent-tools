@@ -78,6 +78,8 @@ export interface Ending {
  * "2 hours ago" in it, no answer would ever count.
  */
 export interface Shown<Details = unknown> {
+  readonly blocksYes?: boolean;
+  readonly replacementVersion?: string | undefined;
   /** In Agent Tools' own words, such as "Change Backups". An agent's words don't belong here. If it's the name of something that an agent made, its view says so in `theirs`. */
   readonly title: string;
   /** Which agent asks. Left out when none does. */

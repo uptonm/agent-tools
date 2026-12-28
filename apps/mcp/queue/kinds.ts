@@ -106,6 +106,8 @@ export interface PlanBrief {
 }
 
 export interface PlanToStart {
+  readonly supersedes?: string;
+  readonly needsReplacement?: boolean;
   readonly brief?: PlanBrief | undefined;
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
@@ -219,7 +221,12 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
     ...[
       workers,
       pools,
-      waiting.map(({ version, labels }) => [version, labels]),
+      waiting.map(({ issue, version, labels }) => [
+        version,
+        labels,
+        issue.identifier,
+        issue.waitsFor,
+      ]),
     ],
     ...(destinations.length === 0
       ? []
@@ -271,6 +278,23 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
+    const pinned = (
+      asked.context as { pinned?: Shown<PlanToStart> } | undefined
+    )?.pinned;
+    if (pinned?.details) {
+      const changed = pinned.version !== now.version;
+      const off =
+        !now.adds && (await reposOff(asked.userId))(pinned.details.repo);
+      return {
+        ...pinned,
+        ...(changed && { blocksYes: true, replacementVersion: now.version }),
+        details: {
+          ...pinned.details,
+          ...(changed && { needsReplacement: true }),
+          ...(off && { isRepoOff: true }),
+        },
+      };
+    }
     const { picked, adds, settings, waiting, version, pools, usesFleet } = now;
     const tasks = waiting.map(({ issue, labels }) => ({
       ...{ task: issue.identifier, title: issue.title },
@@ -278,7 +302,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
       labels: labelChips(labels.linear, labels.routing),
       ...(primaryOnly(issue) && { primaryOnly: true }),
     }));
-    const isOff = (await reposOff(asked.userId))(picked.repo);
+    const isOff = !adds && (await reposOff(asked.userId))(picked.repo);
     // Before an answer this is the request's encrypted context. After an
     // answer it may be the snapshot already shown to the owner.
     const context = asked.context as

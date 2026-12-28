@@ -114,6 +114,7 @@ export interface Problem {
 
 /** How an answer ended, if its kind had something to say about that. */
 export interface Withdrawal {
+  supersededBy?: string;
   reason: string;
   seen: string;
   actor?: {
@@ -391,8 +392,9 @@ export async function saveDecisionIn(
   transaction: Transaction,
   userId: string,
   { kind, about, title, endsAt, askedBy, context }: ToSave,
+  id = randomUUID(),
 ): Promise<{ id: string; isNew: boolean }> {
-  const row = { id: randomUUID(), userId, kind, about };
+  const row = { id, userId, kind, about };
   const encryptedTitle = seal(key(), labelOf(row, "title"), title);
   const encryptedContext =
     context === undefined
@@ -765,10 +767,11 @@ export async function withdrawPlan(
   shown: unknown,
   withdrawal: Withdrawal,
   check?: SaveDelegation,
+  replacement?: { id: ReturnType<typeof randomUUID>; context: unknown },
 ) {
   return db().transaction(async (transaction) => {
     if (check) await check(transaction);
-    return move(
+    const moved = await move(
       decision,
       "waiting",
       {
@@ -781,7 +784,10 @@ export async function withdrawPlan(
         encryptedEnding: seal(
           key(),
           labelOf(decision, "ending"),
-          JSON.stringify({ line: "Withdrawn", withdrawal }),
+          JSON.stringify({
+            line: replacement ? "Superseded" : "Withdrawn",
+            withdrawal: { ...withdrawal, supersededBy: replacement?.id },
+          }),
         ),
       },
       and(
@@ -796,6 +802,23 @@ export async function withdrawPlan(
       ),
       transaction,
     );
+    if (moved && replacement) {
+      const saved = await saveDecisionIn(
+        transaction,
+        decision.userId,
+        {
+          kind: decision.kind,
+          about: decision.about,
+          title: decision.title,
+          askedBy: decision.askedBy,
+          context: replacement.context,
+        },
+        replacement.id,
+      );
+      if (!saved.isNew)
+        throw new Error("A different plan request already waits.");
+    }
+    return moved;
   });
 }
 
@@ -1064,6 +1087,7 @@ export async function tidyDecisions(): Promise<void> {
     .delete(decisions)
     .where(
       and(
+        sql`${decisions.kind} <> 'start-plan'`,
         inArray(decisions.status, [
           "done",
           "dropped",
