@@ -129,25 +129,29 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
   const [count, setCount] = useState<number>();
   const [paused, setPaused] = useState<boolean>();
   const [problem, setProblem] = useState(false);
+  const [stale, setStale] = useState(false);
   const [held, setHeld] = useState<"editing" | "reading">();
   const [expiredSource, setExpiredSource] = useState<string>();
   const [busy, start] = useTransition();
-  const [requested, setRequested] = useState(false);
+  const [checkingSource, startSource] = useTransition();
+  const [showSource, setShowSource] = useState(false);
+  const [refreshingSource, setRefreshingSource] = useState(false);
   const [pull, setPull] = useState<PullProgress>();
   const [slow, setSlow] = useState(false);
   const retry = useRef(() => {});
   const rendering = useRef(false);
+  const isRendering = busy || checkingSource;
 
   useEffect(() => {
-    rendering.current = busy;
-    if (!busy) {
+    rendering.current = isRendering;
+    if (!isRendering) {
+      setShowSource(false);
       setSlow(false);
-      setRequested(false);
       return;
     }
     const timeout = setTimeout(() => setSlow(true), TIMEOUT_MS);
     return () => clearTimeout(timeout);
-  }, [busy]);
+  }, [isRendering]);
 
   useEffect(() => {
     let stopped = false;
@@ -155,20 +159,22 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
     const pointers = new Set<number>();
     const drafts = new Map<Element, string | null>();
     let last = performance.now();
-    let staleSince: number | undefined;
     let delay = POLL_MS;
     let timer: ReturnType<typeof setTimeout>;
     let flight: AbortController | undefined;
+    let suspended: AbortController | undefined;
     let linearChecked = last;
     let linearDue = last + SOURCE_MS;
     let checking = false;
     let githubDue = last + SOURCE_MS;
     let checkingGitHub = false;
-    let linearChanged = false;
+    let linearChange: View | undefined;
     let manual = false;
     let checkingManualSource = false;
     let checkedManualSource = false;
-    let changed = false;
+    let databaseChange: { view: View; version: string } | undefined;
+    let attempted: string | undefined;
+    let sourceChange: View | undefined;
     let triedSource: View | undefined;
     let triedAt = 0;
     let sourceView: View | undefined;
@@ -236,10 +242,19 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         stopped ||
         document.hidden ||
         rendering.current ||
-        checkingManualSource ||
-        (!changed && !manual)
+        checkingManualSource
       )
         return;
+      const view = current.current;
+      const database =
+        databaseChange?.view === view ? databaseChange : undefined;
+      const databaseDue = !!database && database.version !== attempted;
+      const sourceDue = !!view && sourceChange === view;
+      const linearDiffers = !!view && linearChange === view;
+      if (!manual && !databaseDue && !sourceDue && !linearDiffers) {
+        setHeld(undefined);
+        return;
+      }
       if (
         pointers.size ||
         dialogOpen() ||
@@ -247,7 +262,6 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         (!manual && typing())
       ) {
         setHeld("editing");
-        setRequested(false);
         return;
       }
       if (!manual && reading()) {
@@ -255,9 +269,8 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         return;
       }
       setHeld(undefined);
-      const view = current.current;
       if (manual && view?.checkGitHub && !checkedManualSource) {
-        setRequested(true);
+        setRefreshingSource(true);
         // A Specs render reads the shared copy. Check GitHub before rendering it.
         checkedManualSource = true;
         checkingManualSource = true;
@@ -271,12 +284,23 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         linearChecked = performance.now();
         linearDue = linearChecked + SOURCE_MS;
       }
+      // A render can miss an observed revision. Keep polling for recovery or
+      // newer data, but never spend another automatic render on that revision.
+      if (database) attempted = database.version;
+      if (sourceDue) {
+        triedSource = view;
+        triedAt = performance.now();
+      }
+      // Periodic provider reads keep the page current without showing a
+      // spinner each time the check has nothing new to display.
+      const refresh =
+        manual || databaseDue || linearDiffers ? start : startSource;
       manual = false;
       checkedManualSource = false;
-      changed = false;
-      linearChanged = false;
+      sourceChange = undefined;
+      linearChange = undefined;
       rendering.current = true;
-      start(() => router.refresh());
+      refresh(() => router.refresh());
     }
 
     async function linear(view: View | undefined) {
@@ -293,8 +317,7 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         if (stopped || current.current !== view || document.hidden) return;
         linearChecked = performance.now();
         setExpiredSource(undefined);
-        linearChanged ||= different;
-        changed ||= different;
+        if (different) linearChange = view;
         apply();
       } catch {
         if (!stopped && current.current === view && !document.hidden)
@@ -341,6 +364,7 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         checkingGitHub = false;
         if (!stopped && checkingManualSource) {
           checkingManualSource = false;
+          setRefreshingSource(false);
           setSlow(false);
           apply();
         }
@@ -413,37 +437,23 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         last = performance.now();
         delay = POLL_MS;
         serverTime = { at: checkedAt, received: began };
-        const shown = current.current === view;
-        const behind = shown && !!view && view.version !== version;
-        if (behind) staleSince ??= last;
-        else staleSince = undefined;
-        setProblem(
-          staleSince !== undefined &&
-            last - staleSince > TIMEOUT_MS &&
-            !heldForReading(),
-        );
-
-        const due = shown && !!view && sourceDue(view, last);
-        changed ||= behind || due || (shown && linearChanged);
-        if (
-          due &&
-          !rendering.current &&
-          !pointers.size &&
-          !reading() &&
-          !dialogOpen() &&
-          !typing() &&
-          !hasDrafts()
-        ) {
-          triedSource = view;
-          triedAt = last;
-        }
-        apply();
-        if (shown) {
+        setProblem(false);
+        if (current.current === view) {
+          if (view && view.version !== version) {
+            databaseChange = { view, version };
+            setStale(attempted === version);
+          } else if (view) {
+            databaseChange = undefined;
+            attempted = undefined;
+            setStale(false);
+          }
+          sourceChange = sourceDue(view, last) ? view : undefined;
+          apply();
           void github(view);
           if (!rendering.current) void linear(view);
         }
       } catch {
-        if (!stopped && !document.hidden) {
+        if (!stopped && !document.hidden && request !== suspended) {
           setProblem(true);
           delay = Math.min(delay * 2, 15000);
         }
@@ -453,44 +463,43 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         if (!stopped && !document.hidden) {
           timer = setTimeout(
             poll,
-            Math.max(100, delay - (performance.now() - began)),
+            request === suspended
+              ? 0
+              : Math.max(100, delay - (performance.now() - began)),
           );
         }
+        suspended = undefined;
       }
-    }
-
-    function heldForReading() {
-      return (
-        reading() ||
-        pointers.size > 0 ||
-        dialogOpen() ||
-        !!typing() ||
-        hasDrafts()
-      );
     }
 
     function resume() {
       if (document.hidden) {
         clearTimeout(timer);
+        suspended = flight;
         flight?.abort();
         pointers.clear();
       } else {
         if (pollPage && performance.now() - last > STALE_MS) setProblem(true);
-        apply();
+        if (manual) apply();
         void poll();
       }
     }
 
     retry.current = () => {
-      if (rendering.current || document.hidden) return;
+      if (document.hidden) return;
+      if (rendering.current) {
+        setShowSource(true);
+        return;
+      }
       manual = true;
-      setRequested(true);
       apply();
       void poll();
     };
     setHeld(undefined);
     setExpiredSource(undefined);
-    setRequested(false);
+    setRefreshingSource(false);
+    setShowSource(false);
+    setStale(false);
     setSlow(false);
     const watch = setInterval(() => {
       if (document.hidden) return;
@@ -539,14 +548,14 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
   }, [appBadge, path, pollPage, router]);
 
   const refresh = useCallback(() => retry.current(), []);
-  const refreshing = busy || requested;
+  const refreshing = busy || (checkingSource && showSource) || refreshingSource;
   usePullToRefresh(refresh, setPull, refreshing, path);
   const notice =
     pull === "ready"
       ? "Release to refresh."
       : pull === "pulling"
         ? "Pull down to refresh."
-        : slow
+        : slow && refreshing
           ? "Refresh is taking longer than usual."
           : refreshing
             ? "Refreshing…"
@@ -556,9 +565,11 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
                 ? "Updates paused. Reconnecting…"
                 : held === "reading"
                   ? "Changes available."
-                  : expiredSource
-                    ? `${expiredSource} may be out of date.`
-                    : null;
+                  : stale
+                    ? "This page may be out of date."
+                    : expiredSource
+                      ? `${expiredSource} may be out of date.`
+                      : null;
   return {
     count,
     paused,
