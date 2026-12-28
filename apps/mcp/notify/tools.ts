@@ -18,6 +18,7 @@ import {
   requestOf,
   titleOf,
 } from "./log-entries";
+import { preferences } from "./preferences";
 
 const listInput = z.strictObject({
   limit: z.int().min(1).max(20).default(10),
@@ -74,6 +75,7 @@ async function readLog(userId: string, input: z.output<typeof listInput>) {
   return {
     state: enabled ? "enabled" : "disabled",
     windowLimit: LOG_SIZE,
+    ...(enabled && { preferences: await preferences(userId) }),
     total: entries.length,
     matching: selected.length,
     byReason: Object.fromEntries(
@@ -117,7 +119,7 @@ async function readEntry(userId: string, id: string) {
 const list = defineTool({
   name: "notifications_list",
   description:
-    "Read the Notifications page's recent log and counts, with the same reason, outcome and search filters.",
+    "Read the Notifications page's device IDs, sound preferences, recent log and counts, with the same reason, outcome and search filters.",
   effect: "read",
   startsOff: true,
   input: listInput,

@@ -331,3 +331,21 @@ export async function findUnseen(
     ? { count: device.count, lastPath: device.lastPath }
     : undefined;
 }
+
+/** A preference change never enrolls a browser or removes an expired subscription. */
+export async function updateDevicePreference(
+  userId: string,
+  id: string,
+  change: { isOn: boolean } | { soundMuted: boolean },
+) {
+  const [updated] = await db()
+    .update(devices)
+    .set(
+      "isOn" in change
+        ? { isOn: change.isOn, ...nothingUnseen, ...nothingWrong }
+        : { soundMuted: change.soundMuted },
+    )
+    .where(and(one(userId, id), isNotNull(devices.encryptedSubscription)))
+    .returning({ id: devices.id });
+  return !!updated;
+}

@@ -2,6 +2,7 @@ import {
   type KeyStore,
   type Service,
   seal,
+  ToolError,
   unseal,
   type Values,
 } from "@agent-tools/internal";
@@ -105,4 +106,13 @@ export function listSavedFields(userId: string) {
     })
     .from(connectorFields)
     .where(eq(connectorFields.userId, userId));
+}
+
+/** No user-supplied field name or value can reach the settings writer. */
+export function setKumaVersionReads(userId: string, enabled: boolean) {
+  return changeFields(userId, "uptime-kuma", (saved) => {
+    if (!saved.address)
+      throw new ToolError("missing_key", "Set up Uptime Kuma first.");
+    return { allowUntestedVersion: enabled ? "yes" : undefined };
+  });
 }
