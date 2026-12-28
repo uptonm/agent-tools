@@ -156,6 +156,8 @@ export interface Told {
 export interface DecisionKind<Details = unknown> {
   /** For a request with authors that aren't all recorded on the decision row. */
   askedByAgent?(asked: Asked, agentId: string): Promise<boolean>;
+  /** A delegated answer is never offered or accepted. */
+  readonly ownerOnly?: boolean;
   /** Keep what the owner saw and wrote when the answer is carried out. */
   readonly keepHistory?: boolean;
   /**

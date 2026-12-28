@@ -454,6 +454,27 @@ export async function hasUnfinished(
   return count > 0;
 }
 
+/** Stable IDs with a decision awaiting a press, including during queue pickup. */
+export async function waitingAbout(
+  userId: string,
+  kind: string,
+  within: Pick<Transaction, "select"> = db(),
+  about?: string,
+) {
+  const rows = await within
+    .select({ about: decisions.about })
+    .from(decisions)
+    .where(
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.kind, kind),
+        eq(decisions.status, "waiting"),
+        about === undefined ? undefined : eq(decisions.about, about),
+      ),
+    );
+  return new Set(rows.map((row) => row.about));
+}
+
 /** Ends an open decision because there's nothing left to decide. One that's being carried out goes on. */
 export async function withdrawDecision(
   userId: string,
@@ -611,7 +632,7 @@ export async function taskDecisions(
   userId: string,
   issueId: string,
   projectId: string | null | undefined,
-  kinds: { run: string[]; issue: string; plan: string },
+  kinds: { run: string[]; issue: string[]; plan: string },
 ) {
   const matchingRuns = db()
     .select({ id: sql<string>`${runs.id}::text` })
@@ -628,7 +649,10 @@ export async function taskDecisions(
             inArray(decisions.kind, kinds.run),
             inArray(decisions.about, matchingRuns),
           ),
-          and(eq(decisions.kind, kinds.issue), eq(decisions.about, issueId)),
+          and(
+            inArray(decisions.kind, kinds.issue),
+            eq(decisions.about, issueId),
+          ),
           projectId
             ? and(
                 eq(decisions.kind, kinds.plan),

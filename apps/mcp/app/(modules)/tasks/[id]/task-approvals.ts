@@ -9,6 +9,7 @@ import {
   READ_TWICE,
   RUN_ASKS,
   START_PLAN,
+  TASK_PAUSED,
 } from "../../../../queue/runs";
 
 const titles: Record<string, string> = {
@@ -17,6 +18,7 @@ const titles: Record<string, string> = {
   [MERGE_YOURSELF]: "Review and merge the pull request",
   [PLAN_PAUSED]: "Resume the paused plan",
   [FAILED_TWICE]: "Review two failed attempts",
+  [TASK_PAUSED]: "Release the paused task",
   [START_PLAN]: "Approve the project plan",
 };
 const snapshot = z.object({
@@ -31,6 +33,7 @@ type Request = {
   summary?: string | undefined;
   status: string;
   open: boolean;
+  paused?: boolean;
 };
 
 const question = z.object({
@@ -49,7 +52,7 @@ export async function taskApprovals(
 ) {
   const kinds = {
     run: [RUN_ASKS, READ_TWICE, MERGE_YOURSELF, PLAN_PAUSED],
-    issue: FAILED_TWICE,
+    issue: [FAILED_TWICE, TASK_PAUSED],
     plan: START_PLAN,
   };
   const [tools, decisions] = await Promise.all([
@@ -121,6 +124,7 @@ export async function taskApprovals(
       summary: summary?.trim().split("\n")[0],
       runId: kinds.run.includes(kind) ? about : null,
       open,
+      paused: kind === TASK_PAUSED && status === "waiting",
       status: outcome,
     });
   }

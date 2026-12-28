@@ -2,6 +2,7 @@ import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { commentTools } from "./comments";
 import { plansForAgents } from "./overview";
+import { pauseTask } from "./pause-task";
 import { addTask, askToStart, raiseLabels, report } from "./report";
 import { MOST_TEXT } from "./text";
 import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
@@ -66,6 +67,29 @@ const askToStartTool = defineTool({
     await askToStart(userId, calledBy, plan, repo, brief);
     return "The owner was asked. Nothing starts before their yes.";
   },
+});
+
+const pauseTaskTool = defineTool({
+  name: "tasks_pause_task",
+  startsOff: true,
+  title: "Pause a task for the owner",
+  effect: "destructive",
+  careful: "Pauses a task",
+  description:
+    "Pause one approved task before a worker takes it. Only the owner can release it in Approvals. Repeating a pause keeps the original reason. Needs confirm: true.",
+  input: z.strictObject({
+    task: text().describe(
+      "Exact task number from tasks_list_tasks, such as ENG-12.",
+    ),
+    reason: text()
+      .max(2000)
+      .describe("What the owner should check before work starts."),
+  }),
+  privateInputs: ["reason"],
+  action: ({ task }) =>
+    `pause ${task} until the owner releases it in Approvals`,
+  run: ({ task, reason }, { userId, calledBy }) =>
+    pauseTask(userId, calledBy, task, reason),
 });
 
 const reportTool = defineTool({
@@ -162,6 +186,7 @@ const raiseLabelsTool = defineTool({
 export const taskTools: readonly Tool[] = [
   listTasksTool,
   askToStartTool,
+  pauseTaskTool,
   reportTool,
   addTaskTool,
   raiseLabelsTool,

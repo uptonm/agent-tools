@@ -102,6 +102,7 @@ import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
 const LIST = "tasks_list_tasks";
 const ASK = "tasks_ask_to_start";
+const PAUSE = "tasks_pause_task";
 const REPORT = "tasks_report";
 const ADD = "tasks_add_task";
 const RAISE = "tasks_raise_labels";
@@ -637,6 +638,7 @@ test("the queue's tools never answer an owner decision", () => {
   expect(tools.map(({ name }) => name)).toEqual([
     LIST,
     ASK,
+    PAUSE,
     REPORT,
     ADD,
     RAISE,
@@ -660,7 +662,7 @@ test("whichever file of the queue loads first, in a process of its own, the list
     const { toolboxes } = await import("./apps/mcp/toolboxes.ts");
     const { decisionKinds } = await import("./apps/mcp/decision-kinds.ts");
     const own = toolboxes.find(({ service }) => service === "tasks");
-    const kinds = ["${START_PLAN}", "${RUN_ASKS}", "${FAILED_TWICE}", "${READ_TWICE}", "${PLAN_PAUSED}", "${MERGE_YOURSELF}"];
+    const kinds = ["task-paused", "${START_PLAN}", "${RUN_ASKS}", "${FAILED_TWICE}", "${READ_TWICE}", "${PLAN_PAUSED}", "${MERGE_YOURSELF}"];
     const has = kinds.every((kind) => decisionKinds[kind]);
     console.log([...own.tools.map(({ name }) => name), has].join());
   `;
@@ -679,6 +681,7 @@ test("whichever file of the queue loads first, in a process of its own, the list
   const all = [
     LIST,
     ASK,
+    PAUSE,
     REPORT,
     ADD,
     RAISE,
@@ -11989,6 +11992,134 @@ test("A marked Clerk session cannot press Build now or change queue settings", a
     await mock.module(clerkPath, () => clerk);
     await mock.module(navigationPath, () => navigation);
   }
+});
+
+test("a paused epic child waits through edits and both priority actions until the owner releases it", async () => {
+  await app.set.workers(OWNER, 1);
+  const running = issue("First worker", { priority: 1 });
+  const epic = issue("Site", { state: backlog });
+  const child = issue("Homepage");
+  const sibling = issue("Footer");
+  child.parent = sibling.parent = {
+    id: epic.id,
+    identifier: epic.identifier,
+    title: epic.title,
+  };
+  await startPlan();
+  const tool = PAUSE;
+  const input = { task: child.identifier, reason: "Which design?" };
+  expect((await asMuse(tool, input)).ok).toBe(false);
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  ok(await asMuse(tool, input));
+  ok(await asMuse(tool, { ...input, reason: "Replacement" }));
+  expect((await asMuse(tool, { ...input, task: running.identifier })).ok).toBe(
+    false,
+  );
+  const held = await waiting("task-paused");
+  expect(held).toHaveLength(1);
+  const id = held[0]?.id ?? "";
+  const { shown, can } = await decisionOf(id);
+  expect(shown.words).toContain(input.reason);
+  // An agent can withdraw its own plan request, but never its own pause.
+  const withdraw = "approvals_withdraw";
+  await app.changePermissions(OWNER, muse, {
+    tool: withdraw,
+    setting: "allow",
+  });
+  expect(
+    (
+      await asMuse(withdraw, {
+        id,
+        seen: (await toldOf(id)).seen,
+        reason: "Skip review",
+        confirm: true,
+      })
+    ).ok,
+  ).toBeFalse();
+  expect(await waiting("task-paused")).toEqual(held);
+  expect(can).toMatchObject({ yes: true, no: false });
+  expect(JSON.stringify(ok(await asMuse(LIST)))).toContain('"paused"');
+  child.title = "Updated homepage";
+  await app.startNow(OWNER, epic.id, (await offeredNow(epic)).snapshot);
+  child.title = "Final homepage";
+  await app.startNow(OWNER, child.id, (await offeredNow(child)).snapshot);
+  const call = await machine();
+  ok(
+    await call(REPORT, {
+      run: (await runOf(running)).id,
+      is: "done",
+      words: "Finished",
+    }),
+  );
+  await look();
+  expect(jobs()).toEqual([running.identifier, sibling.identifier]);
+  await app.set.workers(OWNER, 2);
+  await look();
+  expect(await firstOf(child)).toBeUndefined();
+  expect(await say(id, "yes")).toBe("done");
+  expect(jobs()).toEqual([
+    running.identifier,
+    sibling.identifier,
+    child.identifier,
+  ]);
+});
+
+test("a delegated approver cannot release a task paused by someone else", async () => {
+  await app.set.workers(OWNER, 1);
+  issue("First worker", { priority: 1 });
+  const child = issue("Homepage");
+  await startPlan();
+  const other = await addAgent(database, "Akira");
+  await app.changePermissions(OWNER, other, {
+    tool: PAUSE,
+    setting: "allow",
+  });
+  const agent = await app.findAgent(OWNER, other);
+  if (!agent) throw new Error("Missing agent");
+  ok(
+    await app.callTool(agent, "mcp", PAUSE, {
+      confirm: true,
+      task: child.identifier,
+      reason: "Review the design",
+    }),
+  );
+  const [held] = await waiting("task-paused");
+  if (!held) throw new Error("No pause to release");
+  expect(await delegateDecision(held?.id ?? "", "yes")).toMatchObject({
+    isError: true,
+  });
+  expect(await waiting("task-paused")).toEqual([held]);
+});
+
+test("a pause after builder selection still wins before reservation", async () => {
+  const task = issue("Paint the gate");
+  await app.saveSettings(OWNER, { models: [] });
+  await startPlan();
+  await app.saveSettings(OWNER, { models: [SONNET] });
+  const tool = PAUSE;
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const picked = Promise.withResolvers<void>();
+  const reserve = Promise.withResolvers<void>();
+  beforeSpecs = async () => {
+    picked.resolve();
+    await reserve.promise;
+  };
+  const pickup = app.look(OWNER, new Date());
+  try {
+    await picked.promise;
+    ok(
+      await asMuse(tool, {
+        task: task.identifier,
+        reason: "Check the paint colour.",
+      }),
+    );
+  } finally {
+    beforeSpecs = undefined;
+    reserve.resolve();
+    await pickup;
+  }
+  expect(await runs()).toEqual([]);
+  expect(jobs()).toEqual([]);
 });
 
 test("plan withdrawal binds the requester and version, retains the snapshot and releases the waiting key", async () => {

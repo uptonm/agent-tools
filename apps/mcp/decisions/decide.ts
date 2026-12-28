@@ -108,6 +108,11 @@ export async function answer(
   const decision = await mustFind(userId, id);
   if (decision.status !== "waiting")
     return alongside ? "changed" : decision.status;
+  if (alongside && kindOf(decision)?.ownerOnly)
+    throw new ToolError(
+      "not_allowed",
+      "Only the owner can decide this request.",
+    );
   const checked = check(pressed);
   const said =
     alongside && checked.answer === "no" && pressed.answer === "no"

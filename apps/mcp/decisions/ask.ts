@@ -15,7 +15,7 @@ import { notify } from "../notify/notify";
 import { quoted } from "../notify/quoted";
 import type { NewDecision, Shown } from "./kind";
 
-export { lastAnswerAt } from "../db/decisions";
+export { lastAnswerAt, waitingAbout } from "../db/decisions";
 
 /**
  * What the parts of the site use that need the owner. It doesn't know the

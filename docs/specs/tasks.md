@@ -58,6 +58,14 @@ Priority first, then the number, smallest first. Difficulty and risk do not chan
 
 **Build all** approves and prioritizes the task texts shown under the epic in one press. Blocked tasks wait for the tasks that block them. The usual project, machine, model and pause rules still apply. A priority press leaves running workers in place.
 
+### Pause a task for review
+
+Turn on `tasks_pause_task` for an agent to let it pause an approved task before a worker takes it. It starts Off. On Ask you decide whether to apply the pause. On Allow the pause takes effect immediately. The agent gives the task number and a reason. Pausing it again keeps the first reason.
+
+Tasks shows **Paused for you**. Open the request in Approvals to see the task and the reason. Only you can press **Release task**, even when an agent can answer other approvals for you. Leave the request open to keep the task paused.
+
+The pause stays with the issue through edits in Linear, **Build now** and **Build all**. Other tasks in the epic can start if they’re ready. Releasing the task leaves the usual checks in place, including approval of any changed text.
+
 ## Difficulty and risk
 
 - **Akira labels an issue when cutting the task.** In Linear, `Difficulty` is a single-select group with `Light`, `Standard`, and `Hard`. `Sensitive` is a label by itself. Its absence means Routine. Other labels stay as they are, including `Idea`.
