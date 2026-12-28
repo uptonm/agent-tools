@@ -11,6 +11,7 @@ import { readConnection } from "../db/connections";
 import { dispatchOnMachine } from "../db/cordons";
 import { neonKeyStore } from "../db/key-store";
 import { listPicks } from "../db/picks";
+import { clerkOwner } from "../server/clerk-owner";
 import { isSeparateClerkKey } from "../server/settings";
 import { ownHosts } from "./own-hosts";
 
@@ -87,7 +88,7 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
     userId,
     ownHosts: () => ownHosts(userId),
     ...(connector.service === "clerk" && {
-      clerkOwner: async () => (await import("../auth/clerk")).clerkOwner(),
+      clerkOwner,
       isSeparateClerkKey,
     }),
     ...(connector.service === "t3-code" && {

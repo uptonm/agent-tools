@@ -243,26 +243,3 @@ export async function findAgentIdentity(
     returnsTo: [...new Set(client.redirectUris.map(ownerOfAddress))].join(", "),
   };
 }
-
-/** Only the site's own Clerk instance can tell us which addresses to protect. */
-export async function clerkOwner() {
-  const { OWNER_USER_ID, CLERK_OWNER_ID } = settings();
-  const active =
-    clerkInstance().instanceType === "production"
-      ? CLERK_OWNER_ID
-      : OWNER_USER_ID;
-  if (!active) throw new Error("Missing Clerk owner.");
-  const clerk = await clerkClient();
-  const user = await clerk.users.getUser(active);
-  if (user.id !== active) throw new Error("Clerk returned another user.");
-  return {
-    ids: CLERK_OWNER_ID ? [OWNER_USER_ID, CLERK_OWNER_ID] : [OWNER_USER_ID],
-    emails: [
-      ...user.emailAddresses,
-      ...user.externalAccounts,
-      ...user.enterpriseAccounts,
-    ]
-      .map((account) => account.emailAddress)
-      .filter((email): email is string => Boolean(email)),
-  };
-}
