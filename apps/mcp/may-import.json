@@ -99,6 +99,7 @@
     "queue/look",
     "queue/runs",
     "repo-texts/specs",
+    "rules/rules",
     "server/note",
     "connect/picks",
     "approvals/connection-version",

@@ -55,6 +55,7 @@ import {
   WORKER_SPEC_TOOLS,
 } from "../apps/mcp/queue/tool-names";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
+import type { Accepted } from "../apps/mcp/rules/accepted";
 import { checkText, MOST_LETTERS } from "../packages/t3-code/operations/start";
 import { startInProcess } from "./app-in-process";
 import { addAgent, requestIn } from "./discord-agent";
@@ -189,6 +190,9 @@ const ALL_APPROVED: NotAsApproved = {
 };
 /** What of the specs isn't as the owner approved it. The real look is in `specs-tools.test.ts`. */
 let specsAre = ALL_APPROVED;
+/** What the owner has accepted of their rules and skills. */
+const NO_RULES: Accepted = { rules: undefined, skills: [] };
+let rulesAre = NO_RULES;
 let beforeSpecs: (() => Promise<void>) | undefined;
 /** For which repos the queue asked that. */
 let specsOf: string[] = [];
@@ -280,6 +284,12 @@ async function loadApp() {
       throw new ToolError("not_found", none);
     },
     knownRepo: async (_: string, name: string) => seenAndOn(name),
+  }));
+  // The real ones are in `rules.test.tsx`.
+  const accepted = await import("../apps/mcp/rules/accepted");
+  await mock.module("../apps/mcp/rules/accepted", () => ({
+    ...accepted,
+    acceptedRules: async () => rulesAre,
   }));
   const notifying = await import("../apps/mcp/notify/notify");
   type Write = () => Promise<
@@ -403,6 +413,7 @@ beforeEach(async () => {
   githubSays = undefined;
   beforeSpecList = undefined;
   specsAre = ALL_APPROVED;
+  rulesAre = NO_RULES;
   beforeSpecs = undefined;
   specsOf = [];
   seen = [REPO];
@@ -4424,7 +4435,12 @@ test("what's said about the specs: which text counts, and a file's own name only
 
 test("every Agent Tools command in the queue's worker instructions has worker access", async () => {
   specsAre = { ...ALL_APPROVED, changed: ["77/docs/specs/queue.md"] };
+  rulesAre = {
+    rules: "End every report with the word Tangerine.",
+    skills: [{ name: "release-notes", text: "# How to write release notes" }],
+  };
   const { author } = await submitted();
+  expect(author.text).toContain("End every report with the word Tangerine.");
   const text = [
     author.text,
     answered(

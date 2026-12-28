@@ -16,6 +16,7 @@ import {
   giveTurnBack,
   listAbout,
   noteRepos,
+  noteSwitched,
   readPicked,
   type Shelf,
   takeTurn,
@@ -93,6 +94,13 @@ export async function lookAtRules(
     ...(isNow && { only: picked.repoId, mustRead: true }),
   });
 }
+
+/**
+ * After the owner switched a repo on or off. One that's on again counts for the
+ * next run at once, without anybody opening the page first.
+ */
+export const repoSwitched = (userId: string, repoId: number, isOn: boolean) =>
+  noteSwitched(shelfOf(userId), repoId, isOn);
 
 /** The repos that can hold them: private, not archived, and switched on for Agent Tools. */
 export async function listChoices(userId: string): Promise<SeenRepo[]> {

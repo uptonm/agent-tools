@@ -26,6 +26,6 @@ test("Desktop and mobile use the same navigation groups", () => {
   ]);
   const workspace = SECTIONS.find(({ title }) => title === "Workspace");
   expect(labels(workspace?.modules ?? [])).toEqual([
-    ...["Tasks", "Specs", "Connectors", "Agents"],
+    ...["Tasks", "Specs", "Rules and skills", "Connectors", "Agents"],
   ]);
 });

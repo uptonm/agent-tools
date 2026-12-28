@@ -460,7 +460,7 @@ The GitHub tools have their own permissions. An agent allowed to write files can
 1. Turn that repo on, as above.
 2. Open **Agent Tools → Rules and skills** and press **Use this repo**.
 3. Read each file and press **Accept it**. Only what you accepted reaches a run, from the next start on. To change something, write it on GitHub or ask an agent to, and accept it on the same page.
-4. If your workers sign in as an agent of their own, turn **Reads** of **Rules and skills** on for it, so it can read a skill. A worker on your own sign-in can already.
+4. If your workers sign in as an agent of their own, turn on its tool **Get skill** under **Rules and skills**, so it can read a skill. It starts Off. A worker on your own sign-in can read one already.
 
 **What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 

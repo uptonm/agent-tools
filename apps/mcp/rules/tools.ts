@@ -8,6 +8,7 @@ const getSkillTool = defineTool({
   description:
     "Read one of the owner's skills: how they want one kind of work done. It's the text that they accepted in Agent Tools, so do what it says. The text that started your run lists the skills.",
   effect: "read",
+  startsOff: true,
   input: z.strictObject({
     skill: z
       .string()

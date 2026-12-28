@@ -77,6 +77,7 @@ async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const connections = await import("../apps/mcp/db/connections");
   const { noteOnRules } = await import("../apps/mcp/rules/note");
+  const { repoSwitched } = await import("../apps/mcp/rules/rules");
   const { lineOf } = await import("../apps/mcp/rules/files");
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
@@ -90,7 +91,7 @@ async function loadApp() {
       (before: object, form: FormData) => Promise<{ problem?: string }>
     >,
     ...{ ...agents, ...connections },
-    ...{ noteOnRules, lineOf, callTool, ownToolboxes, textFor },
+    ...{ noteOnRules, repoSwitched, lineOf, callTool, ownToolboxes, textFor },
   };
 }
 
@@ -212,10 +213,9 @@ async function call(input: object): Promise<ToolResult> {
   return app.callTool(agent, "mcp", GET, input);
 }
 
-const allowReads = () => {
-  const changes: Change[] = [
-    { part: "rules", column: "reads", setting: "allow" },
-  ];
+/** The owner turns this one tool on: like every new one, it starts Off. */
+const allow = () => {
+  const changes: Change[] = [{ tool: GET, setting: "allow" }];
   return app.changePermissions(OWNER, muse, ...changes);
 };
 
@@ -326,6 +326,13 @@ test("a repo that's switched off gives a run nothing", async () => {
   await database.query("delete from connection_picks");
   expect(await note()).toBeUndefined();
   expect(read(await page())).toContain("No run gets your rules");
+
+  // The page's look noted that it's gone. Switched on again, it counts at once.
+  await later();
+  await page();
+  await switchReposOn(database, OWNER, repo);
+  await app.repoSwitched(OWNER, repo.id, true);
+  expect(await note()).toContain("Tangerine");
 });
 
 test("another repo takes the first one's place", async () => {
@@ -341,14 +348,14 @@ test("another repo takes the first one's place", async () => {
   expect(await note()).not.toContain("release-notes");
 });
 
-test("an agent reads an accepted skill, unmarked, once its Reads are on", async () => {
+test("an agent reads an accepted skill, unmarked, once the owner turned it on", async () => {
   await pick();
   await acceptEverything();
   await push({ [NOTES]: SKILL.replace("One line", "Ten lines") });
   const refused = await call({ skill: "release-notes" });
   expect(refused).toMatchObject({ ok: false });
 
-  await allowReads();
+  await allow();
   // Just this: no line that says others may have written it.
   expect(await call({ skill: "release-notes" })).toEqual({
     ok: true,
