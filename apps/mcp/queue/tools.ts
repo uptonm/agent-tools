@@ -8,6 +8,8 @@ import { addTask, askToStart, raiseLabels, report } from "./report";
 import { MOST_TEXT } from "./text";
 import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
 
+export { isTaskCatalogRead, taskCatalogAnswer } from "./catalog-tools";
+
 const text = () => z.string().trim().min(1);
 
 const run = z

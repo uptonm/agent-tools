@@ -102,6 +102,10 @@ beforeAll(async () => {
     "insert into notification_sounds (user_id, reason, muted) values ($1, 'test', true)",
     [OWNER],
   );
+  await database.query(
+    "insert into worker_task_origins (user_id, issue_id, run_id) values ($1, $2, $3)",
+    [OWNER, "example-issue", "636de54c-9df2-4d04-bb7f-9321628cbeda"],
+  );
   await clients.connectLinear(browser);
   await clients.saveSettings(browser, "vercel", {
     token: FAKE_VERCEL_TOKEN,
@@ -225,7 +229,8 @@ async function checkEverythingWorks() {
   expect(names).toContain("notification_sounds");
   expect(names).toContain("agent_access_events");
   expect(names).toContain("sign_in_pauses");
-  expect(tables).toHaveLength(38);
+  expect(names).toContain("worker_task_origins");
+  expect(tables).toHaveLength(39);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );

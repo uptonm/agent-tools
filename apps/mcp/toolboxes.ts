@@ -9,10 +9,9 @@ import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { machineToolboxes } from "./machine-permissions";
 import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
-import { isTaskCatalogRead, taskCatalogAnswer } from "./queue/catalog-tools";
 import { taskCommentsAnswer } from "./queue/comments";
 import { LIST_COMMENTS } from "./queue/tool-names";
-import { taskTools } from "./queue/tools";
+import { isTaskCatalogRead, taskCatalogAnswer, taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
 import { usageAnswer, usageTools } from "./usage/tools";
 
