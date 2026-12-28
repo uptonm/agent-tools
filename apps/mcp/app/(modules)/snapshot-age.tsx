@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 
 /** The server gives us remaining time, so the owner's device clock needn't
- * agree with the usage source. Catch up when the device wakes. */
+ * agree with the source. Catch up when the device wakes. */
 export function SnapshotAge({
   remaining,
   children,

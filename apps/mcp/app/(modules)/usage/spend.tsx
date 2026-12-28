@@ -13,10 +13,10 @@ import {
   tokens,
   uncached,
 } from "../../../usage/totals";
+import { SnapshotAge } from "../snapshot-age";
 import { Breakdown } from "./breakdown";
 import { DailyCost } from "./daily-cost";
 import styles from "./page.module.css";
-import { SnapshotAge } from "./snapshot-age";
 
 const checked = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",

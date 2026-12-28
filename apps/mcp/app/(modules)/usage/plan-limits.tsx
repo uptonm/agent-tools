@@ -7,8 +7,8 @@ import {
   type PlanWindow,
   planIsStale,
 } from "../../../usage/limits";
+import { SnapshotAge } from "../snapshot-age";
 import styles from "./page.module.css";
-import { SnapshotAge } from "./snapshot-age";
 
 const MINUTE = 60_000;
 const NEAR_LIMIT = 15;
