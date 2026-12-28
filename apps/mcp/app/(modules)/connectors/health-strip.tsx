@@ -76,7 +76,9 @@ export function HealthStrip({
           const label =
             result.ok && notifications && notifications.state === "blocked"
               ? `Partially available · Repository notifications · ${notifications.reason}`
-              : labels[state];
+              : state === "working" && notifications
+                ? "App connected"
+                : labels[state];
           return (
             <a
               key={connector.service}

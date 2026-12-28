@@ -51,7 +51,9 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 ### GitHub repository notifications
 
-The owner adds a classic personal access token in Connectors → GitHub. Only the owner enters it. The owner may choose no expiration or any future date on GitHub. Agent Tools shows the expiry reported by GitHub or “No expiry” and blocks the token when a saved date arrives. GitHub still decides whether the token is valid.
+The owner adds a classic personal access token in Connectors → GitHub. Only the owner enters it. The owner may choose no expiration or any future date on GitHub. Agent Tools shows the expiry reported by GitHub or “No expiry” and blocks the token when a saved date arrives. GitHub still decides whether the token is valid. Agent Tools verifies the installation owner’s account ID and the exact eight scopes below before saving. A successful notifications read only establishes that GitHub accepted that request.
+
+Of 913 GitHub tools, 44 handmade and 819 generated tools use the App installation, 44 generated tools use the personal token and six retired Source Imports tools refuse every call. The counts describe routing. Each target still depends on the agent’s access and GitHub’s grants. See [the installation permission review](../setup.md#github-installation-permission-review).
 
 | Calls using the personal token | Classic scopes |
 | --- | --- |
@@ -98,7 +100,7 @@ Starting, messaging, configuring or answering a worker requires approval each ti
 
 A tool whose right you haven't given is in, and says which one is missing when it's called. Nobody asks you for one now.
 
-Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,662, and Spotify 51 of 55.
+GitHub’s [route counts](#github-repository-notifications) include calls that need a personal token. Cloudflare takes 1,292 of 3,662, and Spotify 51 of 55.
 
 ## In which order
 

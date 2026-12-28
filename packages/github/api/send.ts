@@ -81,6 +81,17 @@ export function permissionsOf(method: string, path: string) {
 }
 
 export function permissionsForCall(call?: (typeof calls)[number]) {
+  // These GETs expose public data to installations. Their optional user
+  // permissions cannot be included when minting an installation token.
+  if (
+    call?.method === "GET" &&
+    [
+      "/users/{username}/starred",
+      "/users/{username}/subscriptions",
+      "/users/{username}/keys",
+    ].includes(call.path)
+  )
+    return { metadata: "read" };
   const listed = call ? table[`${call.method} ${call.path}`] : undefined;
   const read = call?.effect === "read" || !call;
   const chosen = listed
@@ -183,17 +194,42 @@ export const bindSend: NonNullable<ApiConnector["bindSend"]> = (
   requestOf,
 ) => {
   const verify = bindPersonal(call, values, requestOf);
-  return verify
-    ? (request, context) => dispatch(request, context, verify)
-    : send;
+  if (verify)
+    return (request, context) => dispatch(request, context, call, verify);
+  const original = saved.calls.find((row) => row.name === call.name);
+  // The API runner builds a GET preview from the reviewed before row.
+  if (
+    original !== call &&
+    !(
+      original?.before &&
+      call.method === "GET" &&
+      call.effect === "read" &&
+      original.path === call.path &&
+      original.before.inputs === call.inputs
+    )
+  )
+    refuseRoute();
+  const expected = requestOf?.();
+  const path = expected?.path;
+  return async (request, context) => {
+    if (
+      !expected ||
+      request !== expected ||
+      request.method !== call.method ||
+      request.path !== path
+    )
+      refuseRoute();
+    return dispatch(request, context, call);
+  };
 };
 
-export const send: ApiConnector["send"] = (request, context) =>
-  dispatch(request, context);
+// The generic interface requires a sender. Only a bound call may send.
+export const send: ApiConnector["send"] = async () => refuseRoute();
 
 async function dispatch(
   request: ApiRequest,
   context: ToolContext,
+  route: ApiCall,
   verify?: ReturnType<typeof bindPersonal>,
 ) {
   const personal = verify?.(request);
@@ -310,16 +346,19 @@ async function dispatch(
           : response.status === 404
             ? "not_found"
             : "upstream",
-        `GitHub refused the personal token request (HTTP ${response.status}). Check access to this target, organization SSO and token scopes (${entry.scopes}).`,
+        response.status === 403 && response.headers.has("x-github-sso")
+          ? `GitHub requires SSO for ${entry.method} ${entry.path} (HTTP 403). Use Configure SSO for this personal token on GitHub.`
+          : `GitHub refused ${entry.method} ${entry.path} with the personal token (HTTP ${response.status}). Check target access, organization policy and scopes (${entry.scopes}).`,
       );
     }
     if (notificationRead)
       await context.observeGitHubNotifications?.("accepted");
     return { response, secrets: [token, credential.privateKey] };
   }
+  const permissions = permissionsForCall(route);
   const { token } = await app.createToken(installationId, {
     repository_ids,
-    permissions: permissionsOf(request.method, request.path),
+    permissions,
   });
   await checkBranch(request, (path) =>
     fetch(new URL(path, "https://api.github.com"), {
@@ -330,7 +369,7 @@ async function dispatch(
   );
   const address = new URL(request.path, "https://api.github.com");
   address.search = request.query.toString();
-  const effect = templateOf(request.method, request.path)?.effect;
+  const effect = route.effect;
   const changingGet =
     request.method === "GET" &&
     (effect === "write" || effect === "destructive");
@@ -369,7 +408,11 @@ async function dispatch(
     const check =
       response.status === 401
         ? "Check the GitHub App installation in Connectors → GitHub."
-        : "Check the GitHub App grant for this endpoint, access to the target, and any GitHub policy for this endpoint.";
+        : `Check the installation grants for ${route.method} ${route.path} (${Object.entries(
+            permissions,
+          )
+            .map(([name, level]) => `${name}=${level}`)
+            .join(", ")}), target access and organization policy.`;
     throw new ToolError(
       response.status === 401 ? "unauthorized" : "not_allowed",
       `GitHub refused the App request (HTTP ${response.status}). ${check}`,
