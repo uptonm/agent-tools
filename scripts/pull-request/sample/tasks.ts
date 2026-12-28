@@ -2,6 +2,7 @@ import { DEFAULT_POOLS, SEED_MODELS } from "../../../apps/mcp/queue/pools";
 import { providerOf } from "../../../apps/mcp/queue/selection";
 import { versionOf } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
+import { issues, makeComment, me } from "../../../tests/fake-linear-data";
 import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
 import {
   ASSISTANT,
@@ -344,6 +345,24 @@ export async function addTasks(place: Place) {
     state: "Backlog",
     labels: "Spike,Sensitive",
   });
+  const withComments = issues.find(({ identifier }) => identifier === names[0]);
+  if (withComments) {
+    const root = makeComment(withComments.url, {
+      user: {
+        ...me,
+        displayName:
+          "ReleaseEngineeringAndCustomerDocumentationReviewCoordinator",
+      },
+      body: "The **release checklist** is ready for review. Please check the links on a phone.",
+    });
+    withComments.comments.nodes.push(
+      root,
+      makeComment(withComments.url, {
+        parent: { id: root.id },
+        body: "The **download link** opens on a phone.\n\n```text\nrelease-checklist-with-a-long-artifact-name-that-must-fit-on-a-phone\n```",
+      }),
+    );
+  }
   // The last one comes after the first.
   await call("linear_link_issues", {
     ...{ issue: names[0], relation: "blocks", relatedIssue: names.at(-1) },

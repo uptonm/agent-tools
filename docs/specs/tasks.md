@@ -29,6 +29,14 @@ A task number opens Linear. A title opens the description, status, labels, routi
 - **A finished plan stays in Done and All for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
 - There's no number on Tasks in the menu.
 
+## Task comments
+
+Open a task to read its Linear comment thread. Comments show the author, time and Markdown. Replies sit under their thread, and comments added in Linear appear when you reopen the task.
+
+Use `tasks_list_comments` to read comments and get their IDs. Under Ask, Approvals shows the exact comment page the agent would receive. `tasks_add_comment` posts Markdown and takes an optional `replyTo` ID. `tasks_edit_comment` replaces a comment the same agent posted. It needs the current version from `tasks_list_comments`. Both writes start Off, follow the agent’s tool permission and require confirmation.
+
+Proxy agents use their MCP sign-in. CLI agents supply the ID of an active queue run already associated with their sign-in and can only use comments on that run’s task. A shared owner machine sign-in doesn’t identify the acting agent. Agent Tools records the acting agent in Activity and marks the Linear comment with the agent’s name and whether it came from a worker run or a proxy. Editing a comment leaves the task’s approved instructions as they were.
+
 ## What may start
 
 A worker needs a free place on a machine that is [eligible for that task](starting-work.md#queue-machines-and-capacity). When all eligible places are busy, offline or cordoned, Tasks shows the work waiting. A checkpoint [resumes where it was made](starting-work.md#drain-a-machine).

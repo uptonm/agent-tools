@@ -8,6 +8,8 @@ import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { machineToolboxes } from "./machine-permissions";
 import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
+import { taskCommentsAnswer } from "./queue/comments";
+import { LIST_COMMENTS } from "./queue/tool-names";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
 
@@ -52,6 +54,7 @@ export interface OwnToolbox {
    * only hears that it waits, also when this fails. This makes it, of the name
    * and the input of a tool. `request` is the one that asks, once it's saved.
    */
+  readonly showsAnswerFor?: (tool: string) => boolean;
   readonly answerToShow?: (
     tool: string,
     input: unknown,
@@ -59,6 +62,7 @@ export interface OwnToolbox {
       readonly userId: string;
       readonly agentId: string | undefined;
       readonly request: string | undefined;
+      readonly onMachine?: true;
       readonly depth: number;
     },
   ) => Promise<unknown>;
@@ -154,9 +158,11 @@ const entries: readonly OwnEntry[] = [
     about: "the queue that gives the owner's plans to workers, task by task",
     icon: "checklist",
     readsShow:
-      "the tasks of the Linear projects you picked, also while Linear is off",
+      "tasks in the projects you picked and comments from your Linear, also while Linear is off",
     writesChange:
-      "what waits for you in Approvals, and for a worker its own plan in your Linear",
+      "what waits for you in Approvals, task comments in Linear, and for a worker its own plan",
+    showsAnswerFor: (tool) => tool === LIST_COMMENTS,
+    answerToShow: (...call) => taskCommentsAnswer(...call),
     tools: () => taskTools,
   },
   {
