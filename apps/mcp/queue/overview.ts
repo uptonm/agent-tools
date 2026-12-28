@@ -3,7 +3,6 @@ import { type AgentIdentity, agentIdentities } from "../db/agent-profiles";
 import { readPause } from "../db/pause";
 import {
   type Approved,
-  approvals,
   changeSettings,
   type Done,
   doneByPlan,
@@ -24,6 +23,7 @@ import {
 } from "../db/queue";
 import { waitingAbout } from "../decisions/ask";
 import { workerPlaces } from "../machines/worker-machines";
+import { traceOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
 import {
@@ -403,7 +403,10 @@ export async function overview(userId: string) {
     capacityByMachine,
   ] = await Promise.all([
     readPause(userId).then((since) => since !== undefined),
-    orNothing(planLines(userId, inputs)),
+    planLines(userId, inputs).catch((error) => {
+      console.warn("Could not read the dispatch order.", traceOf(error));
+      return undefined;
+    }),
     inputs,
     runRead,
     orNothing(finishedPlans(userId, settings.projects, done, now)),
