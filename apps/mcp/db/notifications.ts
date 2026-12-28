@@ -38,16 +38,15 @@ type Key = { userId: string; id: string };
 const labelOf = ({ userId, id }: Key) => `${userId}/notification/${id}`;
 const one = ({ userId, id }: Key) =>
   and(eq(notifications.userId, userId), eq(notifications.id, id));
-
 export async function startNotification(
   key: Key,
   reason: NotificationReason,
   content: Content,
-): Promise<void> {
+): Promise<boolean> {
   const requestId = z
     .uuid()
     .safeParse(content.path.match(/^\/approvals\/([^/]+)$/)?.[1]).data;
-  await db()
+  const rows = await db()
     .insert(notifications)
     .values({
       ...key,
@@ -63,7 +62,9 @@ export async function startNotification(
         ...(content.model && { model: content.model }),
       }),
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning({ id: notifications.id });
+  return rows.length === 1;
 }
 
 export async function finishNotification(

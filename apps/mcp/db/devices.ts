@@ -205,6 +205,17 @@ const reachable = (userId: string) =>
     isNotNull(devices.encryptedSubscription),
   );
 
+export async function isReachable(
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  const [row] = await db()
+    .select({ id: devices.id })
+    .from(devices)
+    .where(and(eq(devices.id, id), reachable(userId)));
+  return !!row;
+}
+
 /** Every device that is on, without counting anything. */
 export async function listTargets(userId: string): Promise<Target[]> {
   const rows = await db()
@@ -287,18 +298,22 @@ export async function recordFailure(
     wasCounted,
     wasSilent,
     isMessage,
+    wasSkipped = false,
   }: {
     hasEnded: boolean;
     wasCounted: boolean;
     wasSilent: boolean;
     isMessage: boolean;
+    wasSkipped?: boolean;
   },
 ): Promise<void> {
   await db()
     .update(devices)
     .set({
-      failures: sql`${devices.failures} + 1`,
-      failedSince: sql`coalesce(${devices.failedSince}, now())`,
+      ...(!wasSkipped && {
+        failures: sql`${devices.failures} + 1`,
+        failedSince: sql`coalesce(${devices.failedSince}, now())`,
+      }),
       ...(wasCounted && { unseen: sql`greatest(${devices.unseen} - 1, 0)` }),
       ...(wasCounted && !wasSilent && { [soundOf(isMessage)]: null }),
       ...(hasEnded && { encryptedSubscription: null }),

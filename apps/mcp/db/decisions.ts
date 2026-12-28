@@ -33,6 +33,7 @@ import {
 } from "./schema/decisions";
 import { machines } from "./schema/machines";
 import { messagesToOwner } from "./schema/messages";
+import { type NotificationReason, notifications } from "./schema/notifications";
 import { queueSettings, runs, tasks } from "./schema/queue";
 import { suggestions } from "./schema/suggestions";
 
@@ -85,6 +86,80 @@ export async function readDecisionState(userId: string, id: string) {
     })
     .from(decisions)
     .where(and(eq(decisions.userId, userId), eq(decisions.id, id)));
+  return row;
+}
+
+const waitingDecision = and(
+  eq(decisions.status, "waiting"),
+  or(isNull(decisions.endsAt), sql`${decisions.endsAt} > now()`),
+);
+
+/** Both kinds of request share the Approvals page. */
+export async function notificationRequestExists(
+  userId: string,
+  id: string,
+  { waiting = false } = {},
+) {
+  const [requests, choices] = await Promise.all([
+    db()
+      .select({ id: approvals.id })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.userId, userId),
+          eq(approvals.id, id),
+          waiting ? eq(statusNow, "waiting") : undefined,
+        ),
+      ),
+    db()
+      .select({ id: decisions.id })
+      .from(decisions)
+      .where(
+        and(
+          eq(decisions.userId, userId),
+          eq(decisions.id, id),
+          waiting ? waitingDecision : undefined,
+        ),
+      ),
+  ]);
+  return requests.length > 0 || choices.length > 0;
+}
+
+/** Only the newest still-waiting request of a burst sends, including across app instances. */
+export async function latestNotification(
+  userId: string,
+  reason: NotificationReason,
+) {
+  const [row] = await db()
+    .select({
+      id: notifications.id,
+      count: sql<number>`count(*) over ()`.mapWith(Number),
+    })
+    .from(notifications)
+    .leftJoin(
+      approvals,
+      and(
+        eq(approvals.userId, userId),
+        eq(approvals.id, notifications.requestId),
+      ),
+    )
+    .leftJoin(
+      decisions,
+      and(
+        eq(decisions.userId, userId),
+        eq(decisions.id, notifications.requestId),
+      ),
+    )
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        eq(notifications.reason, reason),
+        or(eq(statusNow, "waiting"), waitingDecision),
+        sql`${notifications.createdAt} > now() - interval '1 minute'`,
+      ),
+    )
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
+    .limit(1);
   return row;
 }
 

@@ -14,7 +14,6 @@ import {
   startTry,
 } from "../db/decisions";
 import type { DecisionStatus } from "../db/schema/decisions";
-import { notify } from "../notify/notify";
 import { note } from "../server/note";
 import { traceOf } from "../server/trace";
 import { linkToGitHub } from "./ending";
@@ -130,30 +129,19 @@ async function end(
 }
 
 /**
- * After the last try. From now on it waits for the owner again, and when they
- * aren't here, they hear about it. One that they dropped ends anyway: they
+ * After the last try, it waits again in Approvals. One that they dropped ends anyway: they
  * have decided that already, and would never get rid of it.
  */
 async function giveUp(
   decision: Decision,
   problem: Problem,
-  isOwnerHere: boolean,
 ): Promise<DecisionStatus> {
-  const { userId, id, kind, title, saved } = decision;
+  const { id, kind, saved } = decision;
   if (saved?.answer === "drop") {
     console.error(`A ${kind} is dropped, and \`dropped\` failed: ${id}`);
     return end(decision);
   }
   if (!(await markStuck(decision, problem))) return statusNow(decision);
-  if (!isOwnerHere) {
-    notify(userId, async () => ({
-      reason: "approval",
-      title: "This didn't finish",
-      // An agent's words in it are in quotes.
-      text: title,
-      path: `/approvals/${id}`,
-    }));
-  }
   return "stuck";
 }
 
@@ -163,7 +151,7 @@ async function giveUp(
  */
 export async function carryOut(
   before: Pick<Decision, "userId" | "id" | "kind">,
-  { now, isOwnerHere }: { now: Date; isOwnerHere: boolean },
+  now: Date,
 ): Promise<DecisionStatus> {
   const kind = kindOf(before);
   if (!kind) return statusNow(before);
@@ -180,7 +168,7 @@ export async function carryOut(
   // waits for that: it can take 4 seconds, and never throws.
   if (decision.nextTryAt) waitUntil(somethingIsDue(decision.nextTryAt));
   if (decision.tries > MOST_TRIES) {
-    return giveUp(decision, BROKE_OFF, isOwnerHere);
+    return giveUp(decision, BROKE_OFF);
   }
   let ending: Ending | undefined;
   try {
@@ -192,7 +180,7 @@ export async function carryOut(
     }
     const problem = problemOf(error, `A ${decision.kind}`);
     if (error instanceof NotAgain || decision.tries === MOST_TRIES) {
-      return giveUp(decision, problem, isOwnerHere);
+      return giveUp(decision, problem);
     }
     await noteProblem(decision, problem);
     return "answered";
@@ -214,7 +202,7 @@ export async function runDue(now: Date): Promise<void> {
           decision.status === "answered" ||
           (await endUnanswered(decision, now))
         ) {
-          await carryOut(decision, { now, isOwnerHere: false });
+          await carryOut(decision, now);
         }
       } catch (error) {
         console.error(`A ${decision.kind} failed: ${traceOf(error)}`);
