@@ -6,6 +6,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 27, 2026
 
+- **Line up connected services on Home Connection** ([UPT-466](https://linear.app/uptonm/issue/UPT-466)). Mike repeated the phone alignment condition from the December 26 approval and asked to check desktop too. The [connection path](specs/home-connection.md#connection-path) keeps the service icons, names, and response times aligned at both sizes.
 - **Give each page one main workspace**. Keep navigation and headers aligned, put a useful second pane beside the main surface and use dividers inside it. On a phone, one Menu opens all destinations. Compact tabs underline the current view. See [navigation](specs/agent-identities.md#finding-your-way).
 - **Keep the task list in sight.** On a phone, pull down to reveal search and expand Now above the tasks. Hide projects without matching tasks and link each task to its individual approvals. This replaces the separate phone view for Now. See [Tasks](specs/tasks.md#what-you-open-it-for).
 - **Edit one permission at a time from either direction.** The same editor in Agents and Connectors shows all tools without paging, with access bars for the service and each category. See [tool permissions](specs/all-api-tools.md#off-until-you-turn-one-on).
