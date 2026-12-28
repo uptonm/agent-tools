@@ -31,7 +31,7 @@ const snapshot: Snapshot = {
 const plan = {
   provider: "codex",
   instanceLabel: "Instance 1",
-  checkedAt: snapshot.readAt,
+  checkedAt: "2020-12-27T12:00:00Z",
   windows: [{ kind: "weekly", remainingPercent: 62 }],
 };
 let available = true;
@@ -80,7 +80,7 @@ const get = async (input: object) => {
 test("Usage tool and page show the same limits, stale spend and token breakdown", async () => {
   const output = await get({ days: 7 });
   expect(output).toMatchObject({
-    limits: { status: "available", plans: [plan] },
+    limits: { status: "available", plans: [{ ...plan, stale: true }] },
     spend: {
       status: "stale",
       estimatedCostUsd: 1.25,

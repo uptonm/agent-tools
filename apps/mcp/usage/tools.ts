@@ -1,7 +1,7 @@
 import { defineTool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { readPageUsageHistory } from "./history";
-import { readPageLimits } from "./limits";
+import { planIsStale, readPageLimits } from "./limits";
 import { spendOf } from "./report";
 import type { UsageSelection } from "./selection";
 import { processed, uncached } from "./totals";
@@ -29,10 +29,21 @@ async function getUsage(
     );
   }
   const range = days === 7 ? 7 : 30;
-  const [limits, history] = await Promise.all([
+  const [planLimits, history] = await Promise.all([
     readPageLimits(userId),
     readPageUsageHistory(userId, range),
   ]);
+  const now = Date.now();
+  const limits =
+    planLimits.status === "available"
+      ? {
+          status: planLimits.status,
+          plans: planLimits.plans.map((plan) => ({
+            ...plan,
+            stale: planIsStale(plan, now),
+          })),
+        }
+      : planLimits;
   const selection: UsageSelection = { days: range, provider, model };
   if (history.status === "unavailable")
     return { selection, limits, spend: history };
