@@ -35,6 +35,12 @@ export const APPROVAL_RESULT_TOOL = "get_approval_result";
 export const DISPATCH = "tasks_get_dispatch";
 export const QUEUE_CONTROLS: readonly string[] = [
   DISPATCH,
+  "queue_enqueue",
+  "queue_dequeue",
+  "queue_reorder",
+  "queue_move_to_top",
+  "queue_soft_kill",
+  "queue_hard_kill",
   "queue_update_settings",
   "queue_get_settings",
   "tasks_build_now",

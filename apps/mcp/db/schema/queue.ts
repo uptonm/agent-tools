@@ -85,6 +85,7 @@ export const queueSettings = pgTable("queue_settings", {
   pools: json("pools").$type<ModelPools>(),
   projects: json("projects").$type<readonly Picked[]>().notNull(),
   /** Stable Linear IDs, first to last. Reservations and retries retain their slots. */
+  dequeued: jsonb("dequeued").$type<readonly string[]>(),
   dispatchOrder: jsonb("dispatch_order").$type<readonly string[]>(),
   /** Why the last scheduler pass skipped each waiting issue. */
   skipped: jsonb("skipped").$type<Record<string, string>>(),
@@ -211,6 +212,7 @@ export const runs = pgTable(
     model: text("model").notNull(),
     primaryOnly: boolean("primary_only").notNull().default(false),
     runPausedAt: time("run_paused_at"),
+    afterCheckpoint: text("after_checkpoint").$type<"requeue" | "dequeue">(),
     checkpointAskedAt: time("checkpoint_asked_at"),
     checkpointBranch: text("checkpoint_branch"),
     checkpointCommit: text("checkpoint_commit"),
