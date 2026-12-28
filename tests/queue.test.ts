@@ -1214,8 +1214,9 @@ test("the yes counts for the project, the repo and the texts that the owner saw:
   ).toBe("changed");
   await nothing();
   expect(((await decisionOf(id)).shown.details as PlanToStart).plan).toBe(
-    "Twins",
+    "Twin",
   );
+  expect((await decisionOf(id)).can.yes).toBeFalse();
   Object.assign(project ?? {}, { name: "Twin" });
   // Another text.
   expect(
@@ -1371,10 +1372,11 @@ test("a sign-in pause lets a worker report and the queue start the next task", a
   expect(await app.readPause(OWNER)).toBeUndefined();
 });
 
-test("a text that changes while the plan waits: the press doesn't count, and the owner sees the new one", async () => {
+test("a text that changes while the plan waits: the press doesn't count, and the owner still sees the original", async () => {
   const gate = issue("Fix the gate");
   const id = await app.askToStart(OWNER, OWNERS, launch.id);
   const before = await decisionOf(id);
+  const original = gate.description;
   gate.description = "Take the gate away.";
   expect(
     await app.answer(OWNER, id, before.seen ?? "", { answer: "yes" }),
@@ -1387,9 +1389,8 @@ test("a text that changes while the plan waits: the press doesn't count, and the
   await expect(app.startPlan.yes?.(stale)).rejects.toThrow("has changed since");
   expect((await app.approvals(OWNER)).size).toBe(0);
   const { shown } = await decisionOf(id);
-  expect((shown.details as PlanToStart).tasks[0]?.text).toBe(
-    "Take the gate away.",
-  );
+  expect((shown.details as PlanToStart).tasks[0]?.text).toBe(original ?? "");
+  expect((await decisionOf(id)).can.yes).toBeFalse();
 });
 
 test("a worker only starts with a text that the owner said yes to", async () => {
@@ -1527,6 +1528,7 @@ test("only the owner can lower labels, and both choices hold through edits and r
     is: "no yes",
     labels: { difficulty: "Hard", risk: "Sensitive" },
   });
+  await app.saveSettings(OWNER, { pools: NO_MODELS });
   const lower = await app.askToStart(OWNER, OWNERS, PICKED.id);
   const { shown } = await decisionOf(lower);
   expect((shown.details as PlanToStart).tasks[0]?.labels).toMatchObject({
@@ -1534,7 +1536,6 @@ test("only the owner can lower labels, and both choices hold through edits and r
     risk: "Routine",
     builderPool: "Light",
   });
-  await app.saveSettings(OWNER, { pools: NO_MODELS });
   expect(await say(lower, "yes")).toBe("done");
   task.labels = { nodes: [taskLabels.standard, taskLabels.sensitive] };
   await app.saveSettings(OWNER, { pools: null });
@@ -10827,7 +10828,7 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   ok(await asMuse(ASK, { plan: "Launch" }));
   const [waitingPlan] = await waiting(START_PLAN);
   if (!waitingPlan) throw new Error("No plan to answer.");
-  const { id } = waitingPlan;
+  let { id } = waitingPlan;
   const delegate = await addAgent(database, "Akira");
   const grant = (agent: string, setting: Setting) =>
     app.changePermissions(OWNER, agent, { tool: "approvals_answer", setting });
@@ -10857,6 +10858,59 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
     text: expect.stringContaining("changed"),
   });
   expect(await statesOf()).toEqual([]);
+  const previous = await decisionOf(id);
+  expect(previous.can.yes).toBeFalse();
+  const tool = "approvals_update";
+  const input = {
+    id,
+    seen: (await toldOf(id)).seen,
+    reason: "Correct the hinge",
+    confirm: true,
+  };
+  expect((await asMuse(tool, input)).ok).toBeFalse();
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  expect((await asMuse(tool, { ...input, seen: own.seen })).ok).toBeFalse();
+  const attempts = await Promise.all([
+    asMuse(tool, input),
+    asMuse(tool, input),
+  ]);
+  expect(attempts.filter((one) => one.ok)).toHaveLength(1);
+  await settle();
+  expect(titles.filter((t) => t === "Replacement plan to start")).toHaveLength(
+    1,
+  );
+  const old = await decisionOf(id);
+  expect(old.status).toBe("withdrawn");
+  expect(old.shown.details).toEqual(previous.shown.details);
+  expect(
+    await app.answer(OWNER, id, previous.seen ?? "", { answer: "yes" }),
+  ).toBe("withdrawn");
+  expect(await statesOf()).toEqual([]);
+  const [replacement] = await waiting(START_PLAN);
+  if (!replacement) throw new Error("Missing replacement");
+  expect(old.ending?.withdrawal?.supersededBy).toBe(replacement.id);
+  const { notificationDecisionState } = await import(
+    "../apps/mcp/decisions/look"
+  );
+  expect(await notificationDecisionState(OWNER, id)).toMatchObject({
+    superseded: true,
+    waiting: false,
+    answered: false,
+    withdrawn: false,
+  });
+  await app.changePermissions(OWNER, muse, {
+    tool: "approvals_withdraw",
+    setting: "allow",
+  });
+  expect((await asMuse("approvals_withdraw", input)).ok).toBeFalse();
+  expect(await press(delegate, input.seen)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("changed"),
+  });
+  expect((await decisionOf(replacement.id)).shown.details).toMatchObject({
+    supersedes: id,
+  });
+  id = replacement.id;
   const fresh = await toldOf(id, delegate);
   expect(fresh.offered).toMatchObject({ yes: true, no: true, answer: false });
   expect(
@@ -10868,7 +10922,7 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
     isError: true,
     text: expect.stringContaining("isn't offered"),
   });
-  expect(await waiting(START_PLAN)).toEqual([waitingPlan]);
+  expect(await waiting(START_PLAN)).toEqual([replacement]);
   expect(await statesOf()).toEqual([]);
   expect((await press(delegate, fresh.seen)).isError).toBeFalsy();
   await settle();
@@ -12553,4 +12607,115 @@ test("proxy controls on Ask cannot be granted by a delegated approver", async ()
   expect(errorOf(await asMuse("queue_update_settings", { workers: 4 }))).toBe(
     "approval_required",
   );
+});
+
+test("a replacement keeps the brief, rejects foreign callers and races a denial for one revision", async () => {
+  issue("Original task");
+  ok(await asMuse(ASK, { plan: "Launch", reason: "Check the gate" }));
+  const [pending] = await waiting(START_PLAN);
+  if (!pending) throw new Error("Missing plan");
+  const { id } = pending;
+  const tool = "approvals_update";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const input = {
+    id,
+    seen: (await toldOf(id)).seen,
+    reason: "Include the latch",
+    confirm: true,
+  };
+  expect((await asMuse(tool, input)).ok).toBeFalse();
+  issue("New latch");
+  const old = await decisionOf(id);
+  expect((old.shown.details as PlanToStart).tasks).toHaveLength(1);
+  expect(old.can.yes).toBeFalse();
+  input.seen = (await toldOf(id)).seen;
+  const other = await addAgent(database, "Other");
+  await app.changePermissions(OWNER, other, { tool, setting: "allow" });
+  const agent = await app.findAgent(OWNER, other);
+  if (!agent) throw new Error("Missing agent");
+  expect((await app.callTool(agent, "mcp", tool, input)).ok).toBeFalse();
+  const lock = await database.connect();
+  await lock.query("begin");
+  await lock.query("select id from decisions where id=$1 for update", [id]);
+  const both = Promise.all([
+    asMuse(tool, input),
+    app.answer(OWNER, id, old.seen ?? "", { answer: "no" }),
+  ]);
+  try {
+    await locked(2);
+  } finally {
+    await lock.query("commit");
+    lock.release();
+  }
+  const [update, answer] = await both;
+  await settle();
+  const remaining = await waiting(START_PLAN);
+  const original = await decisionOf(id);
+  expect((await asMuse(tool, input)).ok).toBeFalse();
+  expect(titles.filter((t) => t === "Replacement plan to start")).toHaveLength(
+    update.ok ? 1 : 0,
+  );
+  if (update.ok) {
+    expect(answer).toBe("withdrawn");
+    expect(original.saved).toBeUndefined();
+    expect(remaining).toHaveLength(1);
+    const next = await decisionOf(remaining[0]?.id);
+    expect(next.shown.details).toMatchObject({
+      brief: { reason: "Check the gate" },
+      supersedes: id,
+    });
+    expect((next.shown.details as PlanToStart).tasks).toHaveLength(2);
+  } else {
+    expect(original.saved?.answer).toBe("no");
+    expect(remaining).toHaveLength(0);
+  }
+  expect((await app.approvals(OWNER)).size).toBe(0);
+});
+
+test("Ask for a replacement binds both reviews and starts neither plan", async () => {
+  const gate = issue("Original gate", {
+    description: "Keep the original hinges.",
+  });
+  ok(await asMuse(ASK, { plan: "Launch", evidence: "Inspection notes" }));
+  const [pending] = await waiting(START_PLAN);
+  if (!pending) throw new Error("Missing plan");
+  const { id } = pending;
+  const tool = "approvals_update";
+  await app.changePermissions(OWNER, muse, { tool, setting: "ask" });
+  const request = async () => {
+    const input = {
+      id,
+      seen: (await toldOf(id)).seen,
+      reason: "Correct the gate",
+      confirm: true,
+    };
+    const call = requestIn(await asMuse(tool, input));
+    const saved = await app.readRequest(OWNER, call);
+    const shown = saved && (await app.requests.describeRequest(saved));
+    expect(shown?.preview).toContain("Keep the original hinges.");
+    expect(shown?.preview).toContain(gate.description ?? "");
+    return () => app.requests.approve(OWNER, call, shown?.seen ?? "");
+  };
+  gate.description = "Replace both hinges.";
+  const stale = await request();
+  gate.description = "Replace the bottom hinge.";
+  await expect(stale()).rejects.toThrow("changed");
+  expect((await decisionOf(id)).status).toBe("waiting");
+  const current = await request();
+  await current();
+  await settle();
+  const old = await decisionOf(id);
+  const next = await decisionOf(old.ending?.withdrawal?.supersededBy);
+  expect(next.shown.details).toMatchObject({
+    supersedes: id,
+    brief: { evidence: "Inspection notes" },
+    tasks: [expect.objectContaining({ text: gate.description })],
+  });
+  expect((old.shown.details as PlanToStart).tasks[0]?.text).toBe(
+    "Keep the original hinges.",
+  );
+  expect(titles.filter((t) => t === "Replacement plan to start")).toHaveLength(
+    1,
+  );
+  expect((await app.approvals(OWNER)).size).toBe(0);
 });

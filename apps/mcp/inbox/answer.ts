@@ -58,6 +58,7 @@ async function readExact(userId: string, input: AnswerInput, agentId: string) {
   const found = await approvalToAnswer(userId, input.id);
   if (!found?.seen) return noLongerWaiting(userId, input.id);
   await checkAsker(found, agentId);
+  if (found.source === "decision" && found.seen !== input.seen) throw changed();
   const item = checkedAnswer(found, input);
   if ((item.source !== "call" || item.denies) && found.seen !== input.seen) {
     throw changed();
@@ -66,10 +67,10 @@ async function readExact(userId: string, input: AnswerInput, agentId: string) {
 }
 
 async function noLongerWaiting(userId: string, id: string): Promise<never> {
-  if (
+  const retired =
     z.uuid().safeParse(id).success &&
-    (await findRecorded(userId, id, ["start-plan"], "withdrawn"))
-  )
+    (await findRecorded(userId, id, ["start-plan"], "withdrawn"));
+  if (retired && !retired.ending?.withdrawal?.supersededBy)
     throw new ToolError("invalid_input", "Already withdrawn.");
   throw changed();
 }

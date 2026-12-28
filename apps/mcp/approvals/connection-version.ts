@@ -1,6 +1,10 @@
 import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
-import { NOTIFICATIONS, personalMetadata } from "../db/github-personal";
+import {
+  NOTIFICATIONS,
+  personalMetadata,
+  personalTokenExpired,
+} from "../db/github-personal";
 import { listSavedFields } from "../db/key-store";
 import { TASK_COMMENT_TOOLS } from "../queue/tool-names";
 
@@ -38,7 +42,7 @@ export async function notificationsVersion(
     personalMetadata(userId),
   ]);
   const version =
-    metadata?.expiry && Date.parse(metadata.expiry) > Date.now()
+    metadata && !personalTokenExpired(metadata.expiry)
       ? metadata.version
       : undefined;
   return {

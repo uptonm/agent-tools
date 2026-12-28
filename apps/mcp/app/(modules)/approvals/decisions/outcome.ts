@@ -45,6 +45,12 @@ export function outcomeOf(decision: Decision): Outcome {
   const { status, saved, ending } = decision;
   switch (status) {
     case "withdrawn":
+      if (ending?.withdrawal?.supersededBy)
+        return {
+          short: "Superseded",
+          text: "Superseded. The plan didn’t start.",
+          tone: "neutral",
+        };
       return {
         short: "Withdrawn",
         text: "Withdrawn. The plan didn’t start.",

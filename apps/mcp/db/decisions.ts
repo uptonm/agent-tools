@@ -39,9 +39,9 @@ import { suggestions } from "./schema/suggestions";
 const DAYS_LISTED = 30;
 
 export async function withdrawnIds(userId: string, ids: string[]) {
-  if (!ids.length) return new Set<string>();
+  if (!ids.length) return new Map<string, boolean>();
   const rows = await db()
-    .select({ id: decisions.id })
+    .select({ id: decisions.id, successor: decisions.supersededBy })
     .from(decisions)
     .where(
       and(
@@ -50,7 +50,7 @@ export async function withdrawnIds(userId: string, ids: string[]) {
         eq(decisions.status, "withdrawn"),
       ),
     );
-  return new Set(rows.map((row) => row.id));
+  return new Map(rows.map((row) => [row.id, row.successor !== null]));
 }
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -78,6 +78,7 @@ export async function readDecisionState(userId: string, id: string) {
   const [row] = await db()
     .select({
       status: decisions.status,
+      successor: decisions.supersededBy,
       endsAt: decisions.endsAt,
       answer: decisions.answer,
     })
@@ -114,6 +115,7 @@ export interface Problem {
 
 /** How an answer ended, if its kind had something to say about that. */
 export interface Withdrawal {
+  supersededBy?: string;
   reason: string;
   seen: string;
   actor?: {
@@ -369,6 +371,7 @@ interface ToSave {
   readonly endsAt?: Date | undefined;
   readonly askedBy?: AskedBy | undefined;
   readonly context?: unknown;
+  readonly supersedes?: string;
 }
 
 /**
@@ -390,9 +393,10 @@ export const saveDecision = (
 export async function saveDecisionIn(
   transaction: Transaction,
   userId: string,
-  { kind, about, title, endsAt, askedBy, context }: ToSave,
+  { kind, about, title, endsAt, askedBy, context, supersedes }: ToSave,
+  id = randomUUID(),
 ): Promise<{ id: string; isNew: boolean }> {
-  const row = { id: randomUUID(), userId, kind, about };
+  const row = { id, userId, kind, about };
   const encryptedTitle = seal(key(), labelOf(row, "title"), title);
   const encryptedContext =
     context === undefined
@@ -418,6 +422,7 @@ export async function saveDecisionIn(
           ...row,
           encryptedTitle,
           encryptedContext,
+          supersedes: supersedes ?? null,
           askedBy: askedBy ?? null,
         },
         endsAt: endsAt ?? null,
@@ -765,14 +770,16 @@ export async function withdrawPlan(
   shown: unknown,
   withdrawal: Withdrawal,
   check?: SaveDelegation,
+  replacement?: { id: ReturnType<typeof randomUUID>; context: unknown },
 ) {
   return db().transaction(async (transaction) => {
     if (check) await check(transaction);
-    return move(
+    const moved = await move(
       decision,
       "waiting",
       {
         status: "withdrawn",
+        supersededBy: replacement?.id ?? null,
         encryptedContext: seal(
           key(),
           labelOf(decision, "context"),
@@ -781,7 +788,10 @@ export async function withdrawPlan(
         encryptedEnding: seal(
           key(),
           labelOf(decision, "ending"),
-          JSON.stringify({ line: "Withdrawn", withdrawal }),
+          JSON.stringify({
+            line: replacement ? "Superseded" : "Withdrawn",
+            withdrawal: { ...withdrawal, supersededBy: replacement?.id },
+          }),
         ),
       },
       and(
@@ -796,6 +806,24 @@ export async function withdrawPlan(
       ),
       transaction,
     );
+    if (moved && replacement) {
+      const saved = await saveDecisionIn(
+        transaction,
+        decision.userId,
+        {
+          kind: decision.kind,
+          about: decision.about,
+          title: decision.title,
+          askedBy: decision.askedBy,
+          context: replacement.context,
+          supersedes: decision.id,
+        },
+        replacement.id,
+      );
+      if (!saved.isNew)
+        throw new Error("A different plan request already waits.");
+    }
+    return moved;
   });
 }
 
@@ -1064,6 +1092,7 @@ export async function tidyDecisions(): Promise<void> {
     .delete(decisions)
     .where(
       and(
+        isNull(decisions.supersedes),
         inArray(decisions.status, [
           "done",
           "dropped",

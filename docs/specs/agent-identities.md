@@ -41,7 +41,7 @@ The site can show a page's title and loading state while the server gets its dat
 - **After sign-in**, open the service under Agents or the agent under Connectors. Both show the same effective settings. On an agent’s page, opening one service closes the previous one, including during search. Choose Off, Ask or Allow on one tool to save immediately. **Reset** restores its inherited setting. Neither editor changes a whole column or group in one press.
 - **Effective access** counts tools on Allow, Ask and Off. Smaller bars give the same breakdown for each service and category. An all-Off section opens like any other. Search reveals matching tools across the catalog, including tools that are off.
 
-GitHub tool listings show the agent’s effective access and the credential state separately. GitHub App tools use the installation. The repository notifications read uses an optional classic personal access token on repositories switched on in Agent Tools. Saving the token leaves the agent’s settings as they were. A saved token stays unchecked until the read succeeds, and a refusal shows what GitHub or Agent Tools blocked. Connectors shows partial availability when the installation works and the notifications route is blocked or unchecked.
+GitHub tool listings show the agent’s effective access and the credential state separately. GitHub App tools use the installation. The repository notifications read uses an optional classic personal access token on repositories switched on in Agent Tools. The expiry date is optional. Saving the token leaves the agent’s settings as they were. A saved token stays unchecked until the read succeeds, and a refusal shows what GitHub or Agent Tools blocked. Connectors shows partial availability when the installation works and the notifications route is blocked or unchecked.
 
 ### An agent's own profile and access
 
@@ -143,23 +143,25 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 
 ## An agent that reads Approvals
 
-One of your agents can look after the others for you, such as Akira, which checks every hour what waits. Approvals has two Reads tools and three Writes tools.
+One of your agents can look after the others for you, such as Akira, which checks every hour what waits. Approvals has two Reads tools and four Writes tools.
 
 | Tool | What the agent gets |
 | --- | --- |
 | `approvals_list_pending` | Everything that waits for you: access requests, calls on Ask, plans to start, workers' questions, agents' tasks and questions, suggested changes to specs, specs that you haven't accepted, and what the queue needs you for. Each with who asked, what it is in plain words, since when it waits, and its link |
 | `approvals_get_approval` | One of them in full, such as the exact call or a plan with the text of each task. `seen` identifies that version |
 | `approvals_answer` | Answer one waiting item for you using its ID, version and an offered answer |
+| `approvals_update` | Replace its own waiting plan request after the tasks or execution settings change |
 | `approvals_withdraw` | Take back its own waiting request to start a plan |
 | `approvals_withdraw_for_owner` | Ask you each time to take back another agent’s waiting plan request |
 
-- **They start on Off** for every agent and in the presets that come with Agent Tools. You grant each tool from an agent's page. Changing a column alone leaves all five Off.
+- **They start on Off** for every agent and in the presets that come with Agent Tools. You grant each tool from an agent's page. Changing a column alone leaves all six Off.
 - **It reads others' words that you haven't approved,** also where its own Reads are off: a mail that another agent wants to send, or a spec that somebody pushed. The row says so. They're marked as data, and that's no protection. So give it to an agent that may do little by itself.
 - **It gets no more than you see:** of a secret only its length, and of a file only its size. An agent with `approvals_answer` on Ask or Allow also gets what your page would show before a yes. That includes what's there now and the exact words the requester would get from an approved read.
 - **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
 - **Until your yes, the agent hears only that it waits.** That's the same for something that waits, something that doesn't, and something too long to read. Your page says when there's nothing to say yes to, and then you can only deny it.
 - **The list says what you have to decide:** what a call would change, the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
 - **An agent can answer for you if you give it `approvals_answer`.** Only you can answer ongoing access requests or authorize publishing a spec draft. On Ask, you see the proposed answer and the exact item before you decide. On Allow, the agent can confirm an offered answer for that item. A worker question takes a written reply. A plan start takes a yes or no. The read shows which choices are offered. **Always allow** also needs your approval of that exact proposed answer in Agent Tools, and the target must still offer it. Only you can grant or approve use of the answer tool and decide requests that require the owner's own approval, such as provisioning an artifact token.
+- **A new plan request keeps the tasks and settings it showed at the start.** If they change, you can still read the original but can’t start it. The requesting agent can use `approvals_update` with the latest ID, `seen`, a reason and confirmation. It needs its own sign-in, just as for withdrawal. You get one new request with the current eligible tasks and the same brief. Each request links to the other. Only a fresh approval can start the replacement.
 - **You can withdraw a waiting plan request.** Give a reason on the plan page. Agents use the exact ID and `seen` from the read, a reason and confirmation. Only you can authorize a withdrawal on another agent’s behalf. Machine sign-ins can be shared by workers, so neither withdrawal tool accepts them. A changed plan needs a fresh look. If an answer wins the race, it stands.
 - **A withdrawal starts nothing.** A later request gets a new ID. Decided, Activity and the notification log show the withdrawal. A notification already on a device may stay there, and its link shows the result. The encrypted record keeps the plan as shown, who withdrew it and why beyond routine cleanup.
 - **An agent cannot answer what it asked for itself.** The check uses the saved agent identity. A plan whose requester was never recorded needs your own answer. A worker cannot give a task it tried and failed two more tries.

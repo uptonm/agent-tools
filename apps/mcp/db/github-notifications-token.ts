@@ -1,6 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
-import { personalMetadata, tokenLabel } from "./github-personal";
+import {
+  personalMetadata,
+  personalTokenExpired,
+  tokenLabel,
+} from "./github-personal";
 import { githubPersonalTokens as tokens } from "./schema/connections";
 import { openValues } from "./sealed-values";
 
@@ -11,8 +15,7 @@ export async function readNotificationsToken(userId: string, version: string) {
   if (
     !metadata ||
     metadata.version !== version ||
-    !metadata.expiry ||
-    Date.parse(metadata.expiry) <= Date.now()
+    personalTokenExpired(metadata.expiry)
   )
     return;
   const [row] = await db()
