@@ -185,7 +185,8 @@ async function session(
         .waitFor({ state: "hidden", timeout: 25000 });
     }
     await page
-      .getByRole("button", { name: /^(Refresh|Refreshing)$/ })
+      .getByRole("button", { name: "Refresh", exact: true })
+      .and(page.locator("button:not([aria-disabled=true])"))
       .first()
       .waitFor();
     return page;

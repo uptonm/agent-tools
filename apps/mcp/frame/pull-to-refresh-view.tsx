@@ -37,7 +37,7 @@ export interface RefreshControl {
 }
 
 const ManualRefresh = createContext<
-  (RefreshControl & { busy: boolean }) | null
+  (RefreshControl & { busy: boolean; disabled: boolean }) | null
 >(null);
 
 export function RefreshButton() {
@@ -49,7 +49,7 @@ export function RefreshButton() {
       variant="ghost"
       icon="refresh"
       label={control.busy ? "Refreshing" : "Refresh"}
-      aria-disabled={control.busy || undefined}
+      aria-disabled={control.disabled || undefined}
       onClick={control.refresh}
     />
   );
@@ -71,6 +71,7 @@ export function PullToRefresh({
   const area = useRef<HTMLDivElement>(null);
   const interaction = useRef<ReturnType<typeof pullInteraction>>(null);
   const [view, show] = useState(IDLE);
+  const [connected, setConnected] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Navigation cancels the gesture without remounting page content.
   useLayoutEffect(() => {
     const element = area.current;
@@ -87,6 +88,7 @@ export function PullToRefresh({
     });
     interaction.current = pull;
     const stop = listenForPull(element, pull);
+    setConnected(true);
     return () => {
       interaction.current = null;
       stop();
@@ -98,8 +100,8 @@ export function PullToRefresh({
   const pulling = view.phase === "pulling" || view.phase === "ready";
   const refreshing = view.phase === "refreshing";
   const control = useMemo(
-    () => ({ busy: refreshing, refresh }),
-    [refreshing, refresh],
+    () => ({ busy: refreshing, disabled: !connected || refreshing, refresh }),
+    [connected, refreshing, refresh],
   );
   const settled = view.phase === "idle" && view.announcement;
   const label = refreshing
