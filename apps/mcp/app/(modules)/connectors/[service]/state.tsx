@@ -25,7 +25,9 @@ export async function State({ connector, userId }: Props) {
   return missingGrants(inspection).length > 0 ? (
     <StateBadge tone="danger">Needs reauthorization</StateBadge>
   ) : hasPartialAvailability(inspection) ? (
-    <StateBadge tone="warning">Partially available</StateBadge>
+    <StateBadge tone="warning">
+      Partially available · Repository notifications blocked
+    </StateBadge>
   ) : (
     <CheckState connector={connector} result={inspection.result} />
   );

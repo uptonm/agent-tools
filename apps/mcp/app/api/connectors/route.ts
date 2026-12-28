@@ -22,7 +22,7 @@ export async function GET(request: Request): Promise<Response> {
         service: connector.service,
         status,
         ...(status.ok &&
-          personal.state !== "usable" && { availability: "partial" }),
+          personal.state === "blocked" && { availability: "partial" }),
         githubCredentials: [appCredential(status.ok, status.ok), personal],
       };
     }),

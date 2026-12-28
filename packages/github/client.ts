@@ -769,26 +769,76 @@ export async function verifyPersonalToken(
   );
   const required = GITHUB_PAT_SCOPES.split(", ");
   const missing = required.filter((scope) => !grants.has(scope));
+  const extra = [...grants].filter((scope) => !required.includes(scope));
+  // Only echo known scope names. A response header could contain the token.
+  const known = new Set([
+    "repo:status",
+    "repo_deployment",
+    "public_repo",
+    "repo:invite",
+    "security_events",
+    "workflow",
+    "admin:org",
+    "write:org",
+    "read:org",
+    "manage_runners:org",
+    "admin:public_key",
+    "write:public_key",
+    "read:public_key",
+    "admin:repo_hook",
+    "write:repo_hook",
+    "read:repo_hook",
+    "admin:org_hook",
+    "gist",
+    "read:user",
+    "user:email",
+    "user:follow",
+    "delete_repo",
+    "write:discussion",
+    "read:discussion",
+    "admin:enterprise",
+    "manage_runners:enterprise",
+    "manage_billing:enterprise",
+    "read:enterprise",
+    "scim:enterprise",
+    "audit_log",
+    "read:audit_log",
+    "codespace:secrets",
+    "copilot",
+    "manage_billing:copilot",
+    "read:project",
+    "admin:gpg_key",
+    "write:gpg_key",
+    "read:gpg_key",
+    "admin:ssh_signing_key",
+    "write:ssh_signing_key",
+    "read:ssh_signing_key",
+    "network_configurations",
+    "notifications:read",
+    "models:read",
+    "read:network_configurations",
+  ]);
+  const problems = [];
   if (missing.length)
-    return `In Tokens (classic), select ${missing.join(", ")}.`;
-  if (grants.size !== required.length)
-    return "Select only the listed scopes in Tokens (classic).";
+    problems.push(`In Tokens (classic), select ${missing.join(", ")}.`);
+  if (extra.length)
+    problems.push(
+      extra.every((scope) => known.has(scope))
+        ? `In Tokens (classic), deselect ${extra.join(", ")}.`
+        : "Remove extra scopes. Select only the listed scopes in Tokens (classic).",
+    );
+  if (problems.length) return problems.join(" ");
 
   const raw = response.headers.get("github-authentication-token-expiration");
-  const timestamp = raw?.replace(
+  if (raw === null) return { expiry: null, scopes: GITHUB_PAT_SCOPES };
+  const timestamp = raw.replace(
     /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/,
     "$1T$2Z",
   );
-  const expiry = z.iso.datetime().safeParse(timestamp);
-  const now = Date.now();
-  if (
-    !expiry.success ||
-    !(
-      Date.parse(expiry.data) > now &&
-      Date.parse(expiry.data) <= now + 30 * 86400000
-    )
-  )
-    return "Choose a token that expires within the next 30 days.";
+  const expiry = z.iso.datetime({ offset: true }).safeParse(timestamp);
+  if (!expiry.success || !Number.isFinite(Date.parse(expiry.data)))
+    return "GitHub returned an invalid token expiration date.";
+  if (Date.parse(expiry.data) <= Date.now()) return "The token has expired.";
   return {
     expiry: new Date(expiry.data).toISOString(),
     scopes: GITHUB_PAT_SCOPES,

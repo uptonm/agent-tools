@@ -1425,6 +1425,26 @@ export async function fillWithData(place: Place) {
   await answerExample(place);
   await activityExample(place, hasMachines);
   await copySpecs(place);
+  // A token saved before verification. Replace it against the fake GitHub to see no expiry.
+  place.stack.github.personal.omitExpiry = true;
+  const key = Buffer.from(place.stack.env.KEY_ENCRYPTION_KEY, "base64");
+  const version = "sample";
+  await insert(place, "github_personal_tokens", [
+    {
+      user_id: OWNER,
+      version,
+      encrypted_token: seal(
+        key,
+        `${OWNER}/github/personalToken/${version}`,
+        JSON.stringify({ token: "sample" }),
+      ),
+      encrypted_metadata: seal(
+        key,
+        `${OWNER}/github/personalMetadata/${version}`,
+        JSON.stringify({ name: "Agent Tools dual auth", length: "6" }),
+      ),
+    },
+  ]);
   await specProposal(place);
   await seenAsBefore(place);
   // Change the profiles after the records and notifications were made.

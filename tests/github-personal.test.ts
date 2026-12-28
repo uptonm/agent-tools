@@ -111,7 +111,6 @@ test("personal token versions isolate App settings and invalidate only personal-
       { status: 401 },
       { status: 302 },
       { expiry: "" },
-      { expiry: "2099-01-01T00:00:00Z" },
       { expiry: "2020-01-01T00:00:00Z" },
       { expiry: "2026-02-30" },
       { scopes: "" },
@@ -122,6 +121,10 @@ test("personal token versions isolate App settings and invalidate only personal-
       expect(result).not.toBe(true);
       expect(String(result)).not.toContain("Sentinel");
     }
+    fake.personal.scopes = `${original.scopes}, workflow`;
+    expect(await changePersonalToken(OWNER, first, replacement)).toBe(
+      "In Tokens (classic), deselect workflow.",
+    );
     const scopes = original.scopes.split(", ");
     for (const missing of scopes) {
       fake.personal.scopes = scopes
@@ -134,6 +137,7 @@ test("personal token versions isolate App settings and invalidate only personal-
     Object.assign(fake.personal, original);
     expect(await personalVersion(OWNER)).toBe(first);
     expect((await status(one)).status).toBe("waiting");
+    fake.personal.expiry = "2099-01-01T00:00:00Z";
     // If cancelling the queue fails, the credential write rolls back too.
     await database.query(`create function refuse_cancel() returns trigger language plpgsql as
       $$ begin raise exception 'fixture'; end $$;
@@ -152,6 +156,9 @@ test("personal token versions isolate App settings and invalidate only personal-
     const second = await personalVersion(OWNER);
     if (!second) throw new Error("Missing replacement.");
     expect(await readNotificationsToken(OWNER, second)).toBe(replacement.token);
+    expect((await personalMetadata(OWNER))?.expiry).toBe(
+      "2099-01-01T00:00:00.000Z",
+    );
     expect(await ordinary()).toEqual(before);
     expect(await findAgent(OWNER, agentId)).toEqual(access);
     // Breaking the ciphertext must not break any ordinary read, even metadata.
