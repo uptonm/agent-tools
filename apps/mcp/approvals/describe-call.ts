@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ToolSummary } from "@agent-tools/internal";
+import { SHARE_ARTIFACT } from "../artifacts/metadata";
 import type { FoundTool } from "../calls/run-tool";
 import { type CalledBy, ownContext, toolContext } from "../calls/tool-context";
 import type { SavedRequest } from "../db/approvals";
@@ -63,6 +64,7 @@ const answerToShow = ({ toolbox, tool }: FoundTool) =>
  * something isn't there, or is too long, would already say something about it.
  */
 export const isForOwnerFirst = (found: FoundTool): boolean =>
+  found.tool.name === SHARE_ARTIFACT ||
   answerToShow(found) !== undefined ||
   found.tool.localChangePreview !== undefined;
 

@@ -6,6 +6,7 @@ import {
   WITHDRAW,
   WITHDRAW_FOR_OWNER,
 } from "../approvals/delegation";
+import { SHARE_ARTIFACT } from "../artifacts/metadata";
 import type { AgentCaller } from "../auth/caller";
 import { claimRun, START_PENDING, workerRunFor } from "../db/queue";
 import { callOnHomeBox } from "../home-box/call";
@@ -116,6 +117,7 @@ export async function runTool(
           tool.name === UPDATE ||
           tool.name === WITHDRAW ||
           tool.name === WITHDRAW_FOR_OWNER ||
+          tool.name === SHARE_ARTIFACT ||
           TASK_EDITS.includes(tool.name)) &&
           options?.execution && {
             execution: options.execution,

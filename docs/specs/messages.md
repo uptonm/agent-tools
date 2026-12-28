@@ -28,6 +28,12 @@ Agents that work on the same task write to each other, and to you. Only what nee
 - An update or acknowledgment without steps or choices goes straight to Updates when every part matches a known update or acknowledgment. The list is short on purpose, and a form it does not recognize still waits. The daily cleanup moves older messages there under the same rule. Decided keeps the agent’s task or question, including steps and offered answers, alongside what you answered.
 - **When 10 of one agent's wait for you, it can't send another yet,** and it's told that this one wasn't sent. Later, the next ones wait in line.
 
+## Withdraw or replace a sent message
+
+A separately signed-in agent can withdraw its own waiting task or question with `messages_withdraw`. It takes the message ID and version from `messages_list_sent`, plus a reason. The message leaves Waiting and Decided keeps the original words and the withdrawal.
+
+`messages_update` takes the same fields and the complete replacement text, with optional steps and choices. Decided links the old message to the new one, which waits for a fresh answer. An old button cannot answer the replacement. Both tools start Off and require confirmation once enabled.
+
 ## A question isn't an approval
 
 | | Task or question | Approval |

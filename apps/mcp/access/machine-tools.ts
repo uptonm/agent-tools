@@ -1,4 +1,5 @@
 import type { Tool } from "@agent-tools/internal";
+import { REVOKE_ARTIFACT_SHARE } from "../artifacts/metadata";
 import { QUEUE_CONTROLS, TASK_COMMENT_TOOLS } from "../queue/tool-names";
 
 export const AGENTS_ONLY =
@@ -32,4 +33,4 @@ export const mayMachineCall = ({
   !apiServiceOf(name) &&
   !fromApi &&
   !mostIs &&
-  !(startsOff && effect !== "read");
+  !(startsOff && effect !== "read" && name !== REVOKE_ARTIFACT_SHARE);

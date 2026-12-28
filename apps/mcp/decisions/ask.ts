@@ -59,7 +59,7 @@ export async function askIn(
   };
 }
 
-function toSave({
+export function toSave({
   kind,
   about,
   notice,

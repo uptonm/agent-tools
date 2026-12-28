@@ -379,6 +379,13 @@
       "when": 1798433968959,
       "tag": "0053_empty_lethal_legion",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798437895681,
+      "tag": "0054_artifact_shares",
+      "breakpoints": true
     }
   ]
 }

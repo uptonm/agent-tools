@@ -1,8 +1,8 @@
-import { readDecision, withdrawPlan } from "../db/decisions";
+import { readDecision, retireDecision, withdrawPlan } from "../db/decisions";
 import { LONGEST_SENTENCE } from "./kind";
 import { lookUp } from "./look";
 
-export { withdrawPlan };
+export { retireDecision, withdrawPlan };
 
 export async function planRequest(userId: string, id: string) {
   const row = await readDecision(userId, id);
