@@ -56,6 +56,7 @@
 .overview,
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: var(--space-12);
 }
@@ -63,6 +64,14 @@
 .overview {
   padding: var(--space-12);
   overflow-wrap: anywhere;
+}
+
+.overview > :global(.ls-alert > .ls-grow) {
+  min-width: 0;
+}
+
+.overview :global(.ls-alert .ls-copyfield .val) {
+  white-space: pre-wrap;
 }
 
 .lower {
@@ -75,6 +84,7 @@
 .groups {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-12);
 }
