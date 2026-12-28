@@ -46,13 +46,13 @@ async function connectorRecord(
 
   const partial =
     permissionHints.length > 0 ||
-    (notifications !== undefined && notifications.state !== "usable") ||
+    (notifications !== undefined && notifications.state === "blocked") ||
     (resources !== undefined &&
       (resources.length === 0 ||
         resources.some(
           ({ availability }) => availability === "unavailable_at_last_sync",
         )));
-  let state = "Working";
+  let state = service === "github" ? "App connected" : "Working";
   if (!result || errorCode === "missing_key") state = "Not connected";
   else if (
     missingPermissions.length ||

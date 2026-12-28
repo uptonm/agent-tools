@@ -1,4 +1,6 @@
+import { github } from "@agent-tools/github";
 import { GITHUB_PAT_SCOPES } from "@agent-tools/internal";
+import { loadApi } from "../../../../access/api-catalog";
 import { notificationsCredential } from "../../../../calls/github-credentials";
 import {
   personalMetadata,
@@ -11,10 +13,14 @@ import styles from "./fields-form.module.css";
 import { disconnectPersonal, savePersonal } from "./personal-actions";
 
 export async function PersonalToken({ userId }: { userId: string }) {
-  const [saved, credential] = await Promise.all([
+  const [saved, credential, catalog] = await Promise.all([
     personalMetadata(userId),
     notificationsCredential(userId),
+    loadApi(github),
   ]);
+  const tools = catalog?.tools ?? [];
+  const count = (route: string) =>
+    tools.filter((tool) => tool.apiDetails?.authentication === route).length;
   return (
     <div id="personal-access-token">
       <TitledCard title="Personal access token">
@@ -27,7 +33,14 @@ export async function PersonalToken({ userId }: { userId: string }) {
             Repository notifications, stargazers, subscribers, user Codespaces,
             user Projects, Packages and user billing reports use this token.
             Changes appear on GitHub as yours. Check each agent’s access under
-            Who may use it. Other tools use the GitHub App.
+            Who may use it. A notifications read checks only that request.
+          </p>
+          <p className="ls-help">
+            Of {github.tools.length + tools.length} tools,{" "}
+            {github.tools.length + count("GitHub App installation")} use the
+            GitHub App and {count("Personal access token")} use the personal
+            token. GitHub retired the {count("Retired")} Source Imports tools.
+            No scope can enable them.
           </p>
           {saved && (
             <form
@@ -35,11 +48,13 @@ export async function PersonalToken({ userId }: { userId: string }) {
               className={styles.fields}
             >
               <p>
-                {saved.scopes && saved.expiry ? (
+                {saved.scopes ? (
                   <>
                     Agent Tools dual auth · {saved.length} characters ·{" "}
-                    {personalTokenExpired(saved.expiry) ? "Expired" : "Expires"}{" "}
-                    {saved.expiry} · Verified scopes <code>{saved.scopes}</code>
+                    {saved.expiry === null
+                      ? "No expiry"
+                      : `${personalTokenExpired(saved.expiry) ? "Expired" : "Expires"} ${saved.expiry}`}{" "}
+                    · Verified scopes <code>{saved.scopes}</code>
                   </>
                 ) : (
                   "Replace this token to verify its scopes and expiry."
@@ -55,9 +70,9 @@ export async function PersonalToken({ userId }: { userId: string }) {
           <p>
             In GitHub Settings → Developer settings → Personal access tokens →
             Tokens (classic), choose Generate new token (classic). Enter{" "}
-            <strong>Agent Tools dual auth</strong> in Note, set expiration to 30
-            days or less and select only <code>{GITHUB_PAT_SCOPES}</code>. Paste
-            the token only here. We check the account, scopes and expiry with
+            <strong>Agent Tools dual auth</strong> in Note. Expiration is
+            optional. Select only <code>{GITHUB_PAT_SCOPES}</code>. Paste the
+            token only here. We check the account, scopes and expiry with
             GitHub.
           </p>
           <p className="ls-help">

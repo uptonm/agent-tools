@@ -11,7 +11,11 @@ export function CheckState({
   result: ToolResult;
 }) {
   if (result.ok)
-    return <StatusIndicator tone="success">Working</StatusIndicator>;
+    return (
+      <StatusIndicator tone="success">
+        {connector.service === "github" ? "App connected" : "Working"}
+      </StatusIndicator>
+    );
   const isWaiting = result.error.code === "home_box_offline";
   return (
     <StatusIndicator tone={isWaiting ? "neutral" : "danger"} hollow={isWaiting}>
