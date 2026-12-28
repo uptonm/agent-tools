@@ -302,6 +302,22 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(html).toContain('value="00000000-0000-4000-8000-000000000001"');
 });
 
+test("the task row and queue show the recorded session in one tap", async () => {
+  const href = "https://app.t3.codes/threads/sample-environment/sample-thread";
+  const { html } = await see({
+    ...IN_USE,
+    runs: IN_USE.runs.map((run) => ({
+      ...run,
+      issueId: `linear-id-${run.task.split("-")[1]}`,
+      sessionHref: run.task === "ENG-1" ? href : null,
+    })),
+  });
+  const taskList = section(html, "Tasks list");
+  expect(taskList).toContain(`href="${href}"`);
+  expect(taskList).toContain("No session recorded");
+  expect(section(html, "Builders")).toContain(`href="${href}"`);
+});
+
 test("Now routes a plan-only wait to the same plan review form from every filter", async () => {
   const plan = {
     ...LAUNCH,

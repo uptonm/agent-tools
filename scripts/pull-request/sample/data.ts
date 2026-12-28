@@ -536,6 +536,7 @@ async function activityExample(place: Place, hasMachines: boolean) {
       agent_id: agent,
       issue_id: id(347),
       task: "UPT-347",
+      worker_run: "sample-environment/sample-activity",
       plan: id(352),
       attempt: 1,
       model: "grokBuild/claude-opus-5-6",

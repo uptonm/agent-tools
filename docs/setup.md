@@ -398,18 +398,18 @@ A **default team** is optional, under **Settings** on the same page: the tools u
 
 ## GitHub
 
-GitHub shows every change as the GitHub App’s. One optional read uses your personal access token to list your notifications for a repo you switched on. All other tools use the App. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
+GitHub shows changes made with your personal access token as yours. Other changes appear under the GitHub App. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
 **Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. Pick **Only select repositories**, and only the ones that Agent Tools should work with. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
-**For repository notifications**, keep the GitHub App installation and add an optional personal token. Only `github_api_activity_list_repo_notifications_for_authenticated_user` uses the token, and only for repositories switched on in Agent Tools. All other GitHub tools keep their existing routes. Agent Tools access for each agent is still Off, Ask or Allow.
+**Personal access token.** Keep the installation connected. Repository notifications (including marking them read), stargazers, subscribers, authenticated-user Codespaces, user Projects, organization and user Packages, and user billing reports use this token. The account must match the installation and repository calls require a switched-on repo. Neither credential substitutes for the other. Check existing Ask and Allow settings before adding a token, especially for creating Codespaces and deleting packages.
 
-1. In GitHub, open **Settings → Developer settings → Personal access tokens → Tokens (classic)**. Choose **Generate new token (classic)**. For a token dedicated to repository notifications, select only `notifications`. GitHub has no fine-grained equivalent for this scope.
+1. In GitHub, open **Settings → Developer settings → Personal access tokens → Tokens (classic)**. Choose **Generate new token (classic)**. Select `notifications`, `user`, `codespace`, `project`, `read:packages`, `write:packages`, `delete:packages` and `repo`.
 2. In Agent Tools, open **Connectors → GitHub → Personal access token**. Enter the token name, paste the token into this owner-only form, and press **Add token**. You can leave **Expiry date** blank or enter a date within the next 30 days. The page shows the date you entered or **No expiry date saved**.
 3. Under **Who may use it**, give the agent Ask or Allow for the repository notifications read. Test the read on a switched-on repository. An unchecked token becomes usable after GitHub accepts it for that read. GitHub may still limit access to a particular target.
-4. For an expired or rejected token, create a new one with the `notifications` scope and use **Replace token**. To stop personal-token calls, press **Disconnect personal token**. Replacement and disconnection cancel pending notifications requests. To revoke the old token itself, open **Tokens (classic)** on GitHub and delete it there.
+4. For an expired or rejected token, create a new one with the same scopes and use **Replace token**. To stop personal-token calls, press **Disconnect personal token**. Replacement and disconnection cancel pending requests for all personal-token tools. To revoke the old token itself, open **Tokens (classic)** on GitHub and delete it there.
 
-The [dual-auth expansion](specs/all-api-tools.md#github-repository-notifications) tracks the remaining personal-token routes. GitHub retired Source Imports.
+GitHub retired Source Imports. No token or scope can enable those tools.
 
 **Turn on the repos that you want.** The same page then lists every repo that the App can see, with a switch for each, and all of them are off. Agent Tools only gets to the ones that are on: the tools, Specs and Tasks alike. A repo that's new on GitHub starts off too. Up to 500 can be on, because GitHub makes no key for more. See [which repos they reach](specs/agent-identities.md#which-repos-they-reach).
 

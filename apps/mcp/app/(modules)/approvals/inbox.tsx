@@ -41,6 +41,7 @@ import { retiredCall, retiredDecision } from "../../../inbox/terminal";
 import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
 import { FromAgent } from "../../agent-place";
+import { TaskSessionLink } from "../../task-session-link";
 import { UntrustedLine } from "../../untrusted";
 import { reviewInSpecs } from "../specs/linked-review";
 import { proposalPath } from "../specs/spec-links";
@@ -57,6 +58,7 @@ import { type NotRun, outcomeOf } from "./outcome";
 import { RailGroup } from "./rail-group";
 import { Request, TimeLeft } from "./request";
 import { RequestFilter } from "./request-filter";
+import { approvalSessionLinks } from "./session-links";
 
 /** Everything that needs the owner, and beside it one of them in full. */
 export async function Inbox({
@@ -187,6 +189,17 @@ export async function Inbox({
         (await findDecision(userId, id)))
       : undefined;
   if (chosen && !request && !decision) notFound();
+  const sessions = await approvalSessionLinks(
+    userId,
+    [...waiting, ...unsure, ...ended, ...(request ? [request] : [])],
+    [
+      ...decisions,
+      ...answered,
+      ...over,
+      ...(decision ? [decision] : []),
+    ].filter((item) => !item.isUnreadable),
+  );
+  const chosenSession = id ? sessions.get(id) : undefined;
   const last = history[0];
   const callAnswer =
     request &&
@@ -450,6 +463,7 @@ export async function Inbox({
             <RailGroup
               title="Waiting for you"
               rows={waitingRows}
+              sessions={sessions}
               selected={id}
               limit={3}
               waiting
@@ -458,6 +472,7 @@ export async function Inbox({
               <RailGroup
                 title="In progress"
                 rows={inProgress}
+                sessions={sessions}
                 selected={id}
                 limit={2}
               />
@@ -474,6 +489,7 @@ export async function Inbox({
               <RailGroup
                 title="Decided"
                 rows={decidedRows}
+                sessions={sessions}
                 selected={id}
                 limit={2}
               />
@@ -484,6 +500,7 @@ export async function Inbox({
             <div className={styles.updates}>
               <RailGroup
                 title="Updates"
+                sessions={sessions}
                 note="No decision needed"
                 selected={id}
                 limit={2}
@@ -502,6 +519,11 @@ export async function Inbox({
           )}
         </aside>
         <div className={styles.one} data-flat-workspace>
+          {chosenSession !== undefined && (
+            <div className={styles.session}>
+              <TaskSessionLink href={chosenSession} />
+            </div>
+          )}
           {!request && !decision && (
             <EmptyState icon="inbox" title="No matching requests">
               Choose another request type to view more.

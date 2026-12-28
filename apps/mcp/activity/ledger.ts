@@ -161,6 +161,7 @@ function burstKey(entry: Entry) {
     call.tool,
     call.via,
     call.taskIssueId,
+    call.taskSessionHref,
     call.model,
     sortableInputs(call),
   ]);

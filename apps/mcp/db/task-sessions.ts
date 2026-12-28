@@ -1,11 +1,12 @@
 import { threadLink } from "@agent-tools/t3-code/shown";
-import { and, desc, eq, isNotNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { db } from "./client";
 import { type RunState, runs } from "./schema/queue";
 
 type Session = NonNullable<typeof runs.$inferSelect.session>;
 
 export interface TaskSession extends Session {
+  runId: string;
   issueId: string;
   task: string;
   role: "builder" | "reviewer" | "spike" | "fixer";
@@ -45,12 +46,76 @@ export function checkedSession(session: Session, worker: string | null) {
   return expected;
 }
 
+function recordedSession(session: Session | null, worker: string | null) {
+  try {
+    return session
+      ? checkedSession(session, worker)
+      : worker
+        ? sessionOf(worker)
+        : null;
+  } catch {
+    // A legacy worker ID may lack an environment. Invalid records never link.
+    return null;
+  }
+}
+
+export function sessionHref(session: Session | null, worker: string | null) {
+  return recordedSession(session, worker)?.url ?? null;
+}
+
+/** Owner views provide IDs from records they already looked up for this owner. */
+export async function sessionLinks(
+  userId: string,
+  runIds: readonly string[],
+  issueIds: readonly string[] = [],
+) {
+  const byRun = new Map<string, string | null>();
+  const current = new Map<string, string>();
+  if (!runIds.length && !issueIds.length) return { byRun, current };
+  const exact = new Set(runIds);
+  const issues = new Set(issueIds);
+  const rows = await db()
+    .select({
+      id: runs.id,
+      issueId: runs.issueId,
+      session: runs.session,
+      worker: runs.workerRun,
+      endedAt: runs.endedAt,
+    })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        or(
+          exact.size ? inArray(runs.id, [...exact]) : undefined,
+          issues.size
+            ? and(isNull(runs.endedAt), inArray(runs.issueId, [...issues]))
+            : undefined,
+        ),
+      ),
+    )
+    .orderBy(desc(runs.createdAt), desc(runs.id));
+  for (const row of rows) {
+    const href = sessionHref(row.session, row.worker);
+    if (exact.has(row.id)) byRun.set(row.id, href);
+    if (
+      !row.endedAt &&
+      href &&
+      issues.has(row.issueId) &&
+      !current.has(row.issueId)
+    )
+      current.set(row.issueId, href);
+  }
+  return { byRun, current };
+}
+
 /** Internal only. Callers must establish task visibility before requesting history.
  * The run is the association: its immutable task, model and lifetime stay together.
  * Old workers already have both IDs, but no snapshot of the machine's label. */
 export async function taskSessions(userId: string, issueId: string) {
   const rows = await db()
     .select({
+      id: runs.id,
       task: runs.task,
       model: runs.model,
       reads: runs.reads,
@@ -74,12 +139,12 @@ export async function taskSessions(userId: string, issueId: string) {
     )
     .orderBy(desc(runs.createdAt), desc(runs.id));
   const history = rows.flatMap((row): TaskSession[] => {
-    const identity = row.session
-      ? checkedSession(row.session, row.worker)
-      : sessionOf(row.worker ?? "");
+    const identity = recordedSession(row.session, row.worker);
+    if (!identity) return [];
     const slash = row.model.indexOf("/");
     const common = {
       ...identity,
+      runId: row.id,
       issueId,
       task: row.task,
       provider: slash < 0 ? null : row.model.slice(0, slash),
