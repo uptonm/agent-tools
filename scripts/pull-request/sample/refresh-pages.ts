@@ -144,6 +144,12 @@ async function session(
       timeout: 15000,
     });
     await page.locator("[data-page-loading]").waitFor({ state: "hidden" });
+    if (path === "/home-connection") {
+      await page
+        .locator(".ls-pagehead")
+        .getByText("Checking…", { exact: true })
+        .waitFor({ state: "hidden", timeout: 25000 });
+    }
     await page
       .getByRole("button", { name: /^(Refresh|Refreshing)$/ })
       .first()
@@ -160,6 +166,7 @@ function refreshResponse(page: Page, expectedStatus = 200) {
     (response) =>
       response.request().headers().rsc === "1" &&
       (response.ok() || response.status() === expectedStatus),
+    { timeout: 25000 },
   );
 }
 

@@ -488,6 +488,8 @@ export function useFreshness({ pollPage = true } = {}) {
     };
     setHeld(undefined);
     setExpiredSource(undefined);
+    setRequested(false);
+    setSlow(false);
     const watch = setInterval(() => {
       if (document.hidden) return;
       if (manual) apply();
