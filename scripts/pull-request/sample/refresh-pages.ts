@@ -105,7 +105,8 @@ function refreshResponse(page: Page) {
   return page.waitForResponse(
     (response) =>
       response.request().headers().rsc === "1" &&
-      response.headers()["content-type"]?.includes("text/x-component") &&
+      response.headers()["content-type"]?.includes("text/x-component") ===
+        true &&
       response.ok(),
   );
 }
