@@ -7,13 +7,14 @@ import { PageHeader } from "../../../design/page-header";
 import { PageSkeleton } from "../../../design/page-skeleton";
 import { StreamOnOpen } from "../../../design/stream-on-open";
 import { SearchShortcut } from "../guided-search";
+import { livePage } from "../live-page";
 import { Connected } from "./connected";
 import { readNotice } from "./notice";
 import { NoticeAlert } from "./notice-alert";
 
 export const metadata = { title: "Connectors" };
 
-export default async function Connectors({
+async function Connectors({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -60,3 +61,5 @@ async function ConnectorList({
     />
   );
 }
+
+export default livePage("connectors", Connectors, "Connector status");

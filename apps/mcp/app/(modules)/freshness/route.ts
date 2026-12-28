@@ -1,4 +1,6 @@
 import { requireOwner } from "../../../auth/clerk";
+import { isLivePageName, moduleVersion } from "../../../db/page-versions";
+import { readPause } from "../../../db/pause";
 import { pageVersion } from "../../../decisions/look";
 import { countWaiting } from "../../../inbox/count";
 
@@ -6,12 +8,18 @@ import { countWaiting } from "../../../inbox/count";
 export async function GET(request: Request) {
   const userId = await requireOwner();
   const page = new URL(request.url).searchParams.get("page");
-  const [waiting, version] = await Promise.all([
+  const checkedAt = Date.now();
+  const [waiting, version, pause] = await Promise.all([
     countWaiting(userId),
-    page === "tasks" || page === "approvals" ? pageVersion(userId, page) : null,
+    page === "tasks" || page === "approvals"
+      ? pageVersion(userId, page)
+      : isLivePageName(page)
+        ? moduleVersion(userId, page)
+        : null,
+    readPause(userId),
   ]);
   return Response.json(
-    { waiting, version },
+    { waiting, version, paused: pause !== undefined, checkedAt },
     {
       headers: { "Cache-Control": "private, no-store" },
     },

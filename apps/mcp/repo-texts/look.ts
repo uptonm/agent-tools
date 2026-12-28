@@ -63,6 +63,8 @@ export interface LookOptions {
   readonly only?: number;
   /** An answer must fail if this fresh look cannot finish. */
   readonly mustRead?: true;
+  /** The owner has Specs open and is checking for changes. */
+  readonly isLive?: boolean;
 }
 
 const NOTHING: Looked = { changed: [], closed: [], hasNews: false };
@@ -266,14 +268,14 @@ async function connectFor(turn: Turn): Promise<GithubClient> {
  */
 export async function look(
   shelf: Shelf,
-  { isThorough = false, only, mustRead }: LookOptions = {},
+  { isThorough = false, only, mustRead, isLive = false }: LookOptions = {},
 ): Promise<Looked> {
   const startedAt = Date.now();
   // Before the connection is read. Disconnecting takes that away first, and
   // then the turn. So a look never makes a copy again after that.
   const isPartial = only !== undefined;
   const turn = await takeTurn(shelf, {
-    afterSeconds: isThorough || isPartial ? 0 : SECONDS_BETWEEN,
+    afterSeconds: isThorough || isPartial ? 0 : isLive ? 19 : SECONDS_BETWEEN,
     isPartial,
   });
   if (!turn) {

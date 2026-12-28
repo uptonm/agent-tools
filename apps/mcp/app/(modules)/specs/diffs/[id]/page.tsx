@@ -1,5 +1,6 @@
 import { Button, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { z } from "zod";
 import { requireOwner } from "../../../../../auth/clerk";
 import { SPECS } from "../../../../../db/repo-texts";
@@ -17,19 +18,17 @@ import {
   AcceptedComparison,
   Suggested,
 } from "../../../approvals/decisions/suggested";
+import { livePage } from "../../../live-page";
 import { Review, SameText } from "../../[...place]/review";
 import { linkedChoices, specOf } from "../../linked-review";
+import { LookAgain } from "../../look-again";
 import { type LinkedReview, ReviewSession } from "../../proposal-controls";
 import { reviewQueue } from "../../review-queue";
 import { acceptedPath, decodeSpec } from "../../spec-links";
 
 export const metadata = { title: "Spec change" };
 const parents = [{ label: "Specs", href: "/specs", icon: "file" }];
-export default async function DiffPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+async function DiffPage({ params }: { params: Promise<{ id: string }> }) {
   const userId = await requireOwner();
   const { id } = await params;
   const shelf = specsOf(userId);
@@ -65,6 +64,9 @@ export default async function DiffPage({
         queue={await reviewQueue(userId, all)}
       >
         <SameText spec={spec} all={all} />
+        <Suspense>
+          <LookAgain userId={userId} />
+        </Suspense>
       </Review>
     );
   }
@@ -110,6 +112,9 @@ export default async function DiffPage({
     <>
       <PageHeader title="Agent proposal" parents={parents} />
       <Page>
+        <Suspense>
+          <LookAgain userId={userId} />
+        </Suspense>
         <ReviewSession>
           <Stack>
             <h1 className="ls-h1">{shown?.title ?? "Spec proposal"}</h1>
@@ -166,3 +171,5 @@ export default async function DiffPage({
     </>
   );
 }
+
+export default livePage("specs", DiffPage, "GitHub");

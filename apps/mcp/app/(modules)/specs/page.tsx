@@ -23,6 +23,7 @@ import type { SuggestionDetails } from "../../../suggestions/suggestions";
 import { findIn, wordsIn } from "../../../texts/find";
 import { count } from "../../../texts/hidden";
 import { SearchShortcut } from "../guided-search";
+import { livePage } from "../live-page";
 import { DecisionQueue, specOf } from "./decision-queue";
 import { SearchSpecs, SpecViews } from "./filters";
 import { groupsOf, sourceIsOverdue } from "./index-data";
@@ -36,7 +37,7 @@ const GITHUB_PAGE = "/connectors/github";
 
 export const metadata = { title: "Specs" };
 
-export default async function Specs({
+async function Specs({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -372,3 +373,5 @@ async function Nothing({
     </EmptyState>
   );
 }
+
+export default livePage("specs", Specs, "GitHub");

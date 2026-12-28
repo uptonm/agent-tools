@@ -14,6 +14,7 @@ import { markUp } from "../../../../texts/hidden";
 import { Markdown } from "../../../../texts/markdown";
 import { MOST_CHARACTERS } from "../../../../texts/paragraphs";
 import { sectionsOf } from "../../../../texts/sections";
+import { livePage } from "../../live-page";
 import { githubPageOf, linksIn } from "../address";
 import { LookAgain, lookNow } from "../look-again";
 import { reviewQueue } from "../review-queue";
@@ -50,7 +51,7 @@ export async function generateMetadata({ params }: Props) {
 }
 
 /** One spec, to read. When it isn't what the owner last approved, also what's different, and what they can do about that. */
-export default async function SpecPage({ params, searchParams }: Props) {
+async function SpecPage({ params, searchParams }: Props) {
   const userId = await requireOwner();
   const place = identity((await params).place);
   let spec = await find(userId, place);
@@ -98,7 +99,9 @@ export default async function SpecPage({ params, searchParams }: Props) {
         all={all.filter((file) => file.approvedBlob !== null)}
         name={name}
       >
-        {null}
+        <Suspense>
+          <LookAgain userId={userId} />
+        </Suspense>
       </SpecReader>
     );
   }
@@ -236,3 +239,5 @@ function Why({ spec: { repo } }: { spec: Opened }) {
     </div>
   );
 }
+
+export default livePage("specs", SpecPage, "GitHub");

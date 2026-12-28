@@ -25,6 +25,7 @@ import { makePlan } from "../../../../home-box/setup/plan";
 import { isSetupOffered } from "../../../../home-box/setup/run";
 import { systemName } from "../../../../server/system-name";
 import { Name } from "../../../untrusted";
+import { livePage } from "../../live-page";
 import rows from "../rows.module.css";
 import { SetupPage } from "../setup-page";
 import { start } from "./actions";
@@ -42,7 +43,7 @@ const header = (
 );
 
 /** Everything the setup is about to do on Cloudflare, before the owner signs in there. */
-export default async function PlanPage(props: {
+async function PlanPage(props: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
@@ -195,3 +196,5 @@ export default async function PlanPage(props: {
     </>
   );
 }
+
+export default livePage("home-connection", PlanPage, "Home Connection");

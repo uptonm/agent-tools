@@ -18,6 +18,7 @@ import { SubmitButton } from "../../../design/submit-button";
 import { ago, agoAfter } from "../../../server/time";
 import { Name } from "../../untrusted";
 import { SearchShortcut } from "../guided-search";
+import { livePage } from "../live-page";
 import { countApiAccess } from "./access-api";
 import { AccessOverview } from "./access-summary";
 import { disconnect, pause, pauseSignIns } from "./actions";
@@ -33,7 +34,7 @@ import styles from "./roster.module.css";
 
 export const metadata = { title: "Agents" };
 
-export default async function Agents() {
+async function Agents() {
   const userId = await requireOwner();
   const [agents, refusals, entries, combinedSince, signInsSince, profiles] =
     await Promise.all([
@@ -299,3 +300,5 @@ function Waiting({ agent }: { agent: Agent }) {
     </Card>
   );
 }
+
+export default livePage("agents", Agents);

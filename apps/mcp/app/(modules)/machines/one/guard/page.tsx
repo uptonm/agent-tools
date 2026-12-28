@@ -21,6 +21,7 @@ import { OWNERS_ONLY, ownersOnly } from "../../../../../sign-ins/owners-only";
 import { Name } from "../../../../untrusted";
 import { PRESET_CHANGED, showPresets } from "../../../agents/api-preset";
 import { itemsOf } from "../../../agents/permissions";
+import { livePage } from "../../../live-page";
 import styles from "../../page.module.css";
 import { GuardForm } from "./guard-form";
 
@@ -37,7 +38,7 @@ const PROBLEMS: Readonly<Record<string, string | undefined>> = {
  * as "Unnamed": which ones, what that means for what runs there, and what they
  * can't do from there any more. Only the button below it changes anything.
  */
-export default async function Guard({
+async function Guard({
   searchParams,
 }: {
   searchParams: Promise<{ name?: string | string[]; problem?: string }>;
@@ -196,3 +197,5 @@ function About({
     </div>
   );
 }
+
+export default livePage("machines", Guard);

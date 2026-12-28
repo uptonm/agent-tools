@@ -5,7 +5,6 @@ import { SubmitButton } from "../../../../design/submit-button";
 import type { WorkerPlaces } from "../../../../machines/worker-machines";
 import { ago, lengthOf } from "../../../../server/time";
 import { drainWorkerMachine } from "../actions";
-import { RefreshDrain } from "../refresh-drain";
 import styles from "./detail.module.css";
 
 type Event = {
@@ -84,9 +83,6 @@ export function DrainTimeline({
       <Card>
         {drain ? (
           <>
-            {active && !progress?.zero && !progress?.timedOut && (
-              <RefreshDrain />
-            )}
             <ol className={styles.timeline}>
               {eventsOf(drain, now).map(({ title, at, note, timedOut }) => (
                 <li key={title} data-timed-out={timedOut || undefined}>

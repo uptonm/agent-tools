@@ -16,6 +16,7 @@ import {
 import { Breakdown } from "./breakdown";
 import { DailyCost } from "./daily-cost";
 import styles from "./page.module.css";
+import { SnapshotAge } from "./snapshot-age";
 
 const checked = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
@@ -106,13 +107,15 @@ function UsageNotes({
           </>
         )}
       </p>
-      {stale && (
+      <SnapshotAge
+        remaining={stale ? 0 : Date.parse(readAt) + 25_000 - Date.now()}
+      >
         <p className={styles.historyWarning}>
           <Icon name="history" size={13} />
           Stale snapshot · Checked{" "}
           <time dateTime={readAt}>{checked.format(new Date(readAt))} UTC</time>
         </p>
-      )}
+      </SnapshotAge>
       {incompleteSources > 0 && (
         <p className={styles.historyWarning}>
           {incompleteSources}{" "}
