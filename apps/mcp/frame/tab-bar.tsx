@@ -39,7 +39,9 @@ export function TabBar({
     history.back();
   }, []);
   useEffect(() => {
-    const phone = matchMedia("(width<=768px)");
+    const phone = matchMedia(
+      "(width <= 768px), (width <= 1000px) and (height <= 500px)",
+    );
     const sync = () => {
       const showing = !!history.state?.navigationSheet && phone.matches;
       setIsOpen(showing);
@@ -64,7 +66,7 @@ export function TabBar({
     };
   }, [dismiss, isOpen]);
   return (
-    <div className={styles.bar} ref={trigger}>
+    <div className={styles.bar} ref={trigger} data-mobile-menu>
       <Button
         variant="ghost"
         aria-haspopup="dialog"

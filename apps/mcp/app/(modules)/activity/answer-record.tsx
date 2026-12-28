@@ -55,7 +55,7 @@ export function AnswerRecord({ answer }: { answer: DelegatedAnswer }) {
         <Untrusted text={answer.answer} whole />
         {href && (
           <TextLink href={href}>
-            <Name text={text} />
+            <Name text={text} isWhole />
           </TextLink>
         )}
         {(worker || typeof words === "string" || context) && (
