@@ -35,11 +35,13 @@ export async function PersonalToken({ userId }: { userId: string }) {
               className={styles.fields}
             >
               <p>
-                {saved.scopes && saved.expiry ? (
+                {saved.scopes ? (
                   <>
                     Agent Tools dual auth · {saved.length} characters ·{" "}
-                    {personalTokenExpired(saved.expiry) ? "Expired" : "Expires"}{" "}
-                    {saved.expiry} · Verified scopes <code>{saved.scopes}</code>
+                    {saved.expiry === null
+                      ? "No expiry"
+                      : `${personalTokenExpired(saved.expiry) ? "Expired" : "Expires"} ${saved.expiry}`}{" "}
+                    · Verified scopes <code>{saved.scopes}</code>
                   </>
                 ) : (
                   "Replace this token to verify its scopes and expiry."
@@ -55,9 +57,9 @@ export async function PersonalToken({ userId }: { userId: string }) {
           <p>
             In GitHub Settings → Developer settings → Personal access tokens →
             Tokens (classic), choose Generate new token (classic). Enter{" "}
-            <strong>Agent Tools dual auth</strong> in Note, set expiration to 30
-            days or less and select only <code>{GITHUB_PAT_SCOPES}</code>. Paste
-            the token only here. We check the account, scopes and expiry with
+            <strong>Agent Tools dual auth</strong> in Note. Expiration is
+            optional. Select only <code>{GITHUB_PAT_SCOPES}</code>. Paste the
+            token only here. We check the account, scopes and expiry with
             GitHub.
           </p>
           <p className="ls-help">

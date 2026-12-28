@@ -377,6 +377,7 @@ export function startFakeGithub() {
     id: data.OWNER.id,
     scopes:
       "notifications, user, codespace, project, read:packages, write:packages, delete:packages, repo",
+    omitExpiry: false,
     expiry: `${new Date(Date.now() + 10 * 86400000)
       .toISOString()
       .slice(0, 19)
@@ -474,7 +475,9 @@ export function startFakeGithub() {
             status: personal.status,
             headers: {
               "x-oauth-scopes": personal.scopes,
-              "github-authentication-token-expiration": personal.expiry,
+              ...(!personal.omitExpiry && {
+                "github-authentication-token-expiration": personal.expiry,
+              }),
               location: "https://redirect.invalid",
             },
           },

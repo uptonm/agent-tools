@@ -107,7 +107,7 @@ export async function observePersonalToken(
 }
 
 export function personalTokenExpired(expiry: string | null) {
-  return !expiry || !(Date.parse(expiry) > Date.now());
+  return expiry !== null && !(Date.parse(expiry) > Date.now());
 }
 
 const input = z.strictObject({
@@ -128,7 +128,7 @@ export async function changePersonalToken(
   const snapshot = parsed.success
     ? await connectionSnapshot(userId, "github")
     : undefined;
-  let metadata: { expiry: string; scopes: string } | undefined;
+  let metadata: { expiry: string | null; scopes: string } | undefined;
   if (parsed.success) {
     const installationId = snapshot?.values.installationId;
     const appId = appSetting("GITHUB_APP_ID");
@@ -165,7 +165,8 @@ export async function changePersonalToken(
         encryptedToken: sealValues(tokenLabel(userId, version), { token }),
         encryptedMetadata: sealValues(metadataLabel(userId, version), {
           name: "Agent Tools dual auth",
-          ...metadata,
+          scopes: metadata.scopes,
+          ...(metadata.expiry !== null && { expiry: metadata.expiry }),
           length: String(token.length),
         }),
       };

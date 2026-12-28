@@ -51,7 +51,7 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 ### GitHub repository notifications
 
-The owner adds a classic personal access token in Connectors → GitHub. Only the owner enters it. They may leave the expiry date blank or enter a date within the next 30 days. Agent Tools shows whether a date was saved and blocks the token when that date arrives. GitHub still decides whether the token is valid.
+The owner adds a classic personal access token in Connectors → GitHub. Only the owner enters it. The owner may choose no expiration or any future date on GitHub. Agent Tools shows the expiry reported by GitHub or “No expiry” and blocks the token when a saved date arrives. GitHub still decides whether the token is valid.
 
 | Calls using the personal token | Classic scopes |
 | --- | --- |
