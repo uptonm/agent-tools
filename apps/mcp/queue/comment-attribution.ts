@@ -25,9 +25,7 @@ export function commentByline(
     JSON.stringify(author),
   );
   const name = author.name.replace(/[^\p{L}\p{N} ]/gu, " ").trim();
-  const role = author.run
-    ? `worker run ${author.run}`
-    : "on behalf of the owner";
+  const role = author.run ? "queue worker" : "on behalf of the owner";
   return `${name || "Agent"} · ${role} · [Agent Tools](${ownAddress()}/tasks/${issue}#comment-attribution-${token})\n\n`;
 }
 

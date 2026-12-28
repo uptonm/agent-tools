@@ -798,12 +798,14 @@ test("worker comments require the caller's own run and stay on its task", async 
   expect(second.comments.nodes).toEqual([]);
   expect(first.comments.nodes).toEqual([]);
   ok(await call(ADD_COMMENT, post));
-  expect(first.comments.nodes[0]?.body).toContain(`worker run ${run.id}`);
+  expect(first.comments.nodes[0]?.body).toContain("queue worker");
+  expect(first.comments.nodes[0]?.body).not.toContain(run.id);
   const listing = ok(
     await call(LIST_COMMENTS, { task: first.id, run: run.id }),
   );
+  expect(JSON.stringify(listing)).not.toContain(run.id);
   expect(listing).toMatchObject({
-    comments: [{ body: post.body, attribution: { agentId, run: run.id } }],
+    comments: [{ body: post.body, attribution: { agentId, role: "worker" } }],
   });
 });
 

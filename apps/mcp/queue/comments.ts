@@ -96,7 +96,11 @@ export async function commentsPage(
       return {
         ...comment,
         body: decoded.body,
-        attribution: decoded.author,
+        attribution: decoded.author && {
+          agentId: decoded.author.agentId,
+          name: decoded.author.name,
+          role: decoded.author.run ? "worker" : "proxy",
+        },
         version: stamp(comment.body),
       };
     }),

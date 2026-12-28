@@ -18,7 +18,9 @@ function CommentText({ comment }: { comment: Comment }) {
           <>
             <Address text={attribution.agentId} isWhole />
             <span>
-              {attribution.run ? "Queue worker" : "On behalf of the owner"}
+              {attribution.role === "worker"
+                ? "Queue worker"
+                : "On behalf of the owner"}
             </span>
           </>
         )}
