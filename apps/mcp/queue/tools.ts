@@ -2,6 +2,8 @@ import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { catalogTools } from "./catalog-tools";
 import { commentTools } from "./comments";
+import { controlTools } from "./controls";
+
 import { plansForAgents } from "./overview";
 import { pauseTask } from "./pause-task";
 import { addTask, askToStart, raiseLabels, report } from "./report";
@@ -9,6 +11,7 @@ import { MOST_TEXT } from "./text";
 import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
 
 export { isTaskCatalogRead, taskCatalogAnswer } from "./catalog-tools";
+export { dispatchAnswer, queueTools } from "./controls";
 
 const text = () => z.string().trim().min(1);
 
@@ -194,5 +197,6 @@ export const taskTools: readonly Tool[] = [
   addTaskTool,
   raiseLabelsTool,
   ...commentTools,
+  ...controlTools,
   ...catalogTools,
 ];

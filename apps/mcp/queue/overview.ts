@@ -570,7 +570,8 @@ export const set = {
   async pool(
     userId: string,
     pool: PoolName,
-    change: PoolChange | { kind: "reset" },
+    change: PoolChange | { kind: "reset" } | { kind: "first"; model: string },
+    workers?: number,
   ) {
     if (
       change.kind === "add" ||
@@ -597,15 +598,32 @@ export const set = {
     }
     await changeSettings(userId, (saved) => {
       const pools = saved.pools ?? DEFAULT_POOLS;
+      const current = pools[pool];
+      if (
+        change.kind === "first" &&
+        !current.some((entry) => entry.model === change.model)
+      )
+        throw new ToolError("invalid_input", "Choose a model in this pool.");
       const members =
-        change.kind === "reset"
-          ? DEFAULT_POOLS[pool]
-          : changePool(pools[pool], change);
+        change.kind === "first"
+          ? current
+              .slice()
+              .sort(
+                (a, b) =>
+                  Number(b.model === change.model) -
+                  Number(a.model === change.model),
+              )
+          : change.kind === "reset"
+            ? DEFAULT_POOLS[pool]
+            : changePool(pools[pool], change);
       const problem = poolProblem(pool, members);
       if (problem) throw new ToolError("invalid_input", problem);
-      return members === pools[pool]
-        ? {}
-        : { pools: { ...pools, [pool]: members } };
+      return {
+        ...(workers !== undefined && { workers }),
+        ...(members !== pools[pool] && {
+          pools: { ...pools, [pool]: members },
+        }),
+      };
     });
     lookSoon(userId);
   },
