@@ -70,13 +70,14 @@ function lastRule(level: Level | undefined, tool: Tool): Setting {
 const isMore = (one: Setting, other: Setting) =>
   SETTINGS.indexOf(one) > SETTINGS.indexOf(other);
 
-// T3 Code only started offering an agent tool after the old levels were retired.
+// Clerk and T3 Code first offered agent tools after the old levels were retired.
 const parts = forAgents
-  .filter(({ service }) => service !== "t3-code")
+  .filter(({ service }) => service !== "clerk" && service !== "t3-code")
   .flatMap((connector) =>
     partsOf(connector).map((part) => ({ connector, part })),
   );
 const NEWER_PARTS: readonly PartId[] = [
+  "clerk",
   "t3-code",
   ...OWN_PARTS,
   "graphite",
@@ -344,7 +345,14 @@ test("a preset that the owner never changed becomes the new one", async () => {
   ).toEqual(
     app.firstPresets().map((preset) => ({
       ...preset,
-      permissions: app.fillIn(preset.permissions),
+      // Saved Builder presets predate Clerk, even when left untouched.
+      permissions: app.fillIn(
+        change(
+          preset.permissions,
+          { part: "clerk", column: "reads", setting: "off" },
+          { part: "clerk", column: "writes", setting: "off" },
+        ),
+      ),
     })),
   );
   for (const { newer } of presets) expect(newer).toEqual(NEWER_PARTS);
