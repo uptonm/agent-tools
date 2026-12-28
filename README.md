@@ -18,7 +18,7 @@ For a real installation, start with [hosted app setup](docs/setup.md#hosted-app-
 ## How work ships
 
 1. **Idea and spike.** Track the idea in Linear. Use a spike to answer open questions before turning the findings into build tasks. [Roadmap and ideas](docs/roadmap.md#ideas) · [Research runs](docs/specs/tasks.md#start-from-a-tasks-page)
-2. **Plan and queue.** Put the tasks and dependencies in a plan and submit it for approval. The queue dispatches approved work to eligible workers as capacity opens. [Plan approval and queue rules](docs/specs/tasks.md#your-yes)
+2. **Plan and queue.** Put the tasks and dependencies in a plan and submit it for approval. The queue dispatches approved work to eligible workers as capacity opens. [Plan approval and queue rules](docs/specs/tasks.md#your-yes) · [Worker disk cleanup and dispatch stops](CONTRIBUTING.md#disk-space-on-the-t3-worker-machine)
 3. **Pull request and merge.** Work on a branch and open a PR. Queue workers report the green PR and follow the queue's merge decision. Builders merge their own eligible PRs using a merge commit once the required checks pass. Merge `main` into the working branch if it falls behind, then check the updated commit. The owner handles designated merges and approvals. [Merge rules](docs/specs/tasks.md#from-a-pull-request-to-the-main-branch) · [Contributor guide](CONTRIBUTING.md)
 
 ## What happens on a merge

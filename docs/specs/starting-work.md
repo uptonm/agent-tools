@@ -24,6 +24,8 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 
 Open a T3 Code destination on Machines and press **Cordon machine** to stop new work there. Work that already started can finish. Its sign-ins still work and the machine stays cordoned until you press **Uncordon machine**. You can give a proxy agent the same control with `machines_set_cordon`. The tool starts Off for every agent and uses the usual Off, Ask and Allow settings.
 
+The [worker disk watcher](../../CONTRIBUTING.md#disk-space-on-the-t3-worker-machine) needs a separate CLI agent. Its `machines_stop_dispatch` starts Off. On Allow it can cordon any destination by exact name and environment ID. It cannot drain it or lift a cordon. The watcher needs installation and grants on each machine before it can protect it.
+
 T3 Code destinations keep their cordons by environment ID, even if they change names. Give the MCP tool both the name and the environment ID from Machines. You can also give it the exact name first to find its IDs. An approval still names that same destination if the labels change while it waits.
 
 The queue and Agent Tools' T3 Code launch and send tools check the cordon at dispatch. The queue can use a reachable linked T3 Code machine with write access and the project's repo and model, including when the connected machine lacks either. If a launch may already have reached a machine, its reserved place comes first and the queue looks for that worker there before retrying. A launch that T3 Code definitively refused releases its reservation once every attempt was refused. An unsent launch that waits for a cordoned machine gives its place to other eligible work. Further starts for the same repo and model stay in line while the waiting plan is active. Tasks names the cordoned destinations, and uncordoning makes the queue look again.
@@ -64,7 +66,7 @@ Wait for **Drained** and **0 running**. A push alone is insufficient while a tur
 
 After five minutes **Drain timed out** names what still needs checking and why. A machine that cannot be reached or fully inventoried cannot confirm zero. Drain never forces a stop. Only you decide whether to stop a thread separately. The machine stays cordoned even at zero. Press **Uncordon machine** when it is ready. Queue workers resume in their original threads as places become free.
 
-Both Machines tools start Off. To give a proxy control, set **Drain a worker machine** and **Set machine cordon** to Allow for its own MCP sign-in. Keep them Off for workers. Worker CLI sign-ins cannot drain or uncordon any machine, even with a grant. Call `machines_drain_machine` with the exact name and environment ID. One call starts the drain. Repeating it shows progress without restarting the timer. The proxy gets counts, status and verified commit IDs. Names, branch text and monitor details stay on the owner's pages. Use `machines_set_cordon` with `cordoned` false to undrain.
+Both proxy tools start Off. To give a proxy control, set **Drain a worker machine** and **Set machine cordon** to Allow for its own MCP sign-in. Keep them Off for workers. Worker CLI sign-ins cannot drain or uncordon any machine, even with a grant. Call `machines_drain_machine` with the exact name and environment ID. One call starts the drain. Repeating it shows progress without restarting the timer. The proxy gets counts, status and verified commit IDs. Names, branch text and monitor details stay on the owner's pages. Use `machines_set_cordon` with `cordoned` false to undrain.
 
 ## MacBook power helper
 

@@ -10,7 +10,7 @@ On iPhone, Safari and the installed app follow the system appearance and extend 
 
 Page titles and actions share one header. Related views use a short underline for the active choice. A second pane, when needed, sits beside the main workspace. On lists with guided search, scroll to the top on a phone or use the search button to reveal the field. Saved filters belong to this browser and list. A link with explicit filters takes precedence.
 
-Open pages check for changes while visible. An unchanged page stays quiet. If a refresh cannot catch up to a change, the page says it may be out of date and keeps checking. Use **Refresh**, or pull down from the top on a phone, to check again yourself. The page waits if you have a draft or an open dialog.
+Open pages check for changes while visible. An unchanged page stays quiet. If a refresh cannot catch up to a change, the page says it may be out of date and keeps checking. Use **Refresh**, or pull down from the top on a touchscreen, to check again yourself. As you pull, the page follows your finger and reveals the refresh indicator above it. Release when it says “Release to refresh.” A short pull or a cancelled gesture puts the page back. The indicator shows while a manual refresh runs and closes when it settles. If the request fails, use **Try again**. Background checks stay quiet. The page waits if you have a draft or an open dialog.
 
 ## Who is calling
 

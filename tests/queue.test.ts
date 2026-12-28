@@ -7407,6 +7407,31 @@ test("power reports gate the laptop, and only an explicit unavailable report ask
   ).toMatchObject({ cordoned: true, powerMissing: true });
 });
 
+test("the disk watcher needs an explicit CLI grant and can only stop dispatch", async () => {
+  const { laptop } = await testFleet();
+  const worker = await unnamed();
+  const tool = "machines_stop_dispatch";
+  const input = { machine: laptop.label, environment: laptop.environmentId };
+  expect((await worker.call(tool, input)).ok).toBe(false);
+  expect((await (await machine())(tool, input)).ok).toBe(false);
+  await app.changePermissions(OWNER, worker.agentId, {
+    tool,
+    setting: "allow",
+  });
+  expect((await worker.call(tool, { ...input, environment: "wrong" })).ok).toBe(
+    false,
+  );
+  ok(await worker.call(tool, input));
+  ok(await worker.call(tool, input));
+  expect((await worker.call(tool, { ...input, cordoned: false })).ok).toBe(
+    false,
+  );
+  expect(
+    (await database.query("select environment, drain_at from machine_cordons"))
+      .rows,
+  ).toEqual([{ environment: input.environment, drain_at: null }]);
+});
+
 test("a worker cannot drain either destination even with an accidental CLI grant", async () => {
   const { laptop } = await testFleet();
   const tool = "machines_drain_machine";

@@ -30,29 +30,32 @@ async function imitate(
   }, insets);
 }
 
+const STATUS_BAR = 'meta[name="apple-mobile-web-app-status-bar-style"]';
+
+async function metadataValues(page: Page, selector: string) {
+  const tags = page.locator(selector);
+  await tags.first().waitFor({ state: "attached" });
+  return tags.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("content") ?? ""),
+  );
+}
+
 async function metadata(page: Page) {
-  assert.match(
-    (await page.locator('meta[name="viewport"]').getAttribute("content")) ?? "",
-    /viewport-fit=cover/,
-  );
-  assert.equal(
-    await page
-      .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
-      .getAttribute("content"),
-    "black-translucent",
-  );
+  // A streamed page can have two copies of the same metadata.
+  // Every copy has to agree so the browser can use either one.
+  for (const value of await metadataValues(page, 'meta[name="viewport"]'))
+    assert.match(value, /viewport-fit=cover/);
+  for (const value of await metadataValues(page, STATUS_BAR))
+    assert.equal(value, "black-translucent");
   for (const [scheme, color] of [
     ["light", "#f9f9fa"],
     ["dark", "#121213"],
   ]) {
-    assert.equal(
-      await page
-        .locator(
-          `meta[name="theme-color"][media="(prefers-color-scheme: ${scheme})"]`,
-        )
-        .getAttribute("content"),
-      color,
-    );
+    for (const value of await metadataValues(
+      page,
+      `meta[name="theme-color"][media="(prefers-color-scheme: ${scheme})"]`,
+    ))
+      assert.equal(value, color);
   }
 }
 
@@ -87,7 +90,8 @@ async function geometry(page: Page, phone: Phone) {
     const scroll = find(".ls-shell > .frame > .scroll");
     const auth = find(".ls-authpage > .frame");
     const header =
-      find('[data-status-bar="page"]') ?? find(".ls-authpage header");
+      find('[data-status-bar="page"]:not([aria-hidden])') ??
+      find(".ls-authpage header");
     check(Boolean(header), "page has no inset header");
     if (header) {
       const box = header.getBoundingClientRect();
@@ -394,14 +398,17 @@ export async function checkSafeAreas(sample: Sample, browser: Browser) {
       style.parentNode?.removeChild(style),
     );
     await page
-      .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
+      .locator(STATUS_BAR)
+      .first()
       .evaluate((node) => node.setAttribute("content", "default"));
     await assert.rejects(() => metadata(page), /black-translucent/);
     await page
-      .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
+      .locator(STATUS_BAR)
+      .first()
       .evaluate((node) => node.setAttribute("content", "black-translucent"));
     await page
       .locator('meta[name="viewport"]')
+      .first()
       .evaluate((node) =>
         node.setAttribute("content", "width=device-width, initial-scale=1"),
       );

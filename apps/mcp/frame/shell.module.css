@@ -15,7 +15,7 @@
 }
 
 .content {
-  min-height: 100%;
+  flex: 1;
   padding: 0 var(--safe-area-right) 0 var(--safe-area-left);
   display: flex;
   flex-direction: column;
@@ -132,12 +132,6 @@
     padding-left: calc(var(--space-12) + var(--safe-area-left));
     padding-right: calc(var(--space-12) + var(--safe-area-right));
   }
-}
-
-.refreshNotice {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-8);
 }
 
 .standaloneRefresh {
