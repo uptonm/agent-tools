@@ -1,4 +1,6 @@
+import { github } from "@agent-tools/github";
 import { GITHUB_PAT_SCOPES } from "@agent-tools/internal";
+import { loadApi } from "../../../../access/api-catalog";
 import { notificationsCredential } from "../../../../calls/github-credentials";
 import {
   personalMetadata,
@@ -11,10 +13,14 @@ import styles from "./fields-form.module.css";
 import { disconnectPersonal, savePersonal } from "./personal-actions";
 
 export async function PersonalToken({ userId }: { userId: string }) {
-  const [saved, credential] = await Promise.all([
+  const [saved, credential, catalog] = await Promise.all([
     personalMetadata(userId),
     notificationsCredential(userId),
+    loadApi(github),
   ]);
+  const tools = catalog?.tools ?? [];
+  const count = (route: string) =>
+    tools.filter((tool) => tool.apiDetails?.authentication === route).length;
   return (
     <div id="personal-access-token">
       <TitledCard title="Personal access token">
@@ -27,7 +33,14 @@ export async function PersonalToken({ userId }: { userId: string }) {
             Repository notifications, stargazers, subscribers, user Codespaces,
             user Projects, Packages and user billing reports use this token.
             Changes appear on GitHub as yours. Check each agent’s access under
-            Who may use it. Other tools use the GitHub App.
+            Who may use it. A notifications read checks only that request.
+          </p>
+          <p className="ls-help">
+            Of {github.tools.length + tools.length} tools,{" "}
+            {github.tools.length + count("GitHub App installation")} use the
+            GitHub App and {count("Personal access token")} use the personal
+            token. GitHub retired the {count("Retired")} Source Imports tools.
+            No scope can enable them.
           </p>
           {saved && (
             <form

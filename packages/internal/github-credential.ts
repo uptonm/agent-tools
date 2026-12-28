@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 export const githubCredentialSchema = z.object({
-  route: z.enum(["GitHub App installation", "Personal access token"]),
+  route: z.enum([
+    "GitHub App installation",
+    "Personal access token",
+    "Retired",
+  ]),
   state: z.enum(["usable", "unchecked", "blocked"]),
   reason: z.string(),
 });

@@ -8,7 +8,11 @@ import { foundToolsSchema, type ToolContext } from "@agent-tools/internal";
 import type { ApiCall } from "@agent-tools/internal/api";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadApi } from "../apps/mcp/access/api-catalog";
-import { bindSend, send } from "../packages/github/api/send";
+import {
+  bindSend,
+  permissionsForCall,
+  send,
+} from "../packages/github/api/send";
 
 import { startInProcess } from "./app-in-process";
 import { buildCli } from "./cli-binary";
@@ -36,6 +40,62 @@ if (!notifications || !languages || !stargazers)
   throw new Error("Missing GitHub tools.");
 const input = { owner: "octo", repo: "widgets" };
 const target = `/repos/${REPO}/notifications`;
+
+test("all 913 GitHub tools have one route and installation requests omit user grants", async () => {
+  const { credentialFor, appCredential, personalCredential } = await import(
+    "../apps/mcp/calls/github-credentials"
+  );
+  const tools = [...github.tools, ...catalog.tools];
+  expect(new Set(tools.map((tool) => tool.name)).size).toBe(913);
+  const counts = {
+    "GitHub App installation": 0,
+    "Personal access token": 0,
+    Retired: 0,
+  };
+  for (const tool of tools) {
+    const credential = credentialFor(
+      tool,
+      appCredential(true),
+      personalCredential(undefined),
+    );
+    counts[credential.route]++;
+    if (tool.fromApi)
+      expect(tool.apiDetails?.authentication).toBe(credential.route);
+    if (credential.route === "Retired")
+      expect(credential.state).toBe("blocked");
+  }
+  expect(counts).toEqual({
+    "GitHub App installation": 863,
+    "Personal access token": 44,
+    Retired: 6,
+  });
+  for (const call of catalog.api.calls) {
+    if (
+      catalog.byName.get(call.name)?.apiDetails?.authentication !==
+      "GitHub App installation"
+    )
+      continue;
+    const grants = permissionsForCall(call);
+    expect(
+      Object.keys(grants).filter((name) =>
+        [
+          "keys",
+          "watching",
+          "starring",
+          "private_repository_invitations",
+        ].includes(name),
+      ),
+    ).toEqual([]);
+    if (
+      [
+        "/users/{username}/starred",
+        "/users/{username}/subscriptions",
+        "/users/{username}/keys",
+      ].includes(call.path)
+    )
+      expect(grants).toEqual({ metadata: "read" });
+  }
+});
 
 test("only reviewed catalog calls can bind the personal sender, without aliases or previews", async () => {
   const modes = catalog.tools.filter(
@@ -117,6 +177,12 @@ test("only reviewed catalog calls can bind the personal sender, without aliases 
       context,
     ),
   ).rejects.toThrow();
+  const appRequest = { ...request, path: `/repos/${REPO}/languages` };
+  const appSend = bindSend(languages, input, () => appRequest);
+  await expect(
+    appSend(request, { userId: OWNER, keys: context.keys }),
+  ).rejects.toThrow();
+  expect(() => bindSend({ ...languages }, input)).toThrow();
   expect(reads).toBe(0);
 });
 
@@ -391,6 +457,10 @@ test("permission gates, credential isolation and rotation during an approved not
         const result = await call(tool);
         expect(result.ok).toBe(status === 200);
         if (result.ok) expect(JSON.stringify(result)).toContain("Thread");
+        if (status === 403 && tool === languages)
+          expect(JSON.stringify(result)).toContain(
+            "GET /repos/{owner}/{repo}/languages",
+          );
         expect(JSON.stringify(result)).not.toMatch(/ghp_|ghs_/);
         expect(JSON.stringify(result)).not.toContain("upstream-private");
         expect(sends.splice(0)).toEqual([
