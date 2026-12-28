@@ -306,20 +306,81 @@ function History({ detail }: { detail: Detail }) {
   );
 }
 
-function SessionHistory({ sessions }: { sessions: TaskSession[] }) {
-  if (!sessions.length) return null;
+const sessionTime = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
+const sessionOutcomes: Partial<
+  Record<NonNullable<TaskSession["outcome"]>, string>
+> = {
+  conflict: "Merge conflict",
+  done: "Finished",
+  failed: "Failed",
+  stopped: "Stopped",
+};
+
+function SessionTime({ date }: { date: Date | null }) {
+  return date ? (
+    <time dateTime={date.toISOString()}>{sessionTime.format(date)} UTC</time>
+  ) : (
+    "Not recorded"
+  );
+}
+
+function SessionHistory({
+  sessions: { history, count },
+}: {
+  sessions: Awaited<ReturnType<typeof taskSessions>>;
+}) {
+  if (!count) return null;
   return (
     <section>
       <h2>T3 session history</h2>
-      <ul className={styles.history}>
-        {sessions.map((session) => (
+      <p>{count === 1 ? "1 session" : `${count} sessions`}</p>
+      <ul className={styles.sessions}>
+        {history.map((session) => (
           <li key={`${session.runId}/${session.role}`}>
-            <span>
-              {session.role} · {session.active ? "In progress" : "Ended"}
-            </span>
-            <time dateTime={session.startedAt.toISOString()}>
-              {ago(session.startedAt)}
-            </time>
+            <DescriptionList
+              items={[
+                {
+                  label: "Role",
+                  value:
+                    session.role.charAt(0).toUpperCase() +
+                    session.role.slice(1),
+                },
+                { label: "Machine", value: <Name text={session.machine} /> },
+                {
+                  label: "Model",
+                  value: (
+                    <Name
+                      text={[session.provider, session.model]
+                        .filter(Boolean)
+                        .join("/")}
+                    />
+                  ),
+                },
+                {
+                  label: "Started",
+                  value: <SessionTime date={session.startedAt} />,
+                },
+                {
+                  label: "Ended",
+                  value: session.active ? (
+                    "—"
+                  ) : (
+                    <SessionTime date={session.endedAt} />
+                  ),
+                },
+                {
+                  label: "Outcome",
+                  value: session.outcome
+                    ? (sessionOutcomes[session.outcome] ?? "Ended")
+                    : "In progress",
+                },
+              ]}
+            />
             <TaskSessionLink href={session.url} />
           </li>
         ))}
@@ -577,7 +638,7 @@ async function TaskPage({
             </section>
             <Related detail={detail} userId={userId} requests={requests} />
             <History detail={detail} />
-            <SessionHistory sessions={sessions.history} />
+            <SessionHistory sessions={sessions} />
           </div>
         </SidePanel>
       </div>

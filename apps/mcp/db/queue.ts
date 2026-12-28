@@ -1341,6 +1341,8 @@ export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
         eq(runs.id, id),
         inArray(runs.state, ["waits", "handoff"]),
         isNull(runs.startedAt),
+        isNull(runs.session),
+        isNull(runs.workerRun),
       ),
     );
 }
