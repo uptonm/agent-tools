@@ -485,6 +485,8 @@ async function asMuse(tool: string, input: object = {}) {
     tool === LIST ||
     tool === "tasks_get_dispatch" ||
     tool === "queue_get_settings" ||
+    tool === "queue_get" ||
+    tool === "queue_list" ||
     tool === LIST_COMMENTS ||
     tool === GET_TASK ||
     tool === SEARCH_TASKS ||
@@ -3359,9 +3361,13 @@ test("a run's ID for the runner only comes from the queue's own table", async ()
   // No tool and no page shows what the runner calls a run, and no tool shows ours.
   const listed = JSON.stringify(ok(await asMuse(LIST)));
   const page = JSON.stringify(await app.overview(OWNER));
+  await queueProxy();
+  const queue = JSON.stringify(ok(await asMuse("queue_list")));
+  expect(queue).not.toContain(run.id);
   for (const id of [theirs, other.workerRun ?? ""]) {
     expect(listed).not.toContain(id);
     expect(page).not.toContain(id);
+    expect(queue).not.toContain(id);
   }
   expect(listed).not.toContain(run.id);
   // The owner's own stop finds the worker through our row.
@@ -4855,7 +4861,7 @@ test("a blocked first slot stays put while the page, tool and worker agree on th
   const { readQueue } = await import("../apps/mcp/queue/read");
   const queue = await readQueue(OWNER);
   expect(queue.projects.tasksShown).toBe(queue.tasks?.length ?? null);
-  expect(queue.tasks?.slice(0, 3)).toEqual([
+  expect(queue.tasks?.slice(0, 3)).toMatchObject([
     { task: first.identifier, position: 1, is: "blocked" },
     { task: third.identifier, position: 2, is: "in line" },
     { task: second.identifier, position: 3, is: "in line" },
@@ -12751,6 +12757,7 @@ async function proxyControls(agentId = muse) {
   await app.changePermissions(
     OWNER,
     agentId,
+    { tool: "queue_list", setting: "allow" },
     { tool: LIST_COMMENTS, setting: "allow" },
     { tool: GET_TASK, setting: "allow" },
     { tool: SEARCH_TASKS, setting: "allow" },
@@ -13181,12 +13188,21 @@ test("bulk withdrawal skips an answered preview item and shows the retired item 
 });
 
 test("proxy controls cannot approve worker-created work even with the owner page snapshot", async () => {
-  await proxyControls();
+  await queueProxy();
   const task = issue("Inspect the gate");
   const { rememberWorkerTask } = await import("../apps/mcp/db/queue");
   await rememberWorkerTask(OWNER, task.id, randomUUID());
   const page = await offeredNow(task);
   expect((await dispatchOf(task)).dispatch).toBeUndefined();
+  expect(
+    errorOf(
+      await asMuse("queue_enqueue", {
+        task: task.identifier,
+        snapshot: page.snapshot,
+        position: 1,
+      }),
+    ),
+  ).toBe("invalid_input");
   expect(
     errorOf(
       await asMuse("tasks_build_now", {
@@ -13426,3 +13442,201 @@ test("task edits close the race with approval before Linear replies, including a
   expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
   expect(await startPlan()).toBe("done");
 });
+
+async function queueProxy() {
+  await proxyControls();
+  await app.changePermissions(OWNER, muse, {
+    tool: "queue_get",
+    setting: "allow",
+  });
+}
+test("queue tools preserve approvals, persist removals and dispatch the first eligible slot", async () => {
+  await queueProxy();
+  const first = issue("First");
+  const second = issue("Second");
+  const models = (await settings()).models;
+  await app.saveSettings(OWNER, { models: [], workers: 1 });
+  await startPlan();
+  const yes = (await app.approvals(OWNER)).get(first.id);
+  const task = first.identifier;
+  expect(ok(await asMuse("queue_dequeue", { task }))).toMatchObject({
+    approved: true,
+    position: null,
+  });
+  await look();
+  expect((await app.approvals(OWNER)).get(first.id)).toEqual(yes);
+  expect((await settings()).dispatchOrder).not.toContain(first.id);
+  expect(errorOf(await asMuse("queue_move_to_top", { task }))).toBe(
+    "invalid_input",
+  );
+  ok(await asMuse("queue_enqueue", { task, position: 2 }));
+  expect((await app.approvals(OWNER)).get(first.id)).toEqual(yes);
+  ok(await asMuse("queue_reorder", { task, position: 1 }));
+  ok(await asMuse("queue_move_to_top", { task: second.identifier }));
+  const draft = issue("Still needs approval");
+  ok(await asMuse("queue_move_to_top", { task: draft.identifier }));
+  await settle();
+  const list = ok(await asMuse("queue_list")) as {
+    tasks: object[];
+    counts: { total: number; byState: Record<string, number> };
+  };
+  expect(list.tasks.slice(0, 3)).toMatchObject([
+    { task: draft.identifier, position: 1, is: "no yes" },
+    { task: second.identifier, position: 2 },
+    { task, position: 3 },
+  ]);
+  expect(list.counts.total).toBe(list.tasks.length);
+  expect(Object.values(list.counts.byState).reduce((a, b) => a + b, 0)).toBe(
+    list.tasks.length,
+  );
+  expect(ok(await asMuse("queue_get", { task }))).toMatchObject(
+    list.tasks[2] as object,
+  );
+  await app.saveSettings(OWNER, { models });
+  await look();
+  expect((await runs()).map((run) => run.issueId)).toEqual([second.id]);
+  expect(
+    errorOf(await asMuse("queue_dequeue", { task: second.identifier })),
+  ).toBe("invalid_input");
+  expect((await app.approvals(OWNER)).has(draft.id)).toBeFalse();
+});
+
+test("queue tools require explicit unchanged dispatch text to approve on enqueue", async () => {
+  await queueProxy();
+  const issueToBuild = issue("Exact text");
+  const task = issueToBuild.identifier;
+  const input = { task, position: 1 };
+  expect(errorOf(await asMuse("queue_enqueue", input))).toBe("invalid_input");
+  const snapshot = (await dispatchOf(issueToBuild)).dispatch?.snapshot;
+  issueToBuild.description = "A different request";
+  expect(errorOf(await asMuse("queue_enqueue", { ...input, snapshot }))).toBe(
+    "invalid_input",
+  );
+  expect((await app.approvals(OWNER)).size).toBe(0);
+  ok(
+    await asMuse("queue_enqueue", {
+      ...input,
+      snapshot: (await dispatchOf(issueToBuild)).dispatch?.snapshot,
+    }),
+  );
+  await settle();
+  expect((await runOf(issueToBuild)).state).toBe("works");
+});
+
+for (const mode of ["hard", "dequeue", "requeue"] as const) {
+  test(`queue tools stop with ${mode} and keep the issue, approval and run history`, async () => {
+    await queueProxy();
+    const { server } = await testFleet();
+    const issueToStop = issue("Keep the history");
+    await startPlan();
+    const run = await runOf(issueToStop);
+    const pullRequest = "https://github.com/octo/widgets/pull/42";
+    await app.changeRun(run, ["works"], { pullRequest });
+    const thread = server.state.threads.find(({ id }) =>
+      run.workerRun?.endsWith(`/${id}`),
+    );
+    if (!thread) throw new Error("No worker");
+    const task = issueToStop.identifier;
+    const target = {
+      task,
+      snapshot: (await dispatchOf(issueToStop)).run?.snapshot,
+      reason: "Owner changed direction",
+    };
+    const worker = await unnamed();
+    await proxyControls(worker.agentId);
+    for (const name of [
+      "queue_hard_kill",
+      "queue_soft_kill",
+      "queue_enqueue",
+      "queue_dequeue",
+      "queue_reorder",
+      "queue_move_to_top",
+    ]) {
+      const input =
+        name === "queue_hard_kill"
+          ? target
+          : name === "queue_soft_kill"
+            ? { ...target, after: "requeue" }
+            : name === "queue_enqueue" || name === "queue_reorder"
+              ? { task, position: 1 }
+              : { task };
+      expect(errorOf(await worker.call(name, input))).toBe("not_allowed");
+    }
+    expect((await runOf(issueToStop)).state).toBe("works");
+    const tool = mode === "hard" ? "queue_hard_kill" : "queue_soft_kill";
+    if (mode === "hard") {
+      const agent = await app.findAgent(OWNER, muse);
+      if (!agent) throw new Error("Missing proxy");
+      expect(errorOf(await app.callTool(agent, "mcp", tool, target))).toBe(
+        "confirmation_required",
+      );
+      expect(errorOf(await asMuse(tool, { ...target, reason: " " }))).toBe(
+        "invalid_input",
+      );
+      ok(await asMuse(tool, target));
+      expect(thread.status).toBe("interrupted");
+    } else {
+      expect(errorOf(await asMuse(tool, target))).toBe("invalid_input");
+      ok(await asMuse(tool, { ...target, after: mode }));
+      await settle();
+      expect(thread.items.at(-1)?.text).toContain("Report the checkpoint");
+      expect((await runOf(issueToStop)).state).toBe("works");
+      expect(
+        errorOf(
+          await (await machine())(REPORT, {
+            run: run.id,
+            is: "failed",
+            words: "Skip the checkpoint",
+          }),
+        ),
+      ).toBe("not_allowed");
+      expect(
+        errorOf(
+          await asMuse("tasks_resume_run", {
+            task,
+            snapshot: (await dispatchOf(issueToStop)).run?.snapshot,
+          }),
+        ),
+      ).toBe("invalid_input");
+      githubSays = (request) =>
+        request.url.endsWith("/commits/refs%2Fheads%2Fhinges")
+          ? new Response(HEAD)
+          : undefined;
+      ok(
+        await (await machine())(REPORT, {
+          run: run.id,
+          is: "checkpoint",
+          branch: "hinges",
+          commit: HEAD,
+          words: "Keep these changes",
+        }),
+      );
+      thread.status = "completed";
+    }
+    await look();
+    await look();
+    expect(await firstOf(issueToStop)).toMatchObject({
+      id: run.id,
+      state: "stopped",
+      workerRun: run.workerRun,
+      pullRequest,
+      ...(mode !== "hard" && {
+        checkpointCommit: HEAD,
+        checkpointBranch: "hinges",
+      }),
+    });
+    expect((await app.approvals(OWNER)).has(run.issueId)).toBeTrue();
+    expect(JSON.stringify(issueToStop.comments)).toContain(target.reason);
+    expect((await settings()).dispatchOrder?.includes(run.issueId)).toBe(
+      mode === "requeue",
+    );
+    expect((await runs()).length).toBe(mode === "requeue" ? 2 : 1);
+    expect(errorOf(await asMuse("queue_hard_kill", target))).toBe(
+      "invalid_input",
+    );
+    const { listCalls } = await import("../apps/mcp/db/activity");
+    expect(await listCalls(OWNER)).toContainEqual(
+      expect.objectContaining({ agentId: muse, tool }),
+    );
+  });
+}

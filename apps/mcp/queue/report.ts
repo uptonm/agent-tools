@@ -71,6 +71,7 @@ const NO_WORKER = "The queue has no worker on that run.";
 async function runOf(
   { userId, calledBy }: ToolContext,
   id: string,
+  savingCheckpoint = false,
 ): Promise<Run> {
   if (!calledBy || ("agentId" in calledBy && !calledBy.onMachine)) {
     throw new ToolError(
@@ -90,6 +91,11 @@ async function runOf(
   if (run?.state !== "works" && run?.state !== "asks") {
     throw new ToolError("not_found", NO_WORKER);
   }
+  if (run.afterCheckpoint && !savingCheckpoint)
+    throw new ToolError(
+      "not_allowed",
+      "This worker must push and report its checkpoint before stopping.",
+    );
   return run;
 }
 
@@ -135,13 +141,16 @@ async function checkpoint(
       "A requested checkpoint needs a progress note and the pushed branch and commit. Readers with no changed files can report only a note.",
     );
   }
+  const receipt = run.afterCheckpoint
+    ? "Checkpoint saved. End your turn now. The queue will stop this run."
+    : "Checkpoint saved. End your turn now. The queue will resume this thread when the machine is available.";
   if (run.checkpointedAt !== null) {
     if (
       run.checkpointBranch === (branch ?? null) &&
       run.checkpointCommit === (commit ?? null) &&
       run.report === words
     ) {
-      return "Checkpoint saved. End your turn now. The queue will resume this thread when the machine is available.";
+      return receipt;
     }
     throw new ToolError(
       "not_allowed",
@@ -184,7 +193,7 @@ async function checkpoint(
     }
   }
   lookSoon(run.userId);
-  return "Checkpoint saved. End your turn now. The queue will resume this thread when the machine is available.";
+  return receipt;
 }
 const STOP =
   "The owner was asked. Stop now: their answer is written to you where you run.";
@@ -286,7 +295,8 @@ export async function report(
   said: Report,
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
-  if (is === "checkpoint") return checkpoint(await runOf(context, id), said);
+  if (is === "checkpoint")
+    return checkpoint(await runOf(context, id, true), said);
   if (said.branch !== undefined || said.commit !== undefined) {
     throw new ToolError(
       "invalid_input",

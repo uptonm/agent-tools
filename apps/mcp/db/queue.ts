@@ -53,6 +53,7 @@ export type {
 };
 
 export interface Settings {
+  readonly dequeued?: readonly string[] | null;
   readonly dispatchOrder?: readonly string[] | null;
   readonly skipped?: Record<string, string> | null;
   readonly taskEdit?: typeof queueSettings.$inferSelect.taskEdit;
@@ -129,11 +130,12 @@ export async function reconcileOrder(
   settings: Settings,
   ids: readonly string[],
 ) {
-  const present = new Set(ids);
+  const excluded = new Set(settings.dequeued);
+  const present = new Set(ids.filter((id) => !excluded.has(id)));
   const order = [
     ...new Set([
       ...(settings.dispatchOrder ?? []).filter((id) => present.has(id)),
-      ...ids,
+      ...present,
     ]),
   ];
   if (JSON.stringify(order) === JSON.stringify(settings.dispatchOrder ?? []))
@@ -145,6 +147,7 @@ export async function reconcileOrder(
       and(
         eq(queueSettings.userId, userId),
         sameOrder(settings.dispatchOrder),
+        sql`${queueSettings.dequeued} is not distinct from ${settings.dequeued ? JSON.stringify(settings.dequeued) : null}::jsonb`,
         sql`${queueSettings.projects}::jsonb = ${JSON.stringify(settings.projects)}::jsonb`,
       ),
     )
@@ -160,7 +163,7 @@ const sameOrder = (order: Settings["dispatchOrder"]) =>
 export async function moveInQueue(
   userId: string,
   issueId: string,
-  before: string | null,
+  before: string | null | number | { dequeue: true },
 ) {
   return db().transaction(async (transaction) => {
     const [saved] = await transaction
@@ -172,28 +175,39 @@ export async function moveInQueue(
     if (
       !order?.includes(issueId) ||
       before === issueId ||
-      (before !== null && !order.includes(before))
+      (typeof before === "string" && !order.includes(before)) ||
+      (typeof before === "number" && (before < 1 || before > order.length))
     )
       return false;
     if (
       (
         await openBuilders(
           userId,
-          before === null ? [issueId] : [issueId, before],
+          typeof before === "string" ? [issueId, before] : [issueId],
           transaction,
         )
       ).size
     )
       return false;
     const next = order.filter((id) => id !== issueId);
-    next.splice(
-      before === null ? next.length : next.indexOf(before),
-      0,
-      issueId,
-    );
+    const remove = before !== null && typeof before === "object";
+    if (!remove)
+      next.splice(
+        typeof before === "number"
+          ? before - 1
+          : before === null
+            ? next.length
+            : next.indexOf(before),
+        0,
+        issueId,
+      );
     await transaction
       .update(queueSettings)
-      .set({ dispatchOrder: next, restsSince: null })
+      .set({
+        dispatchOrder: next,
+        restsSince: null,
+        ...(remove && { dequeued: [...(saved?.dequeued ?? []), issueId] }),
+      })
       .where(eq(queueSettings.userId, userId));
     return true;
   });
@@ -353,7 +367,11 @@ export async function approve(
   ];
   await within
     .update(queueSettings)
-    .set({ dispatchOrder, restsSince: null })
+    .set({
+      dispatchOrder,
+      restsSince: null,
+      dequeued: saved?.dequeued?.filter((id) => !added.has(id)),
+    })
     .where(eq(queueSettings.userId, userId));
   if (texts.length === 0) return;
   const said = { approvedAt, addedByRunId };
@@ -432,6 +450,7 @@ export async function startPlan(
   promote: readonly Approved[] = [],
   observedEdit?: string,
   priority?: readonly string[],
+  enqueueAt?: number,
 ): Promise<boolean> {
   const picked: Picked = { id, name, repo };
   return db().transaction(async (transaction) => {
@@ -449,6 +468,16 @@ export async function startPlan(
     if (inQueue ? inQueue.repo !== repo : !adds) return false;
     const issueIds = [...texts, ...promote].map(({ issueId }) => issueId);
     const edit = saved.taskEdit;
+    const remaining = (saved.dispatchOrder ?? []).filter(
+      (key) => !issueIds.includes(key),
+    );
+    if (
+      enqueueAt !== undefined &&
+      (issueIds.length !== 1 ||
+        enqueueAt < 1 ||
+        enqueueAt > remaining.length + 1)
+    )
+      return false;
     if (
       edit?.id !== observedEdit ||
       edit?.pending.some(
@@ -475,14 +504,18 @@ export async function startPlan(
         .where(currentApproval(userId, previous));
       if (!current) return false;
     }
-    for (const previous of promote) {
-      await transaction
-        .update(tasks)
-        .set({
-          startNow: { version: previous.version, at: approvedAt.toISOString() },
-        })
-        .where(currentApproval(userId, previous));
-    }
+    if (enqueueAt === undefined)
+      for (const previous of promote) {
+        await transaction
+          .update(tasks)
+          .set({
+            startNow: {
+              version: previous.version,
+              at: approvedAt.toISOString(),
+            },
+          })
+          .where(currentApproval(userId, previous));
+      }
     if (!inQueue) {
       await transaction
         .update(queueSettings)
@@ -498,6 +531,13 @@ export async function startPlan(
       priority ??
         [...promote, ...texts.filter((t) => t.nowAt)].map((t) => t.issueId),
     );
+    if (enqueueAt !== undefined) {
+      remaining.splice(enqueueAt - 1, 0, ...issueIds);
+      await transaction
+        .update(queueSettings)
+        .set({ dispatchOrder: remaining })
+        .where(eq(queueSettings.userId, userId));
+    }
     return true;
   });
 }
@@ -1918,4 +1958,44 @@ export async function applyTaskEdit(
         },
       }));
   }
+}
+
+/** Serialize the stop with reservations and reports. Preserve the exact approval
+ * and the complete run row, including any pull request and checkpoint. */
+export async function finishKilledRun(
+  run: Run,
+  disposition: "dequeue" | "requeue",
+  release: (tx: Transaction) => Promise<void>,
+) {
+  const { userId, issueId } = run;
+  return db().transaction(async (tx) => {
+    const [saved] = await tx
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    if (
+      !saved ||
+      run.reads ||
+      run.endedAt ||
+      !(await changeObservedRun(
+        run,
+        { state: "stopped", endedAt: new Date() },
+        tx,
+      ))
+    )
+      return false;
+    if (disposition === "dequeue") {
+      await tx
+        .update(queueSettings)
+        .set({
+          dispatchOrder: saved.dispatchOrder?.filter((id) => id !== issueId),
+          dequeued: [...new Set([...(saved?.dequeued ?? []), issueId])],
+          restsSince: null,
+        })
+        .where(eq(queueSettings.userId, userId));
+    }
+    await release(tx);
+    return true;
+  });
 }

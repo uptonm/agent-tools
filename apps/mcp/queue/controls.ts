@@ -19,6 +19,7 @@ function proxy(caller: ToolContext["calledBy"]) {
       "not_allowed",
       "Only a proxy agent signed in outside the worker CLI can control the queue.",
     );
+  return caller.agentId;
 }
 
 const id = z.string().trim().min(1).max(200);
@@ -53,6 +54,7 @@ const runSnapshot = (run: Run) =>
     run.workerTurn,
     run.heardAt,
     run.runPausedAt,
+    run.afterCheckpoint,
     run.checkpointAskedAt,
     run.checkpointedAt,
     run.resumedAt,
@@ -84,6 +86,7 @@ async function inspect(userId: string, key: string) {
       run: {
         state: open.state,
         paused: !!open.runPausedAt,
+        afterCheckpoint: open.afterCheckpoint,
         snapshot: runSnapshot(open),
       },
     }),
@@ -191,7 +194,9 @@ const hold = (pause: boolean) =>
             run.checkpointAskedAt ||
             run.resumedAt ||
             !workersOf(run.userId).steer
-          : !run.runPausedAt || !["works", "checkpoint"].includes(run.state)
+          : run.afterCheckpoint ||
+            !run.runPausedAt ||
+            !["works", "checkpoint"].includes(run.state)
       )
         throw changed();
       if (
@@ -321,3 +326,4 @@ const update = defineTool({
 });
 
 export const queueTools = [settings, update];
+export { changed, current, detail, inspect, proxy, snapshot, task };

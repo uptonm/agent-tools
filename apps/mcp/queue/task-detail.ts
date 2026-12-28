@@ -144,6 +144,8 @@ export async function taskDetailOf(userId: string, id: string) {
     kind,
     plan,
     approved,
+    stored,
+    observedEdit: settings.taskEdit?.id,
     needsPlanApproval: needsApproval(task, stored, busy),
     priority,
     action,
