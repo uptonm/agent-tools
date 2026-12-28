@@ -87,7 +87,8 @@ async function geometry(page: Page, phone: Phone) {
     const scroll = find(".ls-shell > .frame > .scroll");
     const auth = find(".ls-authpage > .frame");
     const header =
-      find('[data-status-bar="page"]') ?? find(".ls-authpage header");
+      find('[data-status-bar="page"]:not([aria-hidden])') ??
+      find(".ls-authpage header");
     check(Boolean(header), "page has no inset header");
     if (header) {
       const box = header.getBoundingClientRect();

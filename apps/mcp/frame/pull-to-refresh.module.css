@@ -21,7 +21,7 @@
   height: var(--safe-area-top);
   pointer-events: none;
   background: var(--bg-base);
-  z-index: var(--layer-header);
+  z-index: calc(var(--layer-header) + 1);
 }
 
 .reveal {
@@ -30,7 +30,7 @@
   height: 84px;
   overflow: clip;
   pointer-events: none;
-  z-index: var(--layer-header);
+  z-index: calc(var(--layer-header) + 1);
 }
 
 .indicator {

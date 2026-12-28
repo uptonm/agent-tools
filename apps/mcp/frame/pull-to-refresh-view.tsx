@@ -112,11 +112,7 @@ export function PullToRefresh({
       data-pull-refresh={view.phase}
       style={{ "--pull-offset": `${view.offset}px` } as CSSProperties}
     >
-      <div
-        aria-hidden
-        className={styles.statusBar}
-        data-status-bar={view.offset > 0 ? "page" : undefined}
-      />
+      <div aria-hidden className={styles.statusBar} data-status-bar="page" />
       <div aria-hidden className={styles.reveal}>
         <div className={styles.indicator}>
           <span className={styles.badge}>

@@ -550,6 +550,17 @@ export async function capturePullRefresh(
             if (width === 390 && name !== "pulling") {
               const box = await indicator.boundingBox();
               assert(box && box.y >= 59, "Status text crosses the top inset");
+              const visible = await indicator.evaluate((badge) => {
+                const inset = badge.getBoundingClientRect();
+                badge.style.pointerEvents = "auto";
+                const hit = document.elementFromPoint(
+                  inset.x + inset.width / 2,
+                  inset.y + inset.height / 2,
+                );
+                badge.style.removeProperty("pointer-events");
+                return badge.contains(hit);
+              });
+              assert(visible, "The sticky header covers the refresh indicator");
             }
           }
           const fits = await page
