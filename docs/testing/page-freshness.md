@@ -45,4 +45,6 @@ The following change-to-visible times were recorded on `171e6702` with the fixtu
 | Specs, GitHub push                        | 20.53 s | 21.53 s |
 | Tasks, Linear change                      |         | 15.80 s |
 
-All nine sampled routes at both widths showed the reconnecting warning when their check was deliberately broken. Recovery took 81–160 ms from the phone gesture and 29–49 ms from the desktop click. A Queue pause initiated through the writer's browser took 2.21 s from click to visible state. The fixture measures Queue propagation separately with the same database write so that writer navigation time is outside the measurement.
+All nine sampled routes at both widths showed the reconnecting warning when their check was deliberately broken. Recovery took 81–160 ms from the phone gesture and 29–49 ms from the desktop click.
+
+The foundation retest on `bf20e4bd` showed the approval and waiting badge change in 1.37 s at 390 px, the Linear change in 14.58 s at 1440 px, and the current Tasks queue pause in 0.82 s at 1440 px. It also verified an unsaved search draft, suspension in a hidden tab, immediate catch-up when visible, and recovery after deliberately blocking polling. The earlier Queue timing of 2.21 s began at the writer's click and included its navigation. The 0.82-second measurement starts at the synthetic database write.
