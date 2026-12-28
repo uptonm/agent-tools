@@ -10,8 +10,7 @@ import { switchOff, switchOn } from "../db/switch-picks";
 import { serverAppOf } from "./saved";
 
 // What the tools get to at a service, out of all that the server's app sees
-// there. Only for the connector's own page, where the owner presses: no tool,
-// no command and no agent gets to anything here.
+// there. The owner presses on the page or approves one exact switch.
 
 /** Undefined for a service where the tools get to all of it. */
 export const picksOf = ({ connection }: Connector): Picks | undefined =>
@@ -46,18 +45,25 @@ export async function turnOn(
   userId: string,
   connector: Connector,
   id: string,
+  expected?: { name: string; connectedAt: Date },
 ): Promise<void> {
   const { noun, most } = needPicks(connector);
   const { service, label } = connector;
   const all = await listPickable(userId, connector);
   const found: Pick | undefined = all.find((each) => each.id === id);
-  if (!found) {
+  if (!found || (expected && found.name !== expected.name)) {
     throw new ToolError(
       "not_found",
       `${label} doesn't show that ${noun} to Agent Tools any more.`,
     );
   }
-  const became = await switchOn(userId, service, found, most);
+  const became = await switchOn(
+    userId,
+    service,
+    found,
+    most,
+    expected?.connectedAt,
+  );
   if (became === "full") {
     throw new ToolError(
       "invalid_input",
