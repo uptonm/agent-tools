@@ -6,6 +6,7 @@ import {
   personalTokenExpired,
 } from "../db/github-personal";
 import { listSavedFields } from "../db/key-store";
+import { TASK_COMMENT_TOOLS } from "../queue/tool-names";
 
 async function versionParts(userId: string) {
   const [connected, saved] = await Promise.all([
@@ -68,8 +69,14 @@ export async function connectionVersion(
   if (service === "github" && tool === NOTIFICATIONS)
     return (await notificationsVersion(userId, apiVersion)).connection;
   const { versionOf } = await versionParts(userId);
+  const source =
+    service === "specs"
+      ? "github"
+      : service === "tasks" && tool && TASK_COMMENT_TOOLS.includes(tool)
+        ? "linear"
+        : service;
   return JSON.stringify([
-    ...versionOf(service === "specs" ? "github" : service),
+    ...versionOf(source),
     ...(apiVersion === undefined ? [] : [apiVersion]),
   ]);
 }

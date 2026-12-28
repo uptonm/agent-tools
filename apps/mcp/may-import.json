@@ -1,5 +1,6 @@
 {
   "access": [
+    "queue/tool-names",
     "auth/caller",
     "auth/mcp-address",
     "packages/api-tools",
@@ -202,6 +203,8 @@
     "packages/github",
     "packages/linear",
     "repo-texts/for-agents",
+    "server/own-address",
+    "server/settings",
     "server/trace",
     "texts/owner-update",
     "workers"
@@ -245,6 +248,8 @@
     "machine-permissions",
     "messages/tools",
     "packages/catalog",
+    "queue/comments",
+    "queue/tool-names",
     "queue/tools",
     "repo-texts/tools"
   ],

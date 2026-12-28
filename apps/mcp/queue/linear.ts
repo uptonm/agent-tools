@@ -1,5 +1,7 @@
 import { linear } from "@agent-tools/linear";
 import {
+  createTaskComment,
+  listTaskComments,
   moveTask,
   newTaskIssue,
   noteCheckpoint,
@@ -8,11 +10,15 @@ import {
   pickupIssue,
   planIssues,
   projectsById,
+  readTaskComment,
   readTaskDetail,
   type StateType,
   saveResearchFindings,
   type TaskListQuery,
+  taskCommentIssue,
+  taskCommentThread,
   taskIssues,
+  updateTaskComment,
 } from "@agent-tools/linear/tasks";
 import { toolContext } from "../calls/tool-context";
 
@@ -100,3 +106,28 @@ export const startBacklog = move("backlog", "started");
 
 export const readPickupIssue = (userId: string, id: string) =>
   pickupIssue(connection(userId), id);
+
+// Keep the owner's Linear connection inside the queue's Linear adapter.
+export const commentIssue = (userId: string, task: string) =>
+  taskCommentIssue(connection(userId), task);
+
+export const issueComments = (
+  userId: string,
+  input: Parameters<typeof listTaskComments>[1],
+) => listTaskComments(connection(userId), input);
+
+export const issueCommentThread = (
+  userId: string,
+  input: Parameters<typeof taskCommentThread>[1],
+) => taskCommentThread(connection(userId), input);
+
+export const addIssueComment = (
+  userId: string,
+  input: Parameters<typeof createTaskComment>[1],
+) => createTaskComment(connection(userId), input);
+
+export const issueComment = (userId: string, id: string) =>
+  readTaskComment(connection(userId), id);
+
+export const editIssueComment = (userId: string, id: string, body: string) =>
+  updateTaskComment(connection(userId), id, body);

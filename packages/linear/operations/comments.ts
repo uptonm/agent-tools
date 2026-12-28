@@ -131,13 +131,14 @@ const createdSchema = z.object({
 });
 
 interface NewComment {
+  id?: string | undefined;
   issue: string;
   body: string;
   replyTo?: string;
 }
 
 /** Linear keeps one level of answers, so one to an answer goes under the comment at its top. */
-async function findThread(
+export async function findThread(
   client: LinearClient,
   { issue, replyTo }: Pick<NewComment, "issue" | "replyTo">,
 ): Promise<string | undefined> {
@@ -151,13 +152,27 @@ async function findThread(
 
 export async function commentOnIssue(
   client: LinearClient,
-  { issue: issueId, body, replyTo }: NewComment,
+  { id, issue: issueId, body, replyTo }: NewComment,
 ) {
   const parentId = await findThread(client, { issue: issueId, replyTo });
+  return createComment(client, { id, issue: issueId, body, parentId });
+}
+
+export async function createComment(
+  client: LinearClient,
+  {
+    id,
+    issue: issueId,
+    body,
+    parentId,
+  }: Omit<NewComment, "replyTo"> & {
+    parentId?: string | undefined;
+  },
+) {
   const { comment } = await save(client, {
     document: CREATE_COMMENT,
     field: "commentCreate",
-    variables: { input: { issueId, body, parentId } },
+    variables: { input: { id, issueId, body, parentId } },
     result: createdSchema,
     toDo: "save the comment",
   });
@@ -174,13 +189,33 @@ const UPDATE_COMMENT = `
   }
 `;
 
+export async function readComment(client: LinearClient, id: string) {
+  const { viewer, comment } = await client.query(COMMENT, { id }, oneSchema);
+  return { ...comment, editable: comment.user?.id === viewer.id };
+}
+
+export async function updateComment(
+  client: LinearClient,
+  id: string,
+  body: string,
+) {
+  const { comment } = await save(client, {
+    document: UPDATE_COMMENT,
+    field: "commentUpdate",
+    variables: { id, input: { body } },
+    result: z.object({ comment: z.object({ id: z.string(), url: z.url() }) }),
+    toDo: "change the comment",
+  });
+  return { comment };
+}
+
 export async function planCommentUpdate(
   { client }: LinearContext,
   { comment: id, body }: { comment: string; body: string },
 ): Promise<Plan> {
-  const { viewer, comment } = await client.query(COMMENT, { id }, oneSchema);
+  const comment = await readComment(client, id);
   const { issue, user } = comment;
-  if (user?.id !== viewer.id) {
+  if (!comment.editable) {
     throw new ToolError(
       "invalid_input",
       `${user ? user.displayName || user.name : "Somebody else"} wrote that comment. Only its author can change it.`,
@@ -194,17 +229,6 @@ export async function planCommentUpdate(
       `A comment ${place}.`,
       ...describeChanges([{ name: "Text", before: comment.body, after: body }]),
     ].join("\n"),
-    apply: async () => {
-      const { comment: updated } = await save(client, {
-        document: UPDATE_COMMENT,
-        field: "commentUpdate",
-        variables: { id: comment.id, input: { body } },
-        result: z.object({
-          comment: z.object({ id: z.string(), url: z.url() }),
-        }),
-        toDo: "change the comment",
-      });
-      return { comment: updated };
-    },
+    apply: () => updateComment(client, comment.id, body),
   };
 }
