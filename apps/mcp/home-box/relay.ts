@@ -1,27 +1,44 @@
-import { createHash } from "node:crypto";
-import { ToolError } from "@agent-tools/internal";
+import { seal, ToolError, unseal } from "@agent-tools/internal";
+import { z } from "zod";
 import { registry } from "../db/daemons";
+import { settings } from "../server/settings";
 import { askHomeBox, openHomeBox } from "./request";
 
-/** Authenticate each queue call through the daemon without giving it the
- * owner's T3 bearer, worker prompts or a way to substitute another call. */
+/** T3 Connect stays the final hop. The daemon carries the queue arguments
+ * sealed even inside the tunnel: neither worker prompts nor the OAuth token
+ * are for the daemon. Accept only this call, including its original arguments. */
 export const relayFor =
   (userId: string) =>
   async (tool: string, input: Readonly<Record<string, unknown>>) => {
     const enrolled = await registry(userId);
-    if (!enrolled.length) return;
+    if (!enrolled.some((d) => !d.legacy)) return undefined;
     const box = await openHomeBox(userId);
-    const digest = createHash("sha256")
-      .update(JSON.stringify([tool, input]))
-      .digest("hex");
+    const label = JSON.stringify(["daemon relay", userId, tool]);
+    const key = settings().KEY_ENCRYPTION_KEY;
+    const payload = seal(key, label, JSON.stringify(input));
     const reply = await askHomeBox(
       box,
-      { kind: "relay", tool, digest },
+      { kind: "relay", tool, payload },
       { name: "T3 relay", isRead: true },
     );
-    if (reply.output() !== digest)
+    const parsed = z
+      .strictObject({
+        jsonrpc: z.literal("2.0"),
+        id: z.literal(1),
+        method: z.literal("tools/call"),
+        params: z.strictObject({
+          name: z.literal(tool),
+          arguments: z.literal(payload),
+        }),
+      })
+      .safeParse(reply.output());
+    if (!parsed.success)
       throw new ToolError(
         "unauthorized",
-        "The daemon did not confirm this T3 request.",
+        "The daemon did not return this T3 request.",
       );
+    const args = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(unseal(key, label, parsed.data.params.arguments)));
+    return { ...parsed.data, params: { name: tool, arguments: args } };
   };

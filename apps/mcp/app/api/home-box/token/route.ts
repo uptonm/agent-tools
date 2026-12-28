@@ -12,7 +12,11 @@ export async function POST(request: Request): Promise<Response> {
   const caller = await signedInAt("POST /api/home-box/token", request);
   if (caller instanceof Response) return caller;
   await limitToHomeConnection(caller.machineId);
-  if ((await registry(caller.userId)).some((d) => d.id === caller.machineId))
+  if (
+    (await registry(caller.userId)).some(
+      (d) => d.id === caller.machineId && !d.legacy,
+    )
+  )
     return Response.json({ token: null });
   const tokens = await homeBoxTokensFor(caller.userId, caller.machineId);
   return Response.json(tokens ?? { token: null });

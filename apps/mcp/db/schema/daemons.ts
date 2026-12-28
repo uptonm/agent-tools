@@ -1,5 +1,5 @@
 import type { Capability, Heartbeat } from "@agent-tools/internal";
-import { jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { machines } from "./machines";
 import { time } from "./time";
 
@@ -12,6 +12,7 @@ export const daemons = pgTable("daemons", {
   userId: text("user_id").notNull(),
   allowed: jsonb("allowed").$type<Capability[]>().notNull(),
   report: jsonb("report").$type<Heartbeat>(),
+  legacy: boolean("legacy").notNull().default(false),
   seen: time("seen"),
   revoked: time("revoked"),
 });

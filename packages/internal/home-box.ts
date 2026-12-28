@@ -59,7 +59,7 @@ const askSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("relay"),
     tool: z.string().min(1).max(100),
-    digest: z.string().regex(/^[a-f0-9]{64}$/),
+    payload: z.base64().min(1),
   }),
   /** Are you there, and which code do you run? */
   z.object({ kind: z.literal("hello") }),

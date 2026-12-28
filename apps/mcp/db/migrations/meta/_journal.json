@@ -379,6 +379,13 @@
       "when": 1798434059049,
       "tag": "0053_gifted_shiver_man",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798434343095,
+      "tag": "0054_daemon_rollback",
+      "breakpoints": true
     }
   ]
 }

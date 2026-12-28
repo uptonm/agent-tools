@@ -1,7 +1,12 @@
 import { daemonCapabilities } from "@agent-tools/internal";
 import { z } from "zod";
 import { signedInAt } from "../../../auth/caller";
-import { enroll, registry, revokeDaemon } from "../../../db/daemons";
+import {
+  enroll,
+  registry,
+  restoreLegacy,
+  revokeDaemon,
+} from "../../../db/daemons";
 
 const change = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
@@ -10,6 +15,7 @@ const change = z.discriminatedUnion("action", [
     id: z.uuid(),
     allowed: daemonCapabilities,
   }),
+  z.strictObject({ action: z.literal("restore-legacy"), id: z.uuid() }),
   z.strictObject({ action: z.literal("revoke"), id: z.uuid() }),
 ]);
 
@@ -24,6 +30,8 @@ export async function POST(request: Request) {
   const changed =
     input.action === "enroll"
       ? await enroll(owner.userId, input.id, input.allowed)
-      : await revokeDaemon(owner.userId, input.id);
+      : input.action === "restore-legacy"
+        ? await restoreLegacy(owner.userId, input.id)
+        : await revokeDaemon(owner.userId, input.id);
   return new Response(null, { status: changed ? 204 : 409 });
 }

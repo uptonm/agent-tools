@@ -39,10 +39,35 @@ export async function enroll(
     const saved = await tx
       .insert(daemons)
       .values({ id, userId, allowed })
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: daemons.id,
+        set: { legacy: false, allowed, report: null, seen: null },
+        setWhere: and(
+          binding(userId, id),
+          eq(daemons.legacy, true),
+          isNull(daemons.revoked),
+        ),
+      })
       .returning();
     return saved.length === 1;
   });
+}
+
+/** Only an explicit owner action restores the previous paths. A signed-out
+ * identity stays signed out even on a deployment that predates daemons. */
+export async function restoreLegacy(userId: string, id: string) {
+  const [changed] = await db()
+    .update(daemons)
+    .set({ legacy: true, report: null, seen: null })
+    .where(
+      and(
+        binding(userId, id),
+        eq(daemons.legacy, false),
+        isNull(daemons.revoked),
+      ),
+    )
+    .returning({ id: daemons.id });
+  return !!changed;
 }
 
 export async function revokeDaemon(userId: string, id: string) {
@@ -102,10 +127,15 @@ export async function declare(userId: string, id: string, report: Heartbeat) {
       .select({ allowed: daemons.allowed })
       .from(daemons)
       .innerJoin(machines, eq(machines.id, daemons.id))
+      .innerJoin(
+        homeBoxes,
+        and(eq(homeBoxes.machineId, daemons.id), eq(homeBoxes.userId, userId)),
+      )
       .where(
         and(
           binding(userId, id),
           isNull(daemons.revoked),
+          eq(daemons.legacy, false),
           isNull(machines.revokedAt),
           eq(machines.userId, userId),
           eq(machines.isHomeConnection, true),
@@ -124,7 +154,8 @@ export async function declare(userId: string, id: string, report: Heartbeat) {
 
 export async function permits(userId: string, id: string, ask: HomeBoxAsk) {
   const daemon = (await registry(userId)).find((d) => d.id === id);
-  if (!daemon) return ask.kind !== "relay";
+  if (daemon?.revoked) return false;
+  if (!daemon || daemon.legacy) return ask.kind !== "relay";
   const capability = needs(ask);
   return (
     daemon.online &&

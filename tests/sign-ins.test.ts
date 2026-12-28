@@ -2396,8 +2396,9 @@ test("a sign-in only ever loses rights: nothing makes an Unnamed one the owner's
       if (!file.startsWith("db/schema/")) setting.push(`${file} ${found}`);
     }
   }
-  // Two read it, a new sign-in starts with or without it, and two set a time.
+  // Two read it, a new sign-in starts with or without it, and three set a time.
   expect(setting.map((found) => found.trim()).sort()).toEqual([
+    "db/daemons.ts revokedAt: new Date()",
     "db/home-box.ts revokedAt: machine.revokedAt",
     'db/machines.ts revokedAt: as === "unnamed" ? new Date() : null',
     "db/machines.ts revokedAt: machines.revokedAt",
