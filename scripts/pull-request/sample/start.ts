@@ -3,7 +3,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import { Pool } from "pg";
-import { startServe } from "../../../tests/cli-binary";
+import { buildEditedCli, startServe } from "../../../tests/cli-binary";
 import { createClients } from "../../../tests/clients";
 import { appsOfCases, CONNECTOR_CASES } from "../../../tests/connector-cases";
 import {
@@ -68,7 +68,10 @@ const labelOf = (service: string) =>
 
 export type Sample = Awaited<ReturnType<typeof startSample>>;
 
-export async function startSample(repo: string, { realTime = false } = {}) {
+export async function startSample(
+  repo: string,
+  { realTime = false, olderHomeCli = false } = {},
+) {
   const clock = { ...CLOCK, slower: realTime ? 1 : CLOCK.slower };
   installClock(clock);
   const serveClock = { ...clock, shows: clock.shows - 1_900 };
@@ -252,8 +255,8 @@ export async function startSample(repo: string, { realTime = false } = {}) {
     const port = await freePort();
     tunnel = startFakeCloudflare(port);
     const box = await clients.createSignedInMachine({ env });
-    const start = (clock: Clock) =>
-      startServe(clients.cli, {
+    const start = (clock: Clock, cli = clients.cli) =>
+      startServe(cli, {
         ...{ home: box.home, port },
         env: { ...env, ...clockSettings(clock) },
       });
@@ -267,7 +270,15 @@ export async function startSample(repo: string, { realTime = false } = {}) {
       accessExpiresOn: "2027-12-24",
     });
     await first.stop();
-    const serve = await start(serveClock);
+    const cli = olderHomeCli
+      ? await buildEditedCli(stack.folder, async (copy) => {
+          await Bun.write(
+            join(copy, "apps/cli/serve/code-id.ts"),
+            'export const codeId = "sample-older-cli";\n',
+          );
+        })
+      : clients.cli;
+    const serve = await start(serveClock, cli);
     stops.push(serve.stop);
     // It looks for speakers whenever a page asks how it's doing.
     await connectDevice("sonos");

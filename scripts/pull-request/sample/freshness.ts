@@ -13,7 +13,8 @@ if (
   !repo ||
   repo === "refresh" ||
   repo === "refresh-interactions" ||
-  repo === "safe-area"
+  repo === "safe-area" ||
+  repo === "home-connection-width"
 ) {
   const work = await newWork();
   const folder = join(work, "version");
@@ -30,8 +31,25 @@ if (
 
 const { startSample } = await import("./start");
 const { checkPages } = await import("./freshness-pages");
-const sample = await startSample(repo, { realTime: true });
+const sample = await startSample(repo, {
+  realTime: true,
+  olderHomeCli: suite === "home-connection-width",
+});
 const browser = await launchBrowser(executable);
+if (suite === "home-connection-width") {
+  try {
+    await sample.states["home only"]();
+    await sample.states["in use"]();
+    const { checkHomeConnectionWidth } = await import(
+      "./home-connection-width"
+    );
+    await checkHomeConnectionWidth(sample, browser);
+  } finally {
+    await browser.close();
+    await sample.stop();
+  }
+  process.exit(0);
+}
 if (suite === "safe-area") {
   try {
     const { checkSafeAreas } = await import("./safe-area");
