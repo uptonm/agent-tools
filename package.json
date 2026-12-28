@@ -21,6 +21,7 @@
     "local": "bun run build:cli && bun tests/local-stack.ts",
     "parity": "bun scripts/parity.ts",
     "pull-request": "bun scripts/pull-request/index.ts",
+    "throughput": "bun scripts/throughput/index.ts",
     "sample": "bun scripts/pull-request/sample/open.ts",
     "api-tools": "bun scripts/api-tools.ts"
   },

@@ -28,6 +28,8 @@ import {
   type Picked,
   type PoolMember,
   type PoolName,
+  queueAdmissions,
+  queuePressure,
   queueSettings,
   type RunState,
   runs,
@@ -217,11 +219,31 @@ export async function recordSkips(
   userId: string,
   order: readonly string[],
   skipped: Record<string, string>,
+  at: Date,
 ) {
-  await db()
+  const updated = await db()
     .update(queueSettings)
     .set({ skipped })
-    .where(and(eq(queueSettings.userId, userId), sameOrder(order)));
+    .where(and(eq(queueSettings.userId, userId), sameOrder(order)))
+    .returning({ userId: queueSettings.userId });
+  if (!updated.length) return;
+  const quarter = 15 * 60 * 1000;
+  const bucket = new Date(Math.floor(at.getTime() / quarter) * quarter);
+  const reasons = Object.values(skipped);
+  const sample = {
+    at,
+    machine: reasons.filter((reason) => reason === "machine").length,
+    model: reasons.filter((reason) => reason === "model").length,
+  };
+  await db()
+    .insert(queuePressure)
+    .values({ userId, bucket, ...sample })
+    .onConflictDoUpdate({
+      target: [queuePressure.userId, queuePressure.bucket],
+      set: sample,
+      setWhere: gt(sql`excluded.at`, queuePressure.at),
+    })
+    .catch(() => console.error("Could not record queue pressure."));
 }
 
 /** The owner's yes for one task. */
@@ -374,6 +396,20 @@ export async function approve(
     })
     .where(eq(queueSettings.userId, userId));
   if (texts.length === 0) return;
+  const repos = new Map(saved?.projects.map(({ id, repo }) => [id, repo]));
+  await within
+    .insert(queueAdmissions)
+    .values(
+      texts.map(({ issueId, version, plan }) => ({
+        userId,
+        issueId,
+        version,
+        repo: repos.get(plan) ?? "",
+        approvedAt,
+        queuedAt: approvedAt,
+      })),
+    )
+    .onConflictDoNothing();
   const said = { approvedAt, addedByRunId };
   await within
     .insert(tasks)
@@ -690,6 +726,7 @@ export type NewRun = Pick<
       | "commit"
       | "pullRequest"
       | "startedAt"
+      | "taskApprovedAt"
       | "addedBy"
       | "primaryOnly"
       | "previousEnvironment"
@@ -858,7 +895,12 @@ export async function addTaskRun(
     if (!saved.same) return "changed";
     const added = await addRun(
       userId,
-      { ...run, issueId: yes.issueId, version: yes.version },
+      {
+        ...run,
+        issueId: yes.issueId,
+        version: yes.version,
+        taskApprovedAt: yes.approvedAt,
+      },
       transaction,
     );
     return added ? "reserved" : "passed";
@@ -1594,7 +1636,13 @@ export async function changeRun(
   );
   const changed = await within
     .update(runs)
-    .set({ ...change, ...Object.fromEntries(sealed) })
+    .set({
+      ...change,
+      ...Object.fromEntries(sealed),
+      ...(change.workerRun && {
+        pickedUpAt: sql`coalesce(${runs.pickedUpAt}, clock_timestamp())`,
+      }),
+    })
     .where(
       and(
         eq(runs.userId, userId),
