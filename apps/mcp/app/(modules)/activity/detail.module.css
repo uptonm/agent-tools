@@ -43,6 +43,7 @@
 .answer,
 .answerContext {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   min-width: 0;
   gap: var(--space-4);
@@ -51,6 +52,10 @@
 .answer {
   gap: var(--space-8);
   padding: var(--space-8) var(--space-10);
+}
+
+.answer > :global(.ls-link) {
+  max-width: 100%;
 }
 
 .contextTitle {

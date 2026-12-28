@@ -315,6 +315,13 @@
     text-align: right;
   }
 
+  .status :global(.ls-badge) {
+    flex: 0 1 auto;
+    min-height: 20px;
+    height: auto;
+    white-space: normal;
+  }
+
   .status :global(.ls-status) {
     white-space: normal;
   }

@@ -91,7 +91,7 @@ export function Stack({ children }: { children: ReactNode }) {
 /** The one main action of a page. A phone keeps it at the bottom, in a thumb's reach. */
 export function MainAction({ children }: { children: ReactNode }) {
   return (
-    <div className={styles.action} data-action-bar>
+    <div className={styles.action} data-action-bar="fixed">
       {children}
     </div>
   );

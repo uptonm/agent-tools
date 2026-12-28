@@ -9,7 +9,12 @@ import { findQueue, runHeavy } from "../runs";
 import { checkOut, newWork, skipTypes } from "../versions";
 
 const [, , repo, executable, suite] = process.argv;
-if (!repo || repo === "refresh" || repo === "refresh-interactions") {
+if (
+  !repo ||
+  repo === "refresh" ||
+  repo === "refresh-interactions" ||
+  repo === "safe-area"
+) {
   const work = await newWork();
   const folder = join(work, "version");
   await checkOut(await git("rev-parse", "HEAD"), folder);
@@ -27,6 +32,16 @@ const { startSample } = await import("./start");
 const { checkPages } = await import("./freshness-pages");
 const sample = await startSample(repo, { realTime: true });
 const browser = await launchBrowser(executable);
+if (suite === "safe-area") {
+  try {
+    const { checkSafeAreas } = await import("./safe-area");
+    await checkSafeAreas(sample, browser);
+  } finally {
+    await browser.close();
+    await sample.stop();
+  }
+  process.exit(0);
+}
 if (
   suite === "refresh" ||
   suite === "gestures" ||
