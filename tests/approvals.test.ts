@@ -739,6 +739,26 @@ test("an answer is deleted an hour after the agent got it, or a day after it cam
   expect(await rowOf(fetched)).toBeUndefined();
 });
 
+test("repeated approval cleanup leaves the visible version stable after it wipes old answers", async () => {
+  const { pageVersion } = await import("../apps/mcp/db/decisions");
+  const agent = await addAgent();
+  const id = await ask(agent);
+  await approve(id);
+  await answerFor(agent, id);
+  await wait(id, "2 hours");
+  const before = await pageVersion(OWNER, "approvals");
+
+  await app.tidyRequests();
+  expect((await rowOf(id)).encrypted_result).toBeNull();
+  const cleaned = await pageVersion(OWNER, "approvals");
+  expect(cleaned).not.toBe(before);
+
+  for (let repeat = 0; repeat < 3; repeat++) {
+    await app.tidyRequests();
+    expect(await pageVersion(OWNER, "approvals")).toBe(cleaned);
+  }
+});
+
 test("the log keeps what it kept before, and names the request", async () => {
   const agent = await addAgent();
   const id = await ask(agent);

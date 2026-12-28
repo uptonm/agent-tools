@@ -899,6 +899,12 @@ export async function tidyRequests(): Promise<void> {
     .where(
       and(
         inArray(status, ["done", "unknown"]),
+        // Rewriting an already cleared row changes its page version.
+        or(
+          isNotNull(approvals.encryptedInput),
+          isNotNull(approvals.encryptedQuestion),
+          isNotNull(approvals.encryptedResult),
+        ),
         or(
           sql`${fetchedAt} < ${ago(MINUTES_KEPT_ONCE_FETCHED, "minutes")} and ${status} = 'done'`,
           sql`${changedAt} < ${ago(HOURS_KEPT, "hours")}`,
