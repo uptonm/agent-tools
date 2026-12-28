@@ -273,7 +273,18 @@ async function checkPage(
     await page
       .getByText("Refreshing…", { exact: true })
       .waitFor({ state: "hidden" });
-    assert(!reloaded, "Refresh reloaded the document");
+    if (isNotFound) {
+      // Next can reopen the document when the address has no matching route.
+      await page
+        .getByRole("heading", { name: "There's no page here" })
+        .waitFor();
+      assert.equal(
+        new URL(page.url()).pathname,
+        new URL(path, sample.app).pathname,
+      );
+    } else {
+      assert(!reloaded, "Refresh reloaded the document");
+    }
     console.log(width, path, Math.round(performance.now() - started), "ms");
   } finally {
     await page.close();
