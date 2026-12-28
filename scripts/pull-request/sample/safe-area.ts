@@ -30,34 +30,32 @@ async function imitate(
   }, insets);
 }
 
-const STATUS_BAR = 'head meta[name="apple-mobile-web-app-status-bar-style"]';
+const STATUS_BAR = 'meta[name="apple-mobile-web-app-status-bar-style"]';
+
+async function metadataValues(page: Page, selector: string) {
+  const tags = page.locator(selector);
+  await tags.first().waitFor({ state: "attached" });
+  return tags.evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("content") ?? ""),
+  );
+}
 
 async function metadata(page: Page) {
-  // Next can briefly render both the streamed metadata and the document copy.
-  await page.waitForFunction(
-    (selector) => document.querySelectorAll(selector).length === 1,
-    STATUS_BAR,
-  );
-  assert.match(
-    (await page.locator('meta[name="viewport"]').getAttribute("content")) ?? "",
-    /viewport-fit=cover/,
-  );
-  assert.equal(
-    await page.locator(STATUS_BAR).getAttribute("content"),
-    "black-translucent",
-  );
+  // A streamed page can have two copies of the same metadata.
+  // Every copy has to agree so the browser can use either one.
+  for (const value of await metadataValues(page, 'meta[name="viewport"]'))
+    assert.match(value, /viewport-fit=cover/);
+  for (const value of await metadataValues(page, STATUS_BAR))
+    assert.equal(value, "black-translucent");
   for (const [scheme, color] of [
     ["light", "#f9f9fa"],
     ["dark", "#121213"],
   ]) {
-    assert.equal(
-      await page
-        .locator(
-          `meta[name="theme-color"][media="(prefers-color-scheme: ${scheme})"]`,
-        )
-        .getAttribute("content"),
-      color,
-    );
+    for (const value of await metadataValues(
+      page,
+      `meta[name="theme-color"][media="(prefers-color-scheme: ${scheme})"]`,
+    ))
+      assert.equal(value, color);
   }
 }
 
@@ -401,13 +399,16 @@ export async function checkSafeAreas(sample: Sample, browser: Browser) {
     );
     await page
       .locator(STATUS_BAR)
+      .first()
       .evaluate((node) => node.setAttribute("content", "default"));
     await assert.rejects(() => metadata(page), /black-translucent/);
     await page
       .locator(STATUS_BAR)
+      .first()
       .evaluate((node) => node.setAttribute("content", "black-translucent"));
     await page
       .locator('meta[name="viewport"]')
+      .first()
       .evaluate((node) =>
         node.setAttribute("content", "width=device-width, initial-scale=1"),
       );
