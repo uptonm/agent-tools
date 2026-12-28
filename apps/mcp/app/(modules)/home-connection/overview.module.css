@@ -94,6 +94,7 @@
 .groups :global(.ls-lrow .ls-trunc) {
   white-space: normal;
 }
+
 .groups :global(a.ls-lrow:hover) {
   background: transparent;
 }
@@ -423,6 +424,14 @@
   background: color-mix(in srgb, var(--warning) 6%, var(--bg-panel));
 }
 
+.rowResponse {
+  flex: none;
+  inline-size: 9ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .empty {
   margin: 0;
   padding: var(--space-8);
@@ -435,8 +444,14 @@
   flex-wrap: wrap;
 }
 
-.groups :global(.ls-trunc):has(.keyMeta) {
-  white-space: normal;
+.groups :global(.ls-lrow):has(.keyMeta) {
+  padding-block: var(--space-2);
+}
+
+.groups :global(.ls-lrow .ls-btn),
+.overview .remove {
+  height: calc(var(--control-lg) + var(--space-4));
+  padding-inline: var(--space-12);
 }
 
 .overview .remove {
@@ -582,16 +597,14 @@
     display: none;
   }
 
-  .groups :global(.ls-lrow .trail) {
+  .groups :global(.ls-lrow .trail):not(:has(.rowResponse)) {
     max-width: 50%;
     justify-content: flex-end;
     flex-wrap: wrap;
     gap: var(--space-2) var(--space-8);
   }
   .groups :global(.ls-lrow),
-  .groups :global(.ls-btn),
-  .dialogActions :global(.ls-btn),
-  .overview .remove {
+  .dialogActions :global(.ls-btn) {
     min-height: var(--touch);
   }
 }
