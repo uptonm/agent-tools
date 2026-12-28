@@ -327,7 +327,12 @@ export const PAGES: readonly PagePlan[] = [
   },
   {
     name: "A plan that waits to start",
-    path: decision("start-plan"),
+    path: decision("start-plan", false, "waiting"),
+    state: "in use",
+  },
+  {
+    name: "A superseded plan request",
+    path: decision("start-plan", false, "withdrawn"),
     state: "in use",
   },
   {

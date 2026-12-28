@@ -376,6 +376,15 @@ export async function addTasks(place: Place) {
     confirm: true,
   });
   if (pause.isFailure) unfit.add("tasks_pause_task");
+  // A version from before linked replacements shows just the final request.
+  const { rowCount: canReplace } = await database.query(
+    "select 1 from information_schema.columns where table_name='decisions' and column_name='supersedes'",
+  );
+  if (canReplace)
+    await database.query(
+      "update queue_settings set workers=1 where user_id=$1",
+      [OWNER],
+    );
   // The agent asks the owner to start the plan. That waits in Approvals.
   const withBrief = await callAs(place, ASSISTANT, "tasks_ask_to_start", {
     plan: "Launch",
@@ -390,6 +399,32 @@ export async function addTasks(place: Place) {
   });
   // The same sample data is used to photograph older versions.
   if (withBrief.isFailure) await call("tasks_ask_to_start", { plan: "Launch" });
+  if (canReplace) {
+    await database.query(
+      "update queue_settings set workers=2 where user_id=$1",
+      [OWNER],
+    );
+    await insert(place, "agent_tools", [
+      { agent_id: ASSISTANT, tool: "approvals_update", setting: "allow" },
+    ]);
+    const { rows } = await database.query(
+      "select id from decisions where user_id=$1 and kind='start-plan' and about=$2 and status='waiting'",
+      [OWNER, LAUNCH],
+    );
+    const request = rows[0].id;
+    const read = await callAs(place, ASSISTANT, "approvals_get_approval", {
+      id: request,
+    });
+    if (read.isFailure) throw new Error(read.text);
+    const {
+      approval: { seen },
+    } = JSON.parse(read.text);
+    await call("approvals_update", {
+      id: request,
+      seen,
+      reason: "Two workers can now prepare the release together.",
+    });
+  }
   // And to start one that isn't in the queue, with its repo. That waits there too.
   await call("linear_create_project", { name: NEW_PLAN, team: "ENG" });
   for (const issue of NEW_ISSUES) {
