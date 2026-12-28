@@ -165,7 +165,11 @@ export default async function NotificationDetail({
   const answered = entry.answered || decision?.answered === true;
   const waiting =
     entry.approvalStatus === "waiting" || decision?.waiting === true;
-  const { outcome } = deliveryOf({ ...entry, answered });
+  const { outcome } = deliveryOf({
+    ...entry,
+    answered,
+    withdrawn: decision?.withdrawn,
+  });
   const delivered = entry.deliveries.filter(
     ({ result }) => result === "sent",
   ).length;
@@ -228,6 +232,7 @@ export default async function NotificationDetail({
                   <p>
                     <Name text={requestOf(entry)} />
                   </p>
+                  {decision?.withdrawn && <p>Withdrawn</p>}
                   {answered && <p>Answered</p>}
                   {!answered && waiting && <p>Waiting for you</p>}
                   <Button href={source} size="sm">

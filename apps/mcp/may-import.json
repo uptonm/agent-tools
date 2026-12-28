@@ -128,6 +128,7 @@
     "db/agents",
     "db/approval-answers",
     "db/approvals",
+    "decisions/withdraw",
     "db/sealed-values",
     "db/sign-ins",
     "decisions/decide",

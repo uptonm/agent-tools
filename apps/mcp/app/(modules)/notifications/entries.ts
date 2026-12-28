@@ -23,6 +23,7 @@ export const outcomes = [
   "Failed",
   "Opened",
   "Answered",
+  "Withdrawn",
   "Any failure",
 ] as const;
 
@@ -36,12 +37,14 @@ export function deliveryOf({
   deliveries,
   openedAt,
   answered,
+  withdrawn,
 }: NotificationEntry) {
   const sent = deliveries.filter(({ result }) => result === "sent");
   const failed = deliveries.filter(({ result }) => result !== "sent");
   const total = deliveries.length;
-  const outcome =
-    sent.length === 0
+  const outcome = withdrawn
+    ? "Withdrawn"
+    : sent.length === 0
       ? "Failed"
       : failed.length > 0
         ? "Partial"

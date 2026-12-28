@@ -194,7 +194,9 @@ async function currentSenders(
 
 export type NotificationEntry = Awaited<
   ReturnType<typeof currentSenders>
->[number];
+>[number] & {
+  withdrawn?: boolean | undefined;
+};
 export const LOG_SIZE = 100;
 
 export async function listNotifications(

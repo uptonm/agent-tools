@@ -44,6 +44,12 @@ export function outcomeOf(decision: Decision): Outcome {
   const said = saidOf(decision);
   const { status, saved, ending } = decision;
   switch (status) {
+    case "withdrawn":
+      return {
+        short: "Withdrawn",
+        text: "Withdrawn. The plan didn’t start.",
+        tone: "neutral",
+      };
     case "recorded":
       return {
         text: "No decision needed.",

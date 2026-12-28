@@ -26,6 +26,7 @@ export {
   answeredDecisionIds,
   notificationDecisionSenders,
   taskDecisions,
+  withdrawnIds,
 } from "../db/decisions";
 export type { Decision, Unreadable };
 
@@ -54,6 +55,7 @@ export interface Buttons {
 /** A decision as things are now. */
 export interface PresentedDecision extends Decision {
   readonly requester?: Asker | undefined;
+  readonly withdrawnBy?: Asker | undefined;
 }
 
 export interface LookedUp extends PresentedDecision {
@@ -134,9 +136,10 @@ async function currentAttribution(
   });
   const identities = await agentIdentities(
     userId,
-    refs.flatMap(({ requester, source, choices }) => [
+    refs.flatMap(({ decision, requester, source, choices }) => [
       requester,
       source,
+      decision.ending?.withdrawal?.actor?.agentId,
       ...(choices ?? []),
     ]),
   );
@@ -150,6 +153,7 @@ async function currentAttribution(
   return refs.map(({ decision, shown, requester, source, choices }) => {
     const agent = current(undefined, requester);
     const from = current(shown?.from, source);
+    const actor = decision.ending?.withdrawal?.actor;
     return {
       decision: {
         ...decision,
@@ -162,6 +166,7 @@ async function currentAttribution(
             ),
           }),
         requester: agent ?? from,
+        withdrawnBy: current(actor, actor?.agentId),
       },
       shown: shown && {
         ...shown,
@@ -229,6 +234,7 @@ export async function notificationDecisionState(userId: string, id: string) {
   const row = await readDecisionState(userId, id);
   if (!row) return undefined;
   return {
+    withdrawn: row.status === "withdrawn",
     answered:
       row.answer === "yes" || row.answer === "no" || row.answer === "choice",
     waiting:
@@ -286,7 +292,10 @@ export async function lookUp(
   try {
     const show = async () => {
       if (isOpen) return kind?.show(askedOf(decision), { onlyLooks });
-      if (!onlyLooks && (status === "recorded" || status === "done")) {
+      if (
+        !onlyLooks &&
+        (status === "withdrawn" || status === "recorded" || status === "done")
+      ) {
         return decision.context as Shown | undefined;
       }
     };
@@ -427,7 +436,7 @@ export async function listOver(userId: string): Promise<PresentedDecision[]> {
   const over = await listDecisions(
     userId,
     kindNames(),
-    ["done", "dropped", "late", "gone", "recorded"],
+    ["done", "dropped", "late", "gone", "recorded", "withdrawn"],
     new Date(Date.now() - DAY_MS),
   );
   return presentRecorded(
@@ -441,7 +450,7 @@ export async function listRecorded(
   userId: string,
   kinds: string[],
   most: number,
-  status: "recorded" | "done" = "recorded",
+  status: "recorded" | "done" | "withdrawn" = "recorded",
 ) {
   const rows = await listDecisions(userId, kinds, [status], undefined, most);
   return presentRecorded(
@@ -454,7 +463,7 @@ export async function findRecorded(
   userId: string,
   id: string,
   kinds: string[],
-  status: "recorded" | "done" = "recorded",
+  status: "recorded" | "done" | "withdrawn" = "recorded",
 ) {
   const row = await readIfPossible(userId, id);
   if (

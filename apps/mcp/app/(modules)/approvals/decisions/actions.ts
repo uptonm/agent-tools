@@ -14,6 +14,7 @@ import {
   tryAgain,
 } from "../../../../decisions/decide";
 import { findKind } from "../../../../decisions/look";
+import { withdrawAsOwner } from "../../../../decisions/withdraw";
 import { attempt } from "../../../../server/attempt";
 import { nextSpecReview } from "../../specs/review-queue";
 import { nextApproval } from "../next";
@@ -68,6 +69,12 @@ const say = (userId: string, form: FormData, said: Said) =>
     },
     true,
   );
+
+export async function takeBack(form: FormData) {
+  await press(await requireOwner(), form, (userId, id) =>
+    withdrawAsOwner(userId, id, textIn(form, "seen"), textIn(form, "why")),
+  );
+}
 
 export async function sayYes(form: FormData) {
   await say(await requireOwner(), form, { answer: "yes" });

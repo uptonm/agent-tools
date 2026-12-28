@@ -1,4 +1,5 @@
 import { type ToolContext, ToolError } from "@agent-tools/internal";
+import { z } from "zod";
 import { isStopped, mayCall } from "../access/may-call";
 import { offersAlwaysAllow } from "../access/permissions";
 import { asLines } from "../approvals/as-lines";
@@ -13,6 +14,7 @@ import { answer, type Said } from "../decisions/decide";
 import {
   askedByAgent,
   delegatedChoices,
+  findRecorded,
   type LookedUp,
 } from "../decisions/look";
 import { accept } from "../repo-texts/read";
@@ -53,7 +55,7 @@ type Item = NonNullable<Awaited<ReturnType<typeof approvalToAnswer>>>;
 
 async function readExact(userId: string, input: AnswerInput, agentId: string) {
   const found = await approvalToAnswer(userId, input.id);
-  if (!found?.seen) throw changed();
+  if (!found?.seen) return noLongerWaiting(userId, input.id);
   await checkAsker(found, agentId);
   const item = checkedAnswer(found, input);
   if ((item.source !== "call" || item.denies) && found.seen !== input.seen) {
@@ -62,6 +64,14 @@ async function readExact(userId: string, input: AnswerInput, agentId: string) {
   return item;
 }
 
+async function noLongerWaiting(userId: string, id: string): Promise<never> {
+  if (
+    z.uuid().safeParse(id).success &&
+    (await findRecorded(userId, id, ["start-plan"], "withdrawn"))
+  )
+    throw new ToolError("invalid_input", "Already withdrawn.");
+  throw changed();
+}
 async function checkAsker(item: Item, agentId: string) {
   if (item.source === "call") {
     if (item.request.agentId === agentId) throw self();
@@ -353,7 +363,8 @@ export async function answerForOwner(input: AnswerInput, context: ToolContext) {
     pressed,
     audit(exactAnswer ?? BUTTONS[decision]),
   );
-  if (status === "changed" || status === "gone") throw changed();
+  if (status === "changed" || status === "gone" || status === "withdrawn")
+    return noLongerWaiting(userId, id);
   if (status === "stuck") await checkAsker(item, agentId);
   return { id, status };
 }
