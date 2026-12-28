@@ -20,6 +20,7 @@ import { systemName } from "../../../server/system-name";
 import { ago } from "../../../server/time";
 import { Name } from "../../untrusted";
 import { SearchShortcut } from "../guided-search";
+import { livePage } from "../live-page";
 import { MachineDirectory, type MachineEntry } from "./directory";
 import { fleetOf } from "./fleet";
 import fleet from "./fleet.module.css";
@@ -29,7 +30,7 @@ import styles from "./page.module.css";
 
 export const metadata = { title: "Machines" };
 
-export default async function Machines() {
+async function Machines() {
   const userId = await requireOwner();
   const { machines, revoked } = await listOnMachines(userId);
   const workers = machines.flatMap(({ places }) => (places ? [places] : []));
@@ -157,3 +158,5 @@ function SignedIn({ machine }: { machine: OnMachine }) {
     />
   );
 }
+
+export default livePage("machines", Machines, "T3 Code");

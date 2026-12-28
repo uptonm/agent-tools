@@ -2,13 +2,14 @@ import { requireOwner } from "../../../../../auth/clerk";
 import { listEntries } from "../../../../../connectors/entries";
 import { listPresets } from "../../../../../db/presets";
 import { PageHeader } from "../../../../../design/page-header";
+import { livePage } from "../../../live-page";
 import { showPresets } from "../../api-preset";
 import { itemsOf } from "../../permissions";
 import { PresetForm } from "../preset-form";
 
 export const metadata = { title: "New preset" };
 
-export default async function NewPreset() {
+async function NewPreset() {
   const userId = await requireOwner();
   const [entries, presets] = await Promise.all([
     listEntries(userId),
@@ -32,3 +33,5 @@ export default async function NewPreset() {
     </>
   );
 }
+
+export default livePage("agents", NewPreset);

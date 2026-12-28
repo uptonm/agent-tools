@@ -136,7 +136,7 @@
     "notify",
     "server"
   ],
-  "design": ["packages/design-kit"],
+  "design": ["packages/design-kit", "frame/freshness"],
   "drizzle.config": [],
   "frame": ["db/pause", "design", "inbox/count", "packages/design-kit"],
   "home-box": [

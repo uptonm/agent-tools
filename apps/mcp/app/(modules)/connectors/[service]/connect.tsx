@@ -10,14 +10,12 @@ import { HomeProblem } from "../home";
 import styles from "./connect.module.css";
 import { FieldsForm } from "./fields-form";
 import { Guide, isGuided } from "./guide";
-import { LookAgain } from "./look-again";
 
 /** Goes to the service's own page. Nothing has to be entered first. */
 export function ConnectButton({ connector }: { connector: Connector }) {
   const { service, label } = connector;
   return (
     <form action={connect}>
-      <LookAgain />
       <input type="hidden" name="service" value={service} />
       <SubmitButton
         size="md"

@@ -1,11 +1,12 @@
 import { requireOwner } from "../../../auth/clerk";
 import { StreamOnOpen } from "../../../design/stream-on-open";
+import { livePage } from "../live-page";
 import { Operations } from "./operations";
 import { Skeleton } from "./skeleton";
 
 export const metadata = { title: "Activity" };
 
-export default async function Activity({
+async function Activity({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -18,3 +19,5 @@ export default async function Activity({
     </StreamOnOpen>
   );
 }
+
+export default livePage("activity", Activity);

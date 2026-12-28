@@ -11,12 +11,13 @@ import {
 import { offeredConnectors } from "../../../../../../calls/offered";
 import { listAgentProfiles } from "../../../../../../db/agent-profiles";
 import { findAgentWithName } from "../../../../../../db/agents";
+import { livePage } from "../../../../live-page";
 import type { Wanted } from "../../../api-tools/model";
 import { ApiToolsView } from "../../../api-tools/view";
 
 export const metadata = { title: "API tools" };
 
-export default async function ApiToolsPage({
+async function ApiToolsPage({
   params,
   searchParams,
 }: {
@@ -62,3 +63,5 @@ export default async function ApiToolsPage({
     />
   );
 }
+
+export default livePage("agents", ApiToolsPage);

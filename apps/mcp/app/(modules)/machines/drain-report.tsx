@@ -2,20 +2,12 @@ import { InlineAlert, InlineCode } from "@agent-tools/design-kit";
 import { type Drain, progressOf } from "../../../db/drains";
 import { Name } from "../../untrusted";
 import styles from "./drain-report.module.css";
-import { RefreshDrain } from "./refresh-drain";
 
-export function DrainReport({
-  drain,
-  live = false,
-}: {
-  drain: Drain;
-  live?: boolean;
-}) {
+export function DrainReport({ drain }: { drain: Drain }) {
   const { running, zero, timedOut, unavailable } = progressOf(drain);
   const { report, releasedAt } = drain;
   return (
     <div className={styles.report}>
-      {live && !zero && !timedOut && !releasedAt && <RefreshDrain />}
       {zero ? (
         <p>Drained · 0 running</p>
       ) : (

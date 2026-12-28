@@ -5,12 +5,13 @@ import { mutedNotificationReasons } from "../../../../db/notification-sounds";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { pushKeys } from "../../../../notify/keys";
+import { livePage } from "../../live-page";
 import { SettingsContent } from "../controls";
 import { deviceRows } from "../device-rows";
 
 export const metadata = { title: "Devices & sound" };
 
-export default async function NotificationSettings({
+async function NotificationSettings({
   searchParams,
 }: {
   searchParams: Promise<{ repair?: string | string[] }>;
@@ -41,3 +42,5 @@ export default async function NotificationSettings({
     </>
   );
 }
+
+export default livePage("notifications", NotificationSettings);

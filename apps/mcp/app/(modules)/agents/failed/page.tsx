@@ -2,12 +2,13 @@ import { notFound } from "next/navigation";
 import { requireOwner } from "../../../../auth/clerk";
 import { listRefusals } from "../../../../db/agents";
 import { PageHeader } from "../../../../design/page-header";
+import { livePage } from "../../live-page";
 import { Refused } from "../refused";
 import { AgentWorkspace } from "../sections";
 
 export const metadata = { title: "Failed sign-in" };
 
-export default async function FailedSignIn({
+async function FailedSignIn({
   searchParams,
 }: {
   searchParams: Promise<{ client?: string }>;
@@ -30,3 +31,5 @@ export default async function FailedSignIn({
     </>
   );
 }
+
+export default livePage("agents", FailedSignIn);
