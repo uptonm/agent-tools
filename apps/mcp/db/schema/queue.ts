@@ -254,6 +254,15 @@ export const runs = pgTable(
     routing: json("routing").$type<RunRouting>(),
     /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
     workerRun: text("worker_run"),
+    // One run per launch. A retry or reader has its own row, even if the
+    // same thread is explicitly associated with another task.
+    session: jsonb("session").$type<{
+      environmentId: string;
+      threadId: string;
+      url: string;
+      machine: string;
+    }>(),
+    fixingAt: time("fixing_at"),
     /** The destination of a launch that might already have been sent. */
     startEnvironment: text("start_environment"),
     /** Admitted launches without a definite refusal. Null for runs from before reservations. */

@@ -297,6 +297,7 @@ async function loadApp() {
   }));
   const agents = await import("../apps/mcp/db/agents");
   const queue = await import("../apps/mcp/db/queue");
+  const { taskSessions } = await import("../apps/mcp/db/task-sessions");
   const { startPlan: savePlan } = queue;
   const pause = await import("../apps/mcp/db/pause");
   const { changeFields } = await import("../apps/mcp/db/key-store");
@@ -320,6 +321,7 @@ async function loadApp() {
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   const taskDetail = await import("../apps/mcp/queue/task-detail");
   return {
+    taskSessions,
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{
       changeFields,
@@ -1727,7 +1729,9 @@ test.each(["approval", "reservation"] as const)(
       (await runs()).filter(({ issueId }) => issueId === task.id),
     ).toHaveLength(1);
     expect(current.routing).toMatchObject({ risk, choice: { model } });
-    expect(pretend.state.runs.get(`run-${current.id}`)?.job.model).toBe(model);
+    expect(pretend.state.runs.get(`fake/run-${current.id}`)?.job.model).toBe(
+      model,
+    );
   },
 );
 
@@ -1887,7 +1891,7 @@ test("a raise after picking a builder makes the same look pick again", async () 
     risk: "Sensitive",
     choice: { pool: "Standard", model: SONNET },
   });
-  expect(pretend.state.runs.get(`run-${run.id}`)?.job.model).toBe(SONNET);
+  expect(pretend.state.runs.get(`fake/run-${run.id}`)?.job.model).toBe(SONNET);
 });
 
 test.each([
@@ -2004,7 +2008,7 @@ test.each([
       await app.pauseAgents(OWNER);
       if (when === "after a lost reply") {
         const pending = await runOf(task);
-        const workerId = `run-${pending.id}`;
+        const workerId = `fake/run-${pending.id}`;
         const worker = pretend.state.runs.get(workerId);
         if (!worker) throw new Error("The initial worker didn't launch.");
         await app.finishHandoff(
@@ -2346,6 +2350,57 @@ test("concurrent cleanup releases a handoff once and ignores the released run", 
   expect(stateOf(task)).toBe("started");
 });
 
+test("dispatch requires a session, reuses a launch and rejects foreign links", async () => {
+  const task = issue("Paint the gate");
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(task);
+  const worker = "fake/mcp:launch:abc";
+  await expect(app.confirmDispatch(run, worker, new Date())).rejects.toThrow(
+    "no recorded task session",
+  );
+  const machine = { id: "fake", name: "Test machine" };
+  const launch = mock(async () => "mcp:launch:abc");
+  await Promise.all([
+    app.dispatchRun(run, launch, machine),
+    app.dispatchRun(run, launch, machine),
+  ]);
+  expect(launch).toHaveBeenCalledTimes(1);
+  await expect(
+    app.confirmDispatch(run, "fake/another", new Date()),
+  ).rejects.toThrow("does not match");
+  await app.confirmDispatch(run, worker, new Date());
+  const sessions = await app.taskSessions(OWNER, task.id);
+  expect(sessions.history).toHaveLength(1);
+  expect(sessions.current).toEqual(sessions.history[0] ?? null);
+  expect(sessions.current).toMatchObject({
+    issueId: task.id,
+    task: task.identifier,
+    machine: machine.name,
+    environmentId: "fake",
+    threadId: "mcp:launch:abc",
+    url: "https://app.t3.codes/threads/fake/mcp%3Alaunch%3Aabc",
+    role: "builder",
+  });
+  expect(await app.taskSessions("other", task.id)).toEqual({
+    current: null,
+    history: [],
+  });
+  for (const url of [
+    "https://app.t3.codes.example.com/threads/fake/abc",
+    "https://app.t3.codes/threads/fake/other",
+    "https://app.t3.codes/threads/fake/mcp%3Alaunch%3Aabc?redirect=bad",
+  ]) {
+    await database.query(
+      "update runs set session=jsonb_set(session,'{url}',to_jsonb($1::text)) where id=$2",
+      [url, run.id],
+    );
+    await expect(app.taskSessions(OWNER, task.id)).rejects.toThrow(
+      "does not match",
+    );
+  }
+});
+
 test("overlapping pickups of the same classification dispatch one builder", async () => {
   const task = issue("Paint the gate");
   await app.saveSettings(OWNER, { models: [] });
@@ -2659,7 +2714,7 @@ test("a worker's raises survive lower requests, a retry", async () => {
   ok(await call(REPORT, { run, is: "failed", words: "Try again." }));
   const retry = await runOf(task);
   expect(retry).toMatchObject({ attempt: 2, model: ASTRA, routing: route });
-  expect(pretend.state.runs.get(`run-${retry.id}`)?.job).toMatchObject({
+  expect(pretend.state.runs.get(`fake/run-${retry.id}`)?.job).toMatchObject({
     model: ASTRA,
     effort: "high",
   });
@@ -2703,7 +2758,7 @@ test.each([
     task.labels = { nodes: [taskLabels.light] };
     expect(await startPlan()).toBe("done");
     const old = await runOf(task);
-    expect(pretend.state.runs.get(`run-${old.id}`)?.job.model).toBe(HAIKU);
+    expect(pretend.state.runs.get(`fake/run-${old.id}`)?.job.model).toBe(HAIKU);
     const { call, agentId } = await unnamed();
     await app.changePermissions(OWNER, agentId, {
       tool: RAISE,
@@ -2754,11 +2809,13 @@ test.each([
         choice: { pool },
       },
     });
-    expect(pretend.state.runs.get(`run-${old.id}`)?.state).toBe("stopped");
-    expect(pretend.state.runs.get(`run-${builder.id}`)?.job).toMatchObject({
-      model,
-      effort,
-    });
+    expect(pretend.state.runs.get(`fake/run-${old.id}`)?.state).toBe("stopped");
+    expect(pretend.state.runs.get(`fake/run-${builder.id}`)?.job).toMatchObject(
+      {
+        model,
+        effort,
+      },
+    );
   },
 );
 
@@ -2787,7 +2844,7 @@ test("Light tasks start builders from the pools their risk allows", async () => 
     [sensitive, SONNET, "medium"],
   ] as const) {
     const author = await runOf(task);
-    expect(pretend.state.runs.get(`run-${author.id}`)?.job).toMatchObject({
+    expect(pretend.state.runs.get(`fake/run-${author.id}`)?.job).toMatchObject({
       model: builder,
       effort: builderEffort,
     });
@@ -2834,7 +2891,9 @@ test.each([
       pool: "Standard",
       effort: "medium",
     });
-    expect(pretend.state.runs.get(`run-${replacement.id}`)?.job).toMatchObject({
+    expect(
+      pretend.state.runs.get(`fake/run-${replacement.id}`)?.job,
+    ).toMatchObject({
       model: target,
       effort: "medium",
     });
@@ -4157,7 +4216,7 @@ test("the model controls set pool order and effort for new starts", async () => 
   await app.saveSettings(OWNER, { models: [SONNET, SOL] });
   const { task, author } = await submitted();
   const effortIn = (run: { id: string }) =>
-    pretend.state.runs.get(`run-${run.id}`)?.job.effort;
+    pretend.state.runs.get(`fake/run-${run.id}`)?.job.effort;
   expect(effortIn(author)).toBe("medium");
   await app.set.activatePools(OWNER);
   expect((await app.readSettings(OWNER)).pools).toEqual(DEFAULT_POOLS);
@@ -4294,7 +4353,7 @@ test("taking a project out while another is added preserves both changes", async
 
 test("a worker hears which specs aren't as the owner approved them at startup", async () => {
   const textOf = ({ id }: { id: string }) =>
-    pretend.state.runs.get(`run-${id}`)?.job.text ?? "";
+    pretend.state.runs.get(`fake/run-${id}`)?.job.text ?? "";
   const lamp = "77/docs/specs/lamp.md";
   const command = (place: string) =>
     `agent-tools specs get-spec --spec ${place}`;
@@ -4665,7 +4724,7 @@ test("removing the plan stops a recovered old worker before a reapproved builder
   expect(jobs()).toHaveLength(1);
 
   await look(6 * MINUTE);
-  expect(pretend.state.runs.get(`run-${old.id}`)?.state).toBe("stopped");
+  expect(pretend.state.runs.get(`fake/run-${old.id}`)?.state).toBe("stopped");
   expect(await startPlan()).toBe("done");
   expect((await runOf(task)).routing).toMatchObject({
     risk: "Sensitive",
@@ -4712,7 +4771,7 @@ test("a stop while a worker is being started stops that worker too, and a faster
     },
   });
   const stateThere = async (task: { id: string }) =>
-    pretend.state.runs.get(`run-${(await runOf(task)).id}`)?.state;
+    pretend.state.runs.get(`fake/run-${(await runOf(task)).id}`)?.state;
   expect(await startPlan()).toBe("done");
   expect(await statesOf()).toEqual(["stopped"]);
   // The worker that came back after the stop is nobody's, so it's stopped too.
@@ -6924,7 +6983,7 @@ const merges = () => fake.made.filter(({ path }) => path.endsWith("/merge"));
 const fine = (run: string) => ({ run, is: "done", words: "Fine." });
 const wrong = (run: string) => ({ run, is: "failed", words: "It squeaks." });
 const written = (run: string) =>
-  pretend.state.runs.get(`run-${run}`)?.written ?? [];
+  pretend.state.runs.get(`fake/run-${run}`)?.written ?? [];
 function pr(number: number) {
   const found = prs.find((each) => each.number === number);
   if (!found) throw new Error("The fake has it.");
@@ -7203,6 +7262,11 @@ test("a failed overflow worker can retry on the primary, with the move noted", a
   expect(await startPlan()).toBe("done");
   const original = await runOf(task);
   expect(original.startEnvironment).toBe(laptop.environmentId);
+  const sessions = await app.taskSessions(OWNER, task.id);
+  expect(sessions.current).toMatchObject({
+    environmentId: laptop.environmentId,
+    machine: laptop.label,
+  });
   const report = await machine();
   ok(
     await report(REPORT, {
@@ -7595,6 +7659,7 @@ test("drain holds a place until the worker yields with a pushed checkpoint and r
   expect(await startPlan()).toBe("done");
   const original = await runOf(task);
   expect(original.startEnvironment).toBe(laptop.environmentId);
+  const sessions = await app.taskSessions(OWNER, task.id);
   const thread = server.state.threads.find(({ id }) =>
     original.workerRun?.endsWith(`/${id}`),
   );
@@ -7683,6 +7748,7 @@ test("drain holds a place until the worker yields with a pushed checkpoint and r
     state: "works",
     workerRun: original.workerRun,
   });
+  expect(await app.taskSessions(OWNER, task.id)).toEqual(sessions);
   expect(thread.items.at(-1)?.text).toContain(
     "Continue this task from the checkpoint you saved",
   );
@@ -8409,6 +8475,20 @@ test("the last failed builder's provider is avoided and the retry thinks one ste
     }),
   );
   const retry = await runOf(task);
+  const sessions = await app.taskSessions(OWNER, task.id);
+  expect(sessions.current).toMatchObject({
+    provider: "codex",
+    model: SOL.split("/")[1],
+    endedAt: null,
+  });
+  expect(sessions.history).toContainEqual(
+    expect.objectContaining({
+      provider: "claudeAgent",
+      threadId: `run-${first.id}`,
+      outcome: "failed",
+      endedAt: expect.any(Date),
+    }),
+  );
   expect(retry.routing?.choice).toMatchObject({
     pool: "Standard",
     model: SOL,
@@ -10075,6 +10155,9 @@ test("a green PR goes back to its builder, and the queue waits for the builder's
   expect(await say()).toContain("Wait for");
   pr(3).mergeable = "CONFLICTING";
   expect(await say()).toContain("Merge the main branch into your own branch");
+  const fixing = await app.taskSessions(OWNER, task.id);
+  expect(fixing.current?.role).toBe("fixer");
+  expect(fixing.history.map((s) => s.role)).toEqual(["fixer", "builder"]);
   pr(3).mergeable = "MERGEABLE";
   commits[HEAD] = PASSED;
   expect(await say()).toContain(
@@ -10090,6 +10173,12 @@ test("a green PR goes back to its builder, and the queue waits for the builder's
   commits[MERGED] = PASSED;
   await look();
   expect(stateOf(task)).toBe("completed");
+  const done = await app.taskSessions(OWNER, task.id);
+  expect(done.current).toBeNull();
+  expect(done.history[0]).toMatchObject({
+    url: fixing.current?.url,
+    outcome: "done",
+  });
 });
 
 test.each(["read", "merging"] as const)(
@@ -12944,6 +13033,9 @@ test.each(["Idea", "Spike"])(
     );
     await settle();
     expect((await runOf(task)).text).toContain("Research only.");
+    expect((await app.taskSessions(OWNER, task.id)).current?.role).toBe(
+      "spike",
+    );
   },
 );
 

@@ -51,21 +51,25 @@ export function pretendWorkers() {
 
   const workers: Workers & { blockedMachines(): Promise<readonly string[]> } = {
     async start(job, dispatch = (launch) => launch()) {
-      const id = `run-${job.requestId}`;
+      const id = `fake/run-${job.requestId}`;
       const cordoned = state.cordonedFor(job);
       if (cordoned) throw new MachineCordoned(cordoned);
       const { models } = workers;
       if (!(await models()).some((model) => model.id === job.model)) {
         throw new Error("There's no such model.");
       }
-      return dispatch(async () => {
-        if (!runs.has(id)) runs.set(id, { job, written: [], state: "works" });
-        answer();
-        return id;
-      });
+      const thread = await dispatch(
+        async () => {
+          if (!runs.has(id)) runs.set(id, { job, written: [], state: "works" });
+          answer();
+          return `run-${job.requestId}`;
+        },
+        { id: "fake", name: "Test machine" },
+      );
+      return `fake/${thread}`;
     },
     async find({ requestId, model, text }) {
-      const id = `run-${requestId}`;
+      const id = `fake/run-${requestId}`;
       const found = runs.get(id);
       if (!found) return undefined;
       if (found.job.model !== model || found.job.text !== text) {

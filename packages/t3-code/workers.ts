@@ -105,12 +105,15 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
         readonly primaryOnly?: boolean;
         readonly previousEnvironment?: string;
       },
-      dispatch = (launch: () => Promise<string>) => launch(),
+      dispatch: (
+        launch: () => Promise<string>,
+        machine: WorkerMachine,
+      ) => Promise<string> = (launch) => launch(),
     ) {
       const client = await connect(context, routing?.relay);
       const primary = await readMachine(client);
       if (!routing)
-        return `${primary.id}/${await startThread(client, thread, { launch: dispatch })}`;
+        return `${primary.id}/${await startThread(client, thread, { launch: (send) => dispatch(send, primary) })}`;
 
       // A launch with a lost reply can be recovered but never moved to another machine.
       const startOn = async (
@@ -124,7 +127,7 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
           onMachine(thread, machine.id),
           {
             maxLevel,
-            recover: dispatch,
+            recover: (send) => dispatch(send, machine),
             async beforePrepare() {
               if (await routing.isCordoned(machine))
                 throw new MachineCordoned([machine.name]);
@@ -141,10 +144,12 @@ export const t3CodeWorkers = (context: ToolContext, routing?: Routing) => {
               if (!(await routing.admit(thread.requestId, machine)))
                 throw new MachineCordoned([machine.name]);
               try {
-                return await dispatch(() =>
-                  context.dispatchOnMachine
-                    ? context.dispatchOnMachine(machine, send)
-                    : send(),
+                return await dispatch(
+                  () =>
+                    context.dispatchOnMachine
+                      ? context.dispatchOnMachine(machine, send)
+                      : send(),
+                  machine,
                 );
               } catch (error) {
                 if (error instanceof MachineCordoned) {
