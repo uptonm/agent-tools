@@ -6,9 +6,9 @@ import { requireOwner } from "../../../auth/clerk";
 import { findUnseen, setDeviceSound, switchDevice } from "../../../db/devices";
 import { setNotificationSound } from "../../../db/notification-sounds";
 import { pushKeys } from "../../../notify/keys";
+import { reasonOptions } from "../../../notify/log-entries";
 import { sendTest } from "../../../notify/notify";
 import { turnOn } from "../../../notify/turn-on";
-import { reasonOptions } from "./entries";
 import type { Subscribed } from "./this-browser";
 
 const deviceIdSchema = z.string().regex(/^[0-9a-f]{64}$/);

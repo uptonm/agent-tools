@@ -11,6 +11,7 @@ import { Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
 import { availability } from "../../../home-box/availability";
+import { readDevices } from "../../../home-box/devices";
 import {
   EXPLANATIONS,
   INSTALL_BOX,
@@ -20,9 +21,10 @@ import { isOutdated } from "../../../home-box/request";
 import { findGuard } from "../../../home-box/send";
 import { type HomeBoxState, readHomeBox } from "../../../home-box/state";
 import { Name } from "../../untrusted";
+import { check } from "../connectors/check";
 import { checkBox } from "./actions";
 import { CheckButton } from "./check-button";
-import { LocalConnectors, readDevices } from "./devices";
+import { LocalConnectors } from "./devices";
 import { FindList } from "./find-list";
 import { ConnectionEvents, ConnectionHealth } from "./health";
 import { ConnectionChange, Locks, RemoveConnection } from "./locks";
@@ -55,7 +57,7 @@ export async function Saved({
   const noConnection =
     problem === "no-answer" || problem === "tunnel" || problem === "serve";
   const [devices, work] = await Promise.all([
-    readDevices(userId, entries, isOnline),
+    readDevices(userId, entries, isOnline, check),
     isOffline ? readWaitingWork(userId) : [],
   ]);
   const now = Date.now();

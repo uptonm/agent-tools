@@ -160,12 +160,12 @@ export async function checkOnHomeBox(
   userId: string,
   connector: Connector,
   values?: Values,
+  recordSeen = true,
 ): Promise<unknown> {
   const { service, label } = connector;
   const saved = values ?? (await readSaved(connector, userId));
-  return runOnHomeBox(
-    userId,
-    { kind: "check", userId, service, saved },
-    { name: label, isRead: true },
-  );
+  const request = { kind: "check", userId, service, saved } as const;
+  const about = { name: label, isRead: true };
+  if (recordSeen) return runOnHomeBox(userId, request, about);
+  return (await askHomeBox(await openHomeBox(userId), request, about)).output();
 }

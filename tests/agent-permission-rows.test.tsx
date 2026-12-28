@@ -473,6 +473,7 @@ test("internal permissions follow the sidebar labels, icons and order while reta
       "/specs",
       "/connectors",
       "/agents",
+      "/home-connection",
       "/machines",
       "/notifications",
     ].includes(path),
@@ -486,7 +487,9 @@ test("internal permissions follow the sidebar labels, icons and order while reta
     "connectors",
     "agents",
     "self",
+    "home",
     "machines",
+    "notifications",
     "messages",
     "queue",
   ]);
@@ -496,6 +499,7 @@ test("internal permissions follow the sidebar labels, icons and order while reta
       ...(path === "/agents"
         ? [{ label: "Agent profile and access", icon }]
         : []),
+      ...(path === "/notifications" ? [{ label: "Messages", icon }] : []),
     ]),
     { label: "Queue", icon: "checklist" },
   ]);

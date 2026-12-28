@@ -2,12 +2,12 @@ import { Badge, Icon } from "@agent-tools/design-kit";
 import { HEALTH_WINDOW_MS } from "../../../db/home-box-health";
 import { TitledCard } from "../../../design/titled-card";
 import type { Availability } from "../../../home-box/availability";
+import type { Device } from "../../../home-box/devices";
 import type { HomeBoxState } from "../../../home-box/state";
 import { ago, lengthOf, shortDayOf } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
 import { Name } from "../../untrusted";
 import { pathOf } from "../connectors/draft";
-import type { Device } from "./devices";
 import styles from "./overview.module.css";
 
 const clock = new Intl.DateTimeFormat("en-GB", {

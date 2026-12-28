@@ -2,10 +2,10 @@
 
 import { Button } from "@agent-tools/design-kit";
 import { useState, useTransition } from "react";
+import { deviceOutcome } from "../../../notify/log-entries";
 import { durationOf } from "../../../server/time";
 import { Name } from "../../untrusted";
 import { test } from "./actions";
-import { deviceOutcome } from "./entries";
 import styles from "./log.module.css";
 
 export function TestButton({

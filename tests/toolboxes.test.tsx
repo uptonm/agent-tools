@@ -74,9 +74,16 @@ async function loadApp() {
     ownToolboxes: [
       notebook,
       ...real.own.filter(({ service }) =>
-        ["activity", "usage", "agents", "connectors", "machines"].includes(
-          service,
-        ),
+        [
+          "activity",
+          "usage",
+          "agents",
+          "connectors",
+          "machines",
+          "home",
+          "notifications",
+          "queue",
+        ].includes(service),
       ),
     ],
     toolboxes: [...real.all, notebook],
@@ -359,6 +366,8 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "connectors",
     "artifacts",
     "approvals",
+    "home",
+    "notifications",
     "machines",
     "messages",
     "self",
@@ -378,6 +387,9 @@ test("the site's own parts keep the rules, and its list is the connectors and th
 test.each([
   ["activity", "activity", "activity_list,activity_get"],
   ["usage", "usage", "usage_get"],
+  ["home-box", "home", "home_connection_status"],
+  ["notify", "notifications", "notifications_list,notifications_get"],
+  ["queue", "queue", "queue_get_settings,queue_update_settings,queue_get"],
   [
     "machines",
     "machines",
@@ -394,7 +406,12 @@ test.each([
   "the %s tools are available whichever file loads first",
   async (folder, service, expected) => {
     const repo = join(import.meta.dir, "..");
-    const first = [...new Bun.Glob(`apps/mcp/${folder}/*.ts`).scanSync(repo)];
+    const first = [
+      ...new Bun.Glob(`apps/mcp/${folder}/*.ts`).scanSync(repo),
+    ].filter(
+      // This standalone command prints the startup check as soon as it loads.
+      (file) => file !== "apps/mcp/notify/check-keys.ts",
+    );
     expect(first.length).toBeGreaterThan(0);
     const script = `
     await import(process.argv[1]);
@@ -1666,5 +1683,199 @@ test("dashboard reads start Off, keep exact approvals and diagnose access from s
       botToken: FAKE_BOT_TOKEN,
       guildId: FAKE_GUILD,
     }));
+  }
+});
+
+test("the new dashboard reads start Off, and notifications Ask binds the displayed delivery state", async () => {
+  const keys = (await import("./fake-push-server")).makePushKeys();
+  const { startNotification, finishNotification, openNotification } =
+    await import("../apps/mcp/db/notifications");
+  const tools = [
+    "notifications_list",
+    "notifications_get",
+    "queue_get",
+    "home_connection_status",
+  ] as const;
+  const agent = await agentWith("off", "off");
+  for (const tool of tools) {
+    expect(
+      codeOf(
+        await agent.call(
+          tool,
+          tool === "notifications_get" ? { id: randomUUID() } : {},
+        ),
+      ),
+    ).toBe("not_allowed");
+  }
+
+  const entry = { userId: OWNER, id: randomUUID() };
+  const foreign = { userId: "synthetic-other-owner", id: randomUUID() };
+  const content = {
+    title: "Synthetic notification",
+    text: "message-only-marker",
+    path: "/notifications",
+  };
+  const delivery = {
+    id: "fixture-device",
+    name: "Synthetic browser",
+    result: "sent" as const,
+    loud: false,
+  };
+  Object.assign(process.env, keys);
+  try {
+    for (const key of [entry, foreign]) {
+      await startNotification(key, "test", content);
+      await finishNotification(key, [delivery], []);
+    }
+    await startNotification(
+      { userId: OWNER, id: randomUUID() },
+      "test",
+      content,
+    );
+
+    await agent.set(
+      "off",
+      "off",
+      { tool: "notifications_list", setting: "allow" },
+      { tool: "notifications_get", setting: "ask" },
+      { tool: "queue_get", setting: "allow" },
+      { tool: "home_connection_status", setting: "allow" },
+    );
+    const log = await agent.call("notifications_list", {
+      reason: "test",
+      outcome: "Delivered",
+    });
+    expect(log).toMatchObject({
+      ok: true,
+      output: {
+        state: "enabled",
+        total: 1,
+        matching: 1,
+        byReason: { test: 1 },
+        entries: [
+          {
+            id: entry.id,
+            delivery: { outcome: "Delivered", delivered: 1, total: 1 },
+          },
+        ],
+        next: null,
+      },
+    });
+    expect(messageOf(log)).not.toContain(foreign.id);
+    expect(messageOf(log)).not.toContain("message-only-marker");
+
+    const pending = await agent.call("notifications_get", { id: entry.id });
+    expect(messageOf(pending)).not.toContain("Synthetic browser");
+    const request = requestIn(pending);
+    const saved = await app.readRequest(OWNER, request);
+    if (!saved) throw new Error("Expected notification read approval.");
+    const shown = await app.describeRequest(saved);
+    expect(shown?.answer).toMatchObject({
+      deliveries: [{ name: "Synthetic browser" }],
+    });
+    await openNotification(entry);
+    expect(await app.approve(OWNER, request, shown?.seen ?? "")).toEqual({
+      status: "changed",
+    });
+    const newer = await app.describeRequest(saved);
+    expect(newer?.answer).toMatchObject({ delivery: { outcome: "Opened" } });
+    expect(await app.approve(OWNER, request, newer?.seen ?? "")).toMatchObject({
+      status: "done",
+    });
+    expect(
+      await app.getAnswer(await agent.caller(), { request }),
+    ).toMatchObject({ ok: true, output: newer?.answer as object });
+
+    await agent.set(
+      "off",
+      "off",
+      { tool: "notifications_get", setting: "allow" },
+      { tool: "queue_get", setting: "allow" },
+      { tool: "home_connection_status", setting: "allow" },
+    );
+    expect(
+      codeOf(await agent.call("notifications_get", { id: foreign.id })),
+    ).toBe("not_found");
+    expect(await agent.call("queue_get")).toMatchObject({
+      ok: true,
+      output: {
+        settings: { usingPools: false, workers: expect.any(Number), busy: 0 },
+        workers: { total: 0, activeRuns: 0, state: "no-capacity-reported" },
+      },
+    });
+    expect(await agent.call("home_connection_status")).toMatchObject({
+      ok: true,
+      output: {
+        state: "not-set-up",
+        availability: { state: "no-observations" },
+        devices: { total: 0, answering: 0 },
+      },
+    });
+  } finally {
+    for (const key of Object.keys(keys)) delete process.env[key];
+    await database.query("delete from notifications");
+  }
+});
+
+test("Home Connection reports a revoked tunnel and stale saved history without recording a check", async () => {
+  const { saveHomeBox } = await import("../apps/mcp/db/home-box");
+  const {
+    rows: [{ id }],
+  } = await database.query(
+    "insert into machines (user_id, name, system, token_hash, revoked_at) values ($1, 'Synthetic home machine', 'linux', $2, now()) returning id",
+    [OWNER, randomUUID()],
+  );
+  try {
+    await saveHomeBox(OWNER, {
+      machineId: id,
+      address: "https://synthetic-home.invalid",
+      accessId: "test-access-id",
+      accessSecret: "test-access-secret",
+      accessExpiresOn: null,
+    });
+    const at = Date.now() - 60 * 60_000;
+    const health = {
+      observations: [{ at, since: at, online: true }],
+      lastHandshakeAt: at,
+    };
+    await database.query(
+      "update home_boxes set health = $1 where user_id = $2",
+      [JSON.stringify(health), OWNER],
+    );
+
+    const agent = await agentWith("off", "off", {
+      tool: "home_connection_status",
+      setting: "allow",
+    });
+    const result = await agent.call("home_connection_status");
+    expect(result).toMatchObject({
+      ok: true,
+      output: {
+        state: "offline",
+        machine: { id, name: "Synthetic home machine" },
+        tunnel: { guard: "not-checked", problem: { code: "revoked" } },
+        devices: { answering: 0 },
+        availability: {
+          state: "stale",
+          uptimePercent: 100,
+          durationMs: {
+            online: 30 * 60_000,
+            offline: 0,
+            unknown: 23.5 * 60 * 60_000,
+          },
+        },
+      },
+    });
+    expect(messageOf(result)).not.toMatch(
+      /test-access|synthetic-home\.invalid/,
+    );
+    const saved = await database.query(
+      "select health, health_checked_at from home_boxes where user_id = $1",
+      [OWNER],
+    );
+    expect(saved.rows).toEqual([{ health, health_checked_at: null }]);
+  } finally {
+    await database.query("delete from home_boxes where user_id = $1", [OWNER]);
+    await database.query("delete from machines where id = $1", [id]);
   }
 });

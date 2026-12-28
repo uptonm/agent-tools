@@ -12792,11 +12792,24 @@ test("proxy controls start Off and even explicit grants cannot make a CLI worker
       await app.callTool(agent, "mcp", "queue_update_settings", settings),
     ),
   ).toBe("confirmation_required");
-  expect(
-    errorOf(
-      await asMuse("queue_update_settings", { ...settings, model: "missing" }),
-    ),
-  ).toBe("invalid_input");
+  const invalidModel = { ...settings, model: "missing" };
+  const masked = await asMuse("queue_update_settings", invalidModel);
+  expect(masked).toMatchObject({
+    ok: false,
+    error: {
+      code: "upstream",
+      message: expect.stringContaining(
+        "don't let this agent read everything in Queue",
+      ),
+    },
+  });
+  await app.changePermissions(OWNER, muse, {
+    tool: "queue_get",
+    setting: "allow",
+  });
+  expect(errorOf(await asMuse("queue_update_settings", invalidModel))).toBe(
+    "invalid_input",
+  );
   expect((await app.readSettings(OWNER)).workers).toBe(2);
   ok(await asMuse("queue_update_settings", settings));
   await settle();
