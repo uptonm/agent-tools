@@ -106,6 +106,7 @@ export async function requestApproval(
     userId,
     service,
     tool.fromApi?.since,
+    tool.name,
   );
   const call: AskedCall = {
     userId,
@@ -164,7 +165,7 @@ export async function runUnlessAsked(
     // None comes from a device at home, and a light shouldn't wait for this.
     isAtHome
       ? undefined
-      : connectionVersion(userId, service, tool.fromApi?.since),
+      : connectionVersion(userId, service, tool.fromApi?.since, tool.name),
   ]);
   if (same) return { request: toAnswer(same) };
   try {

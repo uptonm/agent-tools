@@ -65,3 +65,22 @@ export const connectorKeys = pgTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.service] })],
 );
+
+/** Deliberately outside connector_fields: even a read of every setting must
+ * never open the owner's personal credential. Goes away with the App. */
+export const githubPersonalTokens = pgTable(
+  "github_personal_tokens",
+  {
+    userId: text("user_id").primaryKey(),
+    service: text("service").notNull().default("github"),
+    version: text("version").notNull(),
+    encryptedToken: text("encrypted_token").notNull(),
+    encryptedMetadata: text("encrypted_metadata").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.userId, table.service],
+      foreignColumns: [connections.userId, connections.service],
+    }).onDelete("cascade"),
+  ],
+);

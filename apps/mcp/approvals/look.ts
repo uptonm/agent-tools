@@ -66,7 +66,12 @@ export async function findAllowed(
   }
   const isSame =
     connection ===
-    (await connectionVersion(userId, service, found.tool.fromApi?.since));
+    (await connectionVersion(
+      userId,
+      service,
+      found.tool.fromApi?.since,
+      found.tool.name,
+    ));
   return isSame ? { ...found, caller } : undefined;
 }
 

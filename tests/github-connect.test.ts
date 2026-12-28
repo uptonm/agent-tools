@@ -482,3 +482,79 @@ test("every tool gives the same answer in the compiled CLI and over MCP", async 
   expect(JSON.stringify(rows)).not.toContain("SECRET-DETAIL");
   expect(JSON.stringify(rows)).not.toContain("PRIVATE KEY");
 }, 60_000);
+
+test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MCP and the CLI", async () => {
+  const browser = createBrowser();
+  await clients.setUpGithub(browser);
+  const expiry = new Date(Date.now() + 10 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const first = `ghp_${"SentinelA".repeat(4)}`;
+  const second = `ghp_${"SentinelB".repeat(4)}`;
+  const clean = (value: unknown) => {
+    expect(JSON.stringify(value).includes("Sentinel")).toBe(false);
+  };
+  const page = async () => {
+    const html = await (await browser.open(PAGE)).text();
+    clean(html);
+    return visible(html);
+  };
+  const submit = async (label: string, token: string, date = expiry) => {
+    const { body, response } = await browser.submit(PAGE, `>${label}`, {
+      name: "Inbox",
+      token,
+      expiry: date,
+    });
+    const location = response.headers.get("location");
+    clean([location, await response.text()]);
+    expect(location).toBeTruthy();
+    const result = await (await browser.open(location ?? PAGE)).text();
+    clean(result);
+    return { html: visible(result), body };
+  };
+  expect(await page()).toContain('type="password"');
+  const added = await submit("Add token", first);
+  expect(added.html).toContain("Inbox");
+  expect(added.html).toContain("40 characters");
+  expect(added.html).toContain(expiry);
+  expect(added.html).toContain("Disconnect personal token");
+  const version = async () =>
+    (await database.query("select version from github_personal_tokens")).rows[0]
+      ?.version;
+  const initial = await version();
+  expect(initial).toBeTruthy();
+  const rejected = await submit("Replace token", second, "2099-01-01");
+  expect(rejected.html).toContain("Token not saved");
+  expect(await version()).toBe(initial);
+  const replacement = await submit("Replace token", second);
+  const current = await version();
+  expect(current).toBeTruthy();
+  expect(current).not.toBe(initial);
+  const other = createBrowser("user_somebody_else");
+  await other.open(PAGE, { method: "POST", body: replacement.body });
+  expect(await version()).toBe(current);
+  await switchAllOn(database, OWNER);
+  const machine = await clients.createSignedInMachine();
+  const cli = await machine.run("github", "get-repo", "--repo", REPO);
+  const mcp = await clients.callMcp(await machine.token(), "github_get_repo", {
+    repo: REPO,
+  });
+  clean([cli, mcp]);
+  expect(cli.stderr).toBe("");
+  expect(mcp.isError).toBe(false);
+  for (const table of [
+    "activity",
+    "approvals",
+    "connector_fields",
+    "github_personal_tokens",
+  ]) {
+    clean((await database.query(`select * from ${table}`)).rows);
+  }
+  await browser.submit(PAGE, ">Disconnect personal token");
+  expect(await version()).toBeUndefined();
+  expect(await page()).toContain("Add token");
+  await submit("Add token", first);
+  await browser.submit(PAGE, ">Disconnect GitHub");
+  expect(await version()).toBeUndefined();
+  clean(stack.log());
+}, 60000);
