@@ -7,7 +7,8 @@
     justify-content: center;
     align-items: center;
     border-top: var(--hairline) solid var(--border);
-    padding: 0 var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
+    padding: 0 var(--safe-area-right) var(--safe-area-bottom)
+      var(--safe-area-left);
     background: var(--bg-base);
   }
   .bar > :global(.ls-btn) {

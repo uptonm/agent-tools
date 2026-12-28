@@ -4,8 +4,8 @@
 
 .page :global(.ls-authpage header) {
   height: calc(56px + var(--safe-area-top));
-  padding: var(--safe-area-top) calc(var(--space-20) + var(--safe-area-right))
-    0 calc(var(--space-20) + var(--safe-area-left));
+  padding: var(--safe-area-top) calc(var(--space-20) + var(--safe-area-right)) 0
+    calc(var(--space-20) + var(--safe-area-left));
   background: var(--bg-base);
 }
 
