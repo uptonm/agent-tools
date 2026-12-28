@@ -8,6 +8,7 @@ import { machines } from "./schema/machines";
 
 /** How the hosted app reaches the home box, and the two secrets that get it in. */
 export interface HomeBox {
+  readonly identity?: { userId: string; id: string };
   readonly address: string;
   readonly accessId: string;
   readonly accessSecret: string;
@@ -41,6 +42,7 @@ export async function findHomeBox(userId: string) {
   if (!row) return undefined;
   const { box, machine } = row;
   return {
+    identity: { userId, id: machine.id },
     address: box.address,
     accessId: box.accessId,
     accessSecret: unlock(userId, "access", box.encryptedAccessSecret),
@@ -158,15 +160,22 @@ export async function markHomeBoxSeen(userId: string): Promise<void> {
 export async function homeBoxTokensFor(
   userId: string,
   machineId: string,
+  database: Pick<ReturnType<typeof db>, "select"> = db(),
 ): Promise<{ token: string; tunnelToken: string | null } | undefined> {
-  const [row] = await db()
+  const [row] = await database
     .select({
       token: homeBoxes.encryptedToken,
       tunnelToken: homeBoxes.encryptedTunnelToken,
     })
     .from(homeBoxes)
+    .innerJoin(machines, eq(homeBoxes.machineId, machines.id))
     .where(
-      and(eq(homeBoxes.userId, userId), eq(homeBoxes.machineId, machineId)),
+      and(
+        eq(homeBoxes.userId, userId),
+        eq(homeBoxes.machineId, machineId),
+        eq(machines.userId, userId),
+        isNull(machines.revokedAt),
+      ),
     );
   return (
     row && {

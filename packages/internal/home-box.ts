@@ -17,6 +17,7 @@ import { seal, unseal } from "./seal";
  */
 const PATHS = {
   hello: "/v1/ask",
+  relay: "/v1/daemon/relay",
   call: "/v1/ask",
   check: "/v1/ask",
   "sign-in": "/v1/sign-in",
@@ -55,6 +56,11 @@ const signInStepSchema = z.discriminatedUnion("name", [
 export type SignInStep = z.output<typeof signInStepSchema>;
 
 const askSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("relay"),
+    tool: z.string().min(1).max(100),
+    payload: z.base64().min(1),
+  }),
   /** Are you there, and which code do you run? */
   z.object({ kind: z.literal("hello") }),
   z.strictObject({

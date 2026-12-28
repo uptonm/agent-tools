@@ -1,5 +1,5 @@
 import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
-import { createT3CodeClient, type T3CodeClient } from "./client";
+import { createT3CodeClient, type Relay, type T3CodeClient } from "./client";
 import { usageAddress } from "./usage-address";
 
 export const fields = {
@@ -36,8 +36,11 @@ async function readSignIn(context: ToolContext) {
   );
 }
 
-export const connect = async (context: ToolContext): Promise<T3CodeClient> =>
-  createT3CodeClient(await readSignIn(context));
+export const connect = async (
+  context: ToolContext,
+  relay?: Relay,
+): Promise<T3CodeClient> =>
+  createT3CodeClient(await readSignIn(context), relay);
 
 export async function connectForApi(context: ToolContext) {
   const signIn = await readSignIn(context);

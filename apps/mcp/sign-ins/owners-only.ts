@@ -25,6 +25,10 @@ export const OWNERS_ONLY: Record<
     readonly refusal: (app: string) => string;
   }
 > = {
+  "POST /api/daemons": {
+    cant: "Enroll, list or revoke daemons.",
+    refusal: () => "Only the owner can manage daemons.",
+  },
   "POST /api/tools/[name]/answer": {
     cant: "Answer a tool's question in the terminal. It comes to Approvals, as for an agent.",
     refusal: (app) =>
