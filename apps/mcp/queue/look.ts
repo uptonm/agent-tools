@@ -950,7 +950,7 @@ async function fill(userId: string, now: Date): Promise<void> {
 
 /** One look for one owner. What goes wrong with one run doesn't stop the others. */
 export async function look(userId: string, now: Date): Promise<void> {
-  const { projects } = await readSettings(userId);
+  const { projects, dispatchOrder } = await readSettings(userId);
   // Asked again here when the request got lost: a plan is never paused in silence.
   for (const run of await stopping(userId)) await askToGoOn(run);
   const isOff = await reposOff(userId);
@@ -964,12 +964,10 @@ export async function look(userId: string, now: Date): Promise<void> {
         .filter((machine) => machine.online ?? machine.canStart)
         .map(({ id }) => id),
     );
-  const flexible: { run: Run; repo: string | undefined }[] = [];
+  const positions = new Map(dispatchOrder?.map((id, index) => [id, index]));
   const listedRuns = await listRuns(userId, now);
-  if (primary)
-    listedRuns.sort(
-      (one, other) => Number(other.primaryOnly) - Number(one.primaryOnly),
-    );
+  const position = (run: Run) => positions.get(run.issueId) ?? positions.size;
+  listedRuns.sort((a, b) => position(a) - position(b));
   for (const listed of listedRuns) {
     try {
       if (isSending(listed, now)) continue;
@@ -1049,13 +1047,6 @@ export async function look(userId: string, now: Date): Promise<void> {
             })
           )
             await releaseHandoff(run, now);
-        } else if (
-          primary &&
-          !run.primaryOnly &&
-          run.pendingLaunches === 0 &&
-          run.startEnvironment === null
-        ) {
-          flexible.push({ run, repo });
         } else {
           await send(run, repo, now);
         }
@@ -1067,13 +1058,6 @@ export async function look(userId: string, now: Date): Promise<void> {
       }
     } catch (error) {
       console.error(`The queue couldn't look at a run: ${codeOf(error)}`);
-    }
-  }
-  if (flexible.length > 0) {
-    for (const { run, repo } of flexible) {
-      await send(run, repo, now).catch((error) =>
-        console.error(`The queue couldn't retry a launch: ${codeOf(error)}`),
-      );
     }
   }
   await fill(userId, now);

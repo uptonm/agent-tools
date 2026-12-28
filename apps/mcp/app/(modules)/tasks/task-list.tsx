@@ -159,7 +159,13 @@ type RowStatus = Pick<TaskLine, "is" | "after"> &
   Partial<
     Pick<
       TaskLine,
-      "cordonedMachines" | "labels" | "waitingForModel" | "builder" | "reviewer"
+      | "queueOrder"
+      | "waitingForMachine"
+      | "cordonedMachines"
+      | "labels"
+      | "waitingForModel"
+      | "builder"
+      | "reviewer"
     >
   >;
 
@@ -371,7 +377,10 @@ function Row({
           <span className={styles.standing} data-state={state}>
             <StatusIcon size={14} status={status} />
             <span>
-              {standing}
+              {line?.queueOrder !== undefined && (
+                <span>#{line.queueOrder + 1} · </span>
+              )}
+              {line?.waitingForMachine ? "Waiting for a machine" : standing}
               {state === "cordoned" && (
                 <>
                   . <CordonedDestinations machines={line?.cordonedMachines} />

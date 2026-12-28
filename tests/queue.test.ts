@@ -3963,6 +3963,8 @@ test("one more try by itself, then the task is the owner's", async () => {
   await look();
   await look();
   expect(pretend.state.runs.size).toBe(2);
+  expect((await settings()).dispatchOrder?.[0]).toBe(gate.id);
+  expect((await settings()).skipped?.[gate.id]).toBe("failed twice");
   const [asked] = await waiting(FAILED_TWICE);
   expect(await waiting(FAILED_TWICE)).toHaveLength(1);
   // On the page and for an agent it stands as the owner's, and not as in line.
@@ -3980,6 +3982,7 @@ test("one more try by itself, then the task is the owner's", async () => {
   // "Try again" gives it two new tries.
   expect(await say(asked?.id, "yes")).toBe("done");
   const third = await runOf(gate);
+  expect((await settings()).dispatchOrder?.[0]).toBe(gate.id);
   expect(third).toMatchObject({ state: "works", attempt: 1 });
   for (const run of [third, null]) {
     const now = run ?? (await runOf(gate));
@@ -4482,13 +4485,13 @@ test("an agent only gets a title that the owner's own yes stands for", async () 
   expect(
     plan?.tasks.filter(({ task }) => [...ours, added.task].includes(task)),
   ).toEqual([
-    { task: added.task, is: "no yes", after: [] },
     {
       ...{ task: gate.identifier, title: "Fix the gate", url: gate.url },
-      ...{ is: "works", after: [] },
+      ...{ is: "works", after: [], position: 1 },
     },
-    { task: fence.identifier, is: "no yes", after: [] },
-    { task: later.identifier, is: "no yes", after: [] },
+    { task: fence.identifier, is: "no yes", after: [], position: 2 },
+    { task: added.task, is: "no yes", after: [], position: 4 },
+    { task: later.identifier, is: "no yes", after: [], position: 5 },
   ]);
   // An answer has none of the words that nobody approved.
   const listed = JSON.stringify(plan);
@@ -4786,6 +4789,132 @@ test("two picked projects with the same name: an agent has to say which by its I
   expect(await waiting(START_PLAN)).toMatchObject([{ about: launch.id }]);
 });
 
+test("a blocked first slot stays put while the page, tool and worker agree on the next slots", async () => {
+  const blocker = issue("Dependency", { state: backlog });
+  const first = issue("Needs a latch", { blockers: [blockedBy(blocker)] });
+  const second = issue("Paint the gate");
+  const third = issue("Sweep the yard");
+  const models = (await settings()).models;
+  await app.saveSettings(OWNER, { models: [], workers: 1 });
+  expect(await startPlan()).toBe("done");
+  expect((await settings()).skipped?.[second.id]).toBe("model");
+  expect(await app.moveInQueue(OWNER, third.id, second.id)).toBe(true);
+  // A later Linear refresh disagrees with the saved order.
+  second.priority = 1;
+  await app.saveSettings(OWNER, { models });
+  const overview = await app.overview(OWNER);
+  const rows = overview.plans?.[0]?.tasks.slice(0, 3);
+  expect(rows?.map((row) => row.issueId)).toEqual([
+    first.id,
+    third.id,
+    second.id,
+  ]);
+  expect(rows?.[0]).toMatchObject({
+    queueOrder: 0,
+    is: "blocked",
+    after: [blocker.identifier],
+  });
+  const next =
+    renderToStaticMarkup(createElement(TasksView, { overview })).match(
+      /<section[^>]*aria-label="Next"[^>]*>.*?<\/section>/s,
+    )?.[0] ?? "";
+  expect(next).toContain(third.title);
+  expect(next.indexOf(third.title)).toBeLessThan(next.indexOf(second.title));
+  expect((await app.plansForAgents(OWNER))[0]?.tasks.slice(0, 3)).toMatchObject(
+    [
+      {
+        task: first.identifier,
+        position: 1,
+        is: "blocked",
+        after: [blocker.identifier],
+      },
+      { task: third.identifier, position: 2 },
+      { task: second.identifier, position: 3 },
+    ],
+  );
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "-e",
+      `import {readSettings} from "./apps/mcp/db/queue"; console.log(JSON.stringify((await readSettings(${JSON.stringify(OWNER)})).dispatchOrder));process.exit(0)`,
+    ],
+    { stdout: "pipe", env: process.env },
+  );
+  const persisted = await new Response(child.stdout).text();
+  expect(await child.exited).toBe(0);
+  expect(JSON.parse(persisted).slice(0, 3)).toEqual([
+    first.id,
+    third.id,
+    second.id,
+  ]);
+  await look();
+  expect(jobs()).toEqual([third.identifier]);
+  expect((await settings()).skipped).toMatchObject({
+    [first.id]: "blocked",
+    [second.id]: "machine",
+  });
+  expect((await app.plansForAgents(OWNER))[0]?.tasks[2]).toMatchObject({
+    waitingForMachine: true,
+  });
+});
+
+test.each(["move", "reservation"])(
+  "a concurrent move and dispatch when %s wins never duplicate or lose work",
+  async (winner) => {
+    const first = issue("First task");
+    const second = issue("Second task");
+    const models = (await settings()).models;
+    await app.saveSettings(OWNER, { models: [], workers: 1 });
+    expect(await startPlan()).toBe("done");
+    await app.saveSettings(OWNER, { models });
+    const reached = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const hold = async () => {
+      beforeSpecs = undefined;
+      delete during.UpdateIssue;
+      reached.resolve();
+      await resume.promise;
+    };
+    if (winner === "move") beforeSpecs = hold;
+    else during.UpdateIssue = hold;
+    const picking = app.look(OWNER, new Date());
+    await reached.promise;
+    try {
+      expect(await app.moveInQueue(OWNER, second.id, first.id)).toBe(
+        winner === "move",
+      );
+    } finally {
+      resume.resolve();
+      await picking;
+      await settle();
+    }
+    const expected =
+      winner === "move"
+        ? [second.identifier, first.identifier]
+        : [first.identifier, second.identifier];
+    expect(jobs()).toEqual(expected.slice(0, 1));
+    await app.saveSettings(OWNER, { workers: 2 });
+    await Promise.all([look(), look()]);
+    expect(jobs()).toEqual(expected);
+    expect(await runs()).toHaveLength(2);
+  },
+);
+
+test("moving an unapproved issue to the front cannot approve it", async () => {
+  const allowed = issue("Approved");
+  const models = (await settings()).models;
+  await app.saveSettings(OWNER, { models: [] });
+  expect(await startPlan()).toBe("done");
+  const added = issue("Unseen");
+  await app.plansOf(OWNER);
+  expect(await app.moveInQueue(OWNER, added.id, allowed.id)).toBe(true);
+  await app.saveSettings(OWNER, { models });
+  await look();
+  expect(jobs()).toEqual([allowed.identifier]);
+  expect((await settings()).skipped?.[added.id]).toBe("approval");
+  expect((await app.approvals(OWNER)).has(added.id)).toBe(false);
+});
+
 test("the Tasks overview keeps Linear priority positions across project groups", async () => {
   const recent = issue("Recent low priority", { project: twin, priority: 4 });
   const older = issue("Older urgent", { priority: 1 });
@@ -4820,7 +4949,9 @@ test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cu
   expect(overview.plans?.[1]?.tasks).toMatchObject([
     { task: ready.identifier, is: "no yes" },
   ]);
-  expect((await app.plansForAgents(OWNER))[1]?.tasks).toEqual([]);
+  expect((await app.plansForAgents(OWNER))[1]?.tasks).toMatchObject([
+    { task: ready.identifier, position: 251 },
+  ]);
 
   const stub = async () => {};
   const press: Presses = {
@@ -4847,20 +4978,13 @@ test("the owner's Tasks page finds plan reviews beyond the combined 250-issue cu
   const approved = await app.overview(OWNER);
   expect(approved.plans?.[1]?.tasks[0]).toMatchObject({
     task: ready.identifier,
-    is: "in line",
-    queueOrder: undefined,
+    is: "works",
+    queueOrder: 250,
   });
-  const after = renderToStaticMarkup(
-    createElement(TasksView, { overview: approved, press }),
-  );
-  expect(after).toContain("More tasks are outside this window");
-  expect(
-    after.match(/<section[^>]*aria-label="Next"[^>]*>.*?<\/section>/s)?.[0],
-  ).not.toContain(ready.title);
-  expect(jobs()).not.toContain(ready.identifier);
+  expect(jobs()).toEqual([ready.identifier]);
 });
 
-test("a single picked plan reviews and approves a task beyond 250 without starting it early", async () => {
+test("a single picked plan dispatches approved work beyond 250 blocked or unready issues", async () => {
   const picked = { ...PICKED, id: twin.id, name: twin.name };
   await app.saveSettings(OWNER, { projects: [picked] });
   for (let i = 0; i < 250; i++)
@@ -4871,19 +4995,19 @@ test("a single picked plan reviews and approves a task beyond 250 without starti
     pages++;
   };
   const overview = await app.overview(OWNER);
-  expect(pages).toBe(21); // Ten pickup pages and eleven for the complete owner read.
+  expect(pages).toBe(11); // One complete read for every consumer.
   expect(overview.plans?.[0]?.tasks).toHaveLength(251);
   expect(
     overview.plans?.[0]?.tasks.filter(({ needsApproval }) => needsApproval),
   ).toMatchObject([{ issueId: ready.id }]);
-  expect(overview.pickupHasMore).toBe(true);
-  expect((await app.plansForAgents(OWNER))[0]?.tasks).toHaveLength(250);
+
+  expect((await app.plansForAgents(OWNER))[0]?.tasks).toHaveLength(251);
   const decision = await app.askToStart(OWNER, OWNERS, picked.id);
   const shown = (await decisionOf(decision)).shown.details as PlanToStart;
   expect(shown.tasks.map(({ task }) => task)).toEqual([ready.identifier]);
   expect(await say(decision, "yes")).toBe("done");
   expect((await app.approvals(OWNER)).has(ready.id)).toBe(true);
-  expect(jobs()).not.toContain(ready.identifier);
+  expect(jobs()).toContain(ready.identifier);
 });
 
 test("a blocker after the first 25 relations keeps a task out of Next and pickup", async () => {
@@ -4914,7 +5038,7 @@ test("a blocker after the first 25 relations keeps a task out of Next and pickup
   expect(jobs()).not.toContain(ready.identifier);
 });
 
-test("Next takes its positions after switched-off repos leave the pickup window", async () => {
+test("Next keeps the same positions across repo switches", async () => {
   const [, , , phone] = projects;
   if (!phone) throw new Error("Missing the phone plan");
   for (let i = 0; i < 250; i++)
@@ -4945,10 +5069,9 @@ test("Next takes its positions after switched-off repos leave the pickup window"
   expect(both.plans?.[1]?.tasks[0]).toMatchObject({
     task: ready.identifier,
     is: "in line",
-    queueOrder: undefined,
+    queueOrder: 0,
   });
-  expect(next(both)).toContain("More tasks are outside this window");
-  expect(next(both)).not.toContain(ready.title);
+  expect(next(both)).toContain(ready.title);
 
   await flipRepo(false);
   try {
@@ -4963,7 +5086,9 @@ test("Next takes its positions after switched-off repos leave the pickup window"
       queueOrder: 0,
     });
     expect(next(available)).toContain(ready.title);
-    expect((await app.plansForAgents(OWNER))[1]?.tasks).toEqual([]);
+    expect((await app.plansForAgents(OWNER))[1]?.tasks).toMatchObject([
+      { task: ready.identifier, position: 1 },
+    ]);
   } finally {
     await flipRepo(true);
   }
@@ -6939,7 +7064,7 @@ test("queue capacity belongs to each machine through offline fallback and concur
   server.state.links = [{ ...laptop, status: "unreachable" }];
   Array.from({ length: 6 }, (_, index) => issue(`Repair latch ${index}`));
   const waiting = issue("Repair latch 6");
-  const pinned = issue("Run the long test suite");
+  const pinned = issue("Run the long test suite", { priority: 1 });
   pinned.labels = { nodes: [HEAVY_SUITE] };
   expect(await startPlan()).toBe("done");
   const placements = async () =>
@@ -10850,7 +10975,7 @@ test("a finished plan leaves the queue by itself, as when the owner takes it out
   expect(await finished()).toEqual([]);
 });
 
-test("a plan stays in the queue while a run of it isn't over, and while Linear has more issues than it gives at once", async () => {
+test("an open run keeps its plan until it finishes even when another plan spans many pages", async () => {
   await withLaunchAlone(async () => {
     // Picked and still empty: it may be one that's being filled.
     await look();
@@ -10868,7 +10993,7 @@ test("a plan stays in the queue while a run of it isn't over, and while Linear h
     await look();
     expect((await runOf(fence)).state).toBe("works");
     expect((await settings()).projects).toEqual([PICKED]);
-    // More issues than Linear gives at once: that none of this plan is among them says nothing.
+    // The full read can now prove that the first plan has no open issue.
     const many = Array.from({ length: 251 }, (_, index) =>
       issue(`One of many ${index}`, { project: twin, state: backlog }),
     );
@@ -10876,9 +11001,9 @@ test("a plan stays in the queue while a run of it isn't over, and while Linear h
       projects: [PICKED, { id: twin.id, name: "Twin", repo: IN_REPO }],
     });
     await finish(fence);
-    expect((await settings()).projects).toHaveLength(2);
-    expect(await finished()).toEqual([]);
-    // With all of them read, it leaves. Twin stays: nothing of it was ever done.
+    expect((await settings()).projects).toHaveLength(1);
+    expect(await finished()).toMatchObject([{ name: "Launch", tasks: 2 }]);
+    // Twin stays even when empty: nothing of it was ever done.
     issues.splice(
       0,
       issues.length,

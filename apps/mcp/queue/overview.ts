@@ -247,12 +247,11 @@ async function planLines(
         };
       }),
   }));
-  return { plans, pickupHasMore: false };
+  return plans;
 }
 
-/** The picked projects as the owner can see them, including tasks beyond the pickup cutoff. */
-export const plansOf = async (userId: string) =>
-  (await planLines(userId)).plans;
+/** The picked projects in full, with positions shared across plans. */
+export const plansOf = (userId: string) => planLines(userId);
 
 /**
  * The same for an agent. It gets a title and its link, which has the title in
@@ -260,7 +259,7 @@ export const plansOf = async (userId: string) =>
  * somebody's words that nobody approved, also one that a worker added.
  */
 export const plansForAgents = async (userId: string) =>
-  (await planLines(userId)).plans.map((plan) => ({
+  (await planLines(userId)).map((plan) => ({
     ...plan,
     tasks: plan.tasks.map(
       ({
@@ -454,11 +453,11 @@ export async function overview(userId: string) {
     ...{
       settings,
       isPaused,
-      plans: planRead?.plans,
+      plans: planRead,
       models: selection.available,
       runs: stoppable,
     },
-    pickupHasMore: planRead?.pickupHasMore ?? false,
+
     finishedUnavailable: finished === undefined,
     heldPlans,
     cordonedMachines: cordonedMachines ?? [],
