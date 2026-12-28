@@ -360,6 +360,7 @@ export function textFor(
     "When you report a question, give the owner the reason, exact effect, risks, recommendation, and evidence they need to answer. To offer replies, end the question with an Options: line followed by two to four bullets, each containing the exact reply the owner can send.",
     !research &&
       `If the owner enabled Raise the labels of your task for your agent, use ${tell("raise-labels", "--difficulty Hard")}, or pass --sensitive instead. You can pass both. If the queue says to stop, it will start a new builder on this task.`,
+    `If your agent has access to task comments and its sign-in already owns this run, read comments with agent-tools tasks list-comments --run ${runId} --task ${identifier}. Post with ${tell("add-comment", `--task ${identifier} --body -`)} and add --reply-to COMMENT to reply. Edit your own comment with ${tell("edit-comment", `--task ${identifier} --comment COMMENT --version VERSION --body -`)}.`,
     "After a question, stop: the owner's answer is written to you here.",
     WAITING,
     left && "An earlier try didn't finish this task. Go on from what it left.",
