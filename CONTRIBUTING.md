@@ -122,3 +122,48 @@ On GitHub, as attachments of the pull request, as if you had dropped them into i
 - **If GitHub stops taking them,** the command stops with what GitHub said, and leaves the pull request as it was. It sends the same request as `gh pr edit --attach`, and GitHub only describes that one, not the request. So first compare [`attachments.ts`](scripts/pull-request/attachments.ts) with [what `gh` does now](https://github.com/cli/cli/blob/trunk/internal/attachments/client.go). Until it's fixed, make the text with `--try` and drop its pictures into it on GitHub.
 
 The pictures of 75, 76 and 77 are attachments too. But those three texts also link to longer lists in `refs/pictures/` of this repo, so leave that there. Nothing new goes there.
+
+## Disk space on the T3 worker machine
+
+The [worker disk timer](scripts/worker-disk/) samples free space every five minutes.
+It warns at 20% free and again at 10%. Below 40% free it also warns if the
+last 30–60 minutes of growth would fill the disk within six hours. After
+recovery to at least 25% free with no forecast warning, a new warning can
+fire. A failed send retries on the next check. Mike gets a task in Approvals
+and a notification on devices where he enabled them.
+
+The timer clears only the top-level `node_modules` and `apps/mcp/.next/cache`
+in registered Agent Tools worker checkouts. Linear must say Done. T3 must
+show a completed run, no pending request and one merged PR. The task branch
+tip must be the merged commit's second parent on the local copy of
+`origin/main`. A stale ref can delay cleanup until the next fetch. The
+checkout must be clean and idle, with no tracked file in either ignored
+directory. A change to T3's local database format can stop cleanup. Check
+the journal after upgrading T3. Keep the checkouts, scratch files, PR evidence
+and shared caches.
+
+On the Linux VM as the T3 user, with Python 3.11 or later, Git and the
+signed-in Agent Tools CLI, run this read-only check from the repo.
+
+```sh
+python3 -I scripts/worker-disk/watch.py
+```
+
+Before enabling the timer, Mike must authorize the separate `worker-disk`
+sign-in with only `messages_ask_owner` on Allow. The normal machine sign-in
+reads Linear. The separate sign-in sends warnings and needs no Reads.
+After approval, install the reviewed version from the merged checkout.
+Starting the timer enables deletion of eligible outputs on its first run.
+
+```sh
+agent-tools --as worker-disk who &&
+install -Dm700 scripts/worker-disk/watch.py ~/.local/lib/agent-tools-disk/watch.py &&
+install -Dm600 -t ~/.config/systemd/user scripts/worker-disk/agent-tools-disk.{service,timer} &&
+systemctl --user daemon-reload &&
+systemctl --user enable --now agent-tools-disk.timer
+```
+
+Check `systemctl --user list-timers agent-tools-disk.timer` and
+`journalctl --user -u agent-tools-disk.service -n 30` for the next run,
+space samples, failures and cleared paths. To stop future runs, use
+`systemctl --user disable --now agent-tools-disk.timer`.
