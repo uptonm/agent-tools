@@ -3,7 +3,6 @@ import { type AgentIdentity, agentIdentities } from "../db/agent-profiles";
 import { readPause } from "../db/pause";
 import {
   type Approved,
-  approvals,
   changeSettings,
   type Done,
   doneByPlan,
@@ -24,6 +23,7 @@ import {
 } from "../db/queue";
 import { waitingAbout } from "../decisions/ask";
 import { workerPlaces } from "../machines/worker-machines";
+import { traceOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { refuseOff, repoPath, reposOff } from "./github";
 import {
@@ -35,13 +35,12 @@ import {
 import {
   allOpenPlanIssues,
   findProjects,
-  ownerPlanIssues,
   ownerProjects,
   type PlanIssue,
   putBack,
-  readIssues,
 } from "./linear";
 import { lookSoon } from "./look";
+import { dispatchLine } from "./order";
 import {
   changePool,
   DEFAULT_POOLS,
@@ -138,8 +137,9 @@ export interface TaskLine {
   readonly needsApproval?: boolean;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
-  /** Its place in the queue's combined Linear read. Missing for tasks found by the owner's per-plan reads. */
-  readonly queueOrder?: number;
+  readonly waitingForMachine?: boolean;
+  /** Zero-based position across all picked projects. */
+  readonly queueOrder: number;
   readonly cordonedMachines?: readonly string[];
   readonly labels: TaskLabelChips;
   readonly kind: "Task" | "Idea";
@@ -154,62 +154,24 @@ export interface PlanLine extends Picked {
   readonly tasks: readonly TaskLine[];
 }
 
-async function planIssuesOf(
-  userId: string,
-  projects: readonly Picked[],
-  isOff?: (repo: string) => boolean,
-) {
-  const ids = projects.filter(({ repo }) => !isOff?.(repo)).map(({ id }) => id);
-  const { issues, hasMore } = await readIssues(userId, ids);
-  const queueCount = issues.length;
-  if (!isOff) return { issues, queueCount, hasMore };
-
-  // Pickup excludes switched-off repos before reading its combined window.
-  // Keep the per-plan counts for switched-off repos and beyond that window.
-  const separate = projects.filter(({ repo }) => isOff(repo) || hasMore);
-  if (separate.length === 0) return { issues, queueCount, hasMore };
-  const extra = await ownerPlanIssues(
-    userId,
-    separate.map(({ id }) => id),
-  );
-  const found = new Set(issues.map(({ id }) => id));
-  for (const issue of extra) {
-    if (found.has(issue.id)) continue;
-    issues.push(issue);
-    found.add(issue.id);
-  }
-  return { issues, queueCount, hasMore };
-}
-
 async function planLines(
   userId: string,
-  forOwner: boolean,
   sharedInputs?: Promise<SelectionInputs>,
 ) {
   const settings = await readSettings(userId);
   const { projects } = settings;
   const now = new Date();
-  const repoStatus = reposOff(userId);
-  const issueRead = forOwner
-    ? repoStatus.then((isOff) => planIssuesOf(userId, projects, isOff))
-    : planIssuesOf(userId, projects);
-  const [
-    isOff,
-    { issues, queueCount, hasMore },
-    yeses,
-    runs,
-    failed,
-    busy,
-    held,
-  ] = await Promise.all([
-    repoStatus,
-    issueRead,
-    approvals(userId),
+  const [isOff, snapshot, runs, failed, busy, held] = await Promise.all([
+    reposOff(userId),
+    dispatchLine(userId, settings),
     listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
     failedTries(userId),
     openBuilders(userId),
     waitingAbout(userId, TASK_PAUSED),
   ]);
+  if (!snapshot)
+    throw new ToolError("upstream", "The queue changed. Read it again.");
+  const { issues, yeses } = snapshot;
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads, endedAt }) => !reads && endedAt === null);
   const running = new Map(own.map((run) => [run.issueId, run]));
@@ -219,24 +181,17 @@ async function planLines(
   const readers = new Map(
     runs.flatMap((run) => (run.reads ? [[run.reads, run] as const] : [])),
   );
-  const lines = issues
-    .map((issue, index) => ({
+  const lines = issues.map((issue, index) => ({
+    issue,
+    queueOrder: index,
+    is: taskStanding(
       issue,
-      eligible: index < queueCount || Boolean(yeses.get(issue.id)?.nowAt),
-      is: taskStanding(
-        issue,
-        yeses.get(issue.id),
-        running.get(issue.id),
-        held.has(issue.id),
-        failed.get(issue.id) ?? 0,
-      ),
-    }))
-    .sort(
-      ({ issue: one }, { issue: other }) =>
-        (yeses.get(other.id)?.nowAt?.getTime() ?? 0) -
-        (yeses.get(one.id)?.nowAt?.getTime() ?? 0),
-    )
-    .map((line, queueOrder) => ({ ...line, queueOrder }));
+      yeses.get(issue.id),
+      running.get(issue.id),
+      held.has(issue.id),
+      failed.get(issue.id) ?? 0,
+    ),
+  }));
   const canWait = lines.some(({ is }) => is === "in line" || is === "read");
   const inputs = canWait
     ? await (sharedInputs ?? routingInputs(userId, now, settings))
@@ -245,7 +200,7 @@ async function planLines(
     ...{ ...picked, isRepoOff: isOff(picked.repo) },
     tasks: lines
       .filter(({ issue }) => issue.plan === picked.id)
-      .map(({ issue, eligible, queueOrder, is }) => {
+      .map(({ issue, queueOrder, is }) => {
         const yes = yeses.get(issue.id);
         const sameText = yes?.version === approvalVersion(issue, yes?.version);
         const isApproved = yes?.addedByRunId === null && sameText;
@@ -278,7 +233,12 @@ async function planLines(
               cordonedMachines: run.cordonedMachines,
             }),
           needsApproval: needsApproval(issue, yes, busy),
-          queueOrder: eligible ? queueOrder : undefined,
+          queueOrder,
+          ...(is === "in line" &&
+            !waitingForModel &&
+            settings.skipped?.[issue.id] === "machine" && {
+              waitingForMachine: true,
+            }),
           labels: labelChips(linearLabelsOf(issue), routing),
           kind: isIdea(issue) ? "Idea" : "Task",
           ...(waitingForModel && { waitingForModel }),
@@ -287,12 +247,11 @@ async function planLines(
         };
       }),
   }));
-  return { plans, pickupHasMore: hasMore };
+  return plans;
 }
 
-/** The picked projects as the owner can see them, including tasks beyond the pickup cutoff. */
-export const plansOf = async (userId: string) =>
-  (await planLines(userId, true)).plans;
+/** The picked projects in full, with positions shared across plans. */
+export const plansOf = (userId: string) => planLines(userId);
 
 /**
  * The same for an agent. It gets a title and its link, which has the title in
@@ -300,14 +259,27 @@ export const plansOf = async (userId: string) =>
  * somebody's words that nobody approved, also one that a worker added.
  */
 export const plansForAgents = async (userId: string) =>
-  (await planLines(userId, false)).plans.map((plan) => ({
+  (await planLines(userId)).map((plan) => ({
     ...plan,
-    tasks: plan.tasks.map(({ isApproved, title, url, task, is, after }) => ({
-      task,
-      is,
-      after,
-      ...(isApproved && { title, url }),
-    })),
+    tasks: plan.tasks.map(
+      ({
+        isApproved,
+        title,
+        url,
+        task,
+        is,
+        after,
+        queueOrder,
+        waitingForMachine,
+      }) => ({
+        position: queueOrder + 1,
+        ...(waitingForMachine && { waitingForMachine }),
+        task,
+        is,
+        after,
+        ...(isApproved && { title, url }),
+      }),
+    ),
   }));
 
 /** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */
@@ -431,7 +403,10 @@ export async function overview(userId: string) {
     capacityByMachine,
   ] = await Promise.all([
     readPause(userId).then((since) => since !== undefined),
-    orNothing(planLines(userId, true, inputs)),
+    planLines(userId, inputs).catch((error) => {
+      console.warn("Could not read the dispatch order.", traceOf(error));
+      return undefined;
+    }),
     inputs,
     runRead,
     orNothing(finishedPlans(userId, settings.projects, done, now)),
@@ -481,11 +456,11 @@ export async function overview(userId: string) {
     ...{
       settings,
       isPaused,
-      plans: planRead?.plans,
+      plans: planRead,
       models: selection.available,
       runs: stoppable,
     },
-    pickupHasMore: planRead?.pickupHasMore ?? false,
+
     finishedUnavailable: finished === undefined,
     heldPlans,
     cordonedMachines: cordonedMachines ?? [],

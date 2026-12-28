@@ -216,6 +216,7 @@ export async function startNow(
       now,
       promote,
       nowAction.observedEdit,
+      nowAction.entries.map(({ issue }) => issue.id),
     ))
   ) {
     throw changed();
