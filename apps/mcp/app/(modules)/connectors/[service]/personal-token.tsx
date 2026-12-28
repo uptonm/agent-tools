@@ -1,5 +1,9 @@
 import { notificationsCredential } from "../../../../calls/github-credentials";
-import { expiryRange, personalMetadata } from "../../../../db/github-personal";
+import {
+  expiryRange,
+  personalMetadata,
+  personalTokenExpired,
+} from "../../../../db/github-personal";
 import { PasswordField, TextField } from "../../../../design/field";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
@@ -32,10 +36,9 @@ export async function PersonalToken({ userId }: { userId: string }) {
             >
               <p>
                 {saved.name} · {saved.length} characters ·{" "}
-                {saved.expiry && Date.parse(saved.expiry) <= Date.now()
-                  ? "Expired"
-                  : "Expires"}{" "}
-                {saved.expiry} (entered by you)
+                {saved.expiry === null
+                  ? "No expiry date saved"
+                  : `${personalTokenExpired(saved.expiry) ? "Expired" : "Expires"} ${saved.expiry} (entered by you)`}
               </p>
               <div>
                 <SubmitButton variant="danger" working="Disconnecting…">
@@ -47,9 +50,9 @@ export async function PersonalToken({ userId }: { userId: string }) {
           {saved && (
             <p>
               In GitHub Settings → Developer settings → Personal access tokens →
-              Tokens (classic), create an expiring token (30 days or shorter)
-              with only the <code>notifications</code> scope, then paste it
-              here.
+              Tokens (classic), create a token with the{" "}
+              <code>notifications</code> scope, then paste it here. You can
+              enter an expiry date within the next 30 days.
             </p>
           )}
           <p className="ls-help">
@@ -73,7 +76,7 @@ export async function PersonalToken({ userId }: { userId: string }) {
               name="expiry"
               type="date"
               {...range}
-              required
+              optional
             />
             <PasswordField
               label="Personal access token"

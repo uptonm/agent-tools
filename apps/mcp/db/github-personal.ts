@@ -65,7 +65,7 @@ export async function personalMetadata(userId: string) {
   return {
     name,
     length,
-    expiry,
+    expiry: expiry ?? null,
     version: row.version,
     ...(observed && { observation: observed }),
   };
@@ -85,14 +85,14 @@ export async function observePersonalToken(
   )
     return;
   const { name, length, expiry } = current;
-  if (!name || !length || !expiry) return;
+  if (!name || !length) return;
   await db()
     .update(tokens)
     .set({
       encryptedMetadata: sealValues(metadataLabel(userId, version), {
         name,
         length,
-        expiry,
+        ...(expiry !== null && { expiry }),
         observation,
       }),
     })
@@ -106,6 +106,10 @@ export function expiryRange() {
   return { min: day(1), max: day(30) };
 }
 
+export function personalTokenExpired(expiry: string | null) {
+  return expiry !== null && !(Date.parse(expiry) > Date.now());
+}
+
 const input = z.object({
   name: z
     .string()
@@ -117,7 +121,14 @@ const input = z.object({
     .string()
     .trim()
     .regex(/^ghp_[A-Za-z0-9]{36}$/),
-  expiry: z.iso.date(),
+  expiry: z.iso
+    .date()
+    .nullish()
+    .refine((expiry) => {
+      if (expiry == null) return true;
+      const { min, max } = expiryRange();
+      return expiry >= min && expiry <= max;
+    }),
 });
 
 /** Lock the installation even on first save. A stale form cannot overwrite a replacement. */
@@ -127,12 +138,7 @@ export async function changePersonalToken(
   values?: unknown,
 ) {
   const parsed = input.safeParse(values);
-  const { min, max } = expiryRange();
-  if (
-    values !== undefined &&
-    (!parsed.success || parsed.data.expiry < min || parsed.data.expiry > max)
-  )
-    return false;
+  if (values !== undefined && !parsed.success) return false;
   return db().transaction(async (tx) => {
     const [app] = await tx
       .select({ id: connections.userId })
@@ -155,7 +161,7 @@ export async function changePersonalToken(
         encryptedToken: sealValues(tokenLabel(userId, version), { token }),
         encryptedMetadata: sealValues(metadataLabel(userId, version), {
           name,
-          expiry,
+          ...(expiry != null && { expiry }),
           length: String(token.length),
         }),
       };

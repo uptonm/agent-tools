@@ -517,11 +517,17 @@ test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MC
     clean(result);
     return { html: visible(result), body };
   };
-  expect(await page()).toContain('type="password"');
-  const added = await submit("Add token", first);
+  const enrollment = await page();
+  expect(enrollment).toContain('type="password"');
+  expect(enrollment).toContain("Expiry date");
+  expect(enrollment).toContain("optional");
+  const expiryInput = enrollment.match(/<input\b[^>]*name="expiry"[^>]*>/)?.[0];
+  expect(expiryInput).toContain('type="date"');
+  expect(expiryInput).not.toContain("required");
+  const added = await submit("Add token", first, "");
   expect(added.html).toContain("Inbox");
   expect(added.html).toContain("40 characters");
-  expect(added.html).toContain(expiry);
+  expect(added.html).toContain("No expiry date saved");
   expect(added.html).toContain("Disconnect personal token");
   const version = async () =>
     (await database.query("select version from github_personal_tokens")).rows[0]
@@ -531,7 +537,11 @@ test("personal tokens stay out of HTML, logs, approvals, Activity, App tools, MC
   const rejected = await submit("Replace token", second, "2099-01-01");
   expect(rejected.html).toContain("Token not saved");
   expect(await version()).toBe(initial);
+  const malformed = await submit("Replace token", second, "2026-02-30");
+  expect(malformed.html).toContain("Token not saved");
+  expect(await version()).toBe(initial);
   const replacement = await submit("Replace token", second);
+  expect(replacement.html).toContain(`Expires ${expiry} (entered by you)`);
   const current = await version();
   expect(current).toBeTruthy();
   expect(current).not.toBe(initial);
