@@ -12,7 +12,11 @@ import {
   startFakeBeszel,
 } from "../../../tests/fake-beszel";
 import { OWNER } from "../../../tests/fake-clerk";
-import { type Clock, clockSettings } from "../../../tests/fake-clock";
+import {
+  type Clock,
+  clockSettings,
+  useClock as installClock,
+} from "../../../tests/fake-clock";
 import { startFakeCloudflare } from "../../../tests/fake-cloudflare";
 import { CLOUDFLARE_CLIENT } from "../../../tests/fake-cloudflare-server";
 import { PERMISSIONS } from "../../../tests/fake-github-server";
@@ -55,7 +59,6 @@ const usualClock = () => ({
   slower: 1,
 });
 /** Later it needs the same one as the site, or it takes a request for an old one. It refuses everything from its first two seconds, so it's almost that far behind. */
-const SERVE_CLOCK = { ...CLOCK, shows: CLOCK.shows - 1_900 };
 
 /** Its lock on Cloudflare, as the fake there knows it. */
 const LOCK = { accessId: "first.access", accessSecret: "first-secret" };
@@ -65,13 +68,16 @@ const labelOf = (service: string) =>
 
 export type Sample = Awaited<ReturnType<typeof startSample>>;
 
-export async function startSample(repo: string) {
+export async function startSample(repo: string, { realTime = false } = {}) {
+  const clock = { ...CLOCK, slower: realTime ? 1 : CLOCK.slower };
+  installClock(clock);
+  const serveClock = { ...clock, shows: clock.shows - 1_900 };
   /** The compiled CLI is Bun, which takes its flags from here. */
   const env = {
     BUN_OPTIONS: `--preload=${FAKE_CLOCK}`,
-    ...clockSettings(CLOCK),
+    ...clockSettings(clock),
   };
-  const stack = await startLocalStack({}, { repo, clock: CLOCK });
+  const stack = await startLocalStack({}, { repo, clock });
   const { app: github, pem } = stack.github.register({
     permissions: PERMISSIONS,
   });
@@ -156,7 +162,7 @@ export async function startSample(repo: string) {
         client.on("error", () => client.destroy());
         // As with the relay, readers of plan limits send no request.
         const timer = setTimeout(() => {
-          client.end(JSON.stringify(samplePlanLimits(CLOCK.shows)));
+          client.end(JSON.stringify(samplePlanLimits(clock.shows)));
         }, 250);
         client.on("close", () => clearTimeout(timer));
         let request = "";
@@ -165,7 +171,7 @@ export async function startSample(repo: string) {
           if (request === "history 7\n" || request === "history 30\n") {
             clearTimeout(timer);
             const days = request === "history 7\n" ? 7 : 30;
-            const result = sampleUsageHistory(CLOCK.shows, days);
+            const result = sampleUsageHistory(clock.shows, days);
             if (result.status !== "unavailable" && pendingUsageSources > 0) {
               result.snapshot.pendingAccess = pendingUsageSources;
               result.snapshot.readAt = new Date(Date.now()).toISOString();
@@ -261,7 +267,7 @@ export async function startSample(repo: string) {
       accessExpiresOn: "2027-12-24",
     });
     await first.stop();
-    const serve = await start(SERVE_CLOCK);
+    const serve = await start(serveClock);
     stops.push(serve.stop);
     // It looks for speakers whenever a page asks how it's doing.
     await connectDevice("sonos");
@@ -363,7 +369,7 @@ export async function startSample(repo: string) {
         ($1, $2, 'github_get_pr', 'mcp', null, null, 115, $3::timestamptz - interval '1 minute 30 seconds'),
         ($1, $4, 'assistant_get_state', 'mcp', 'home_box_offline', null, 85, $3::timestamptz - interval '5 minutes'),
         ($1, $2, 'github_get_file', 'mcp', null, null, 140, $3::timestamptz - interval '1 minute 45 seconds')`,
-        [OWNER, CODER, new Date(CLOCK.shows), ASSISTANT],
+        [OWNER, CODER, new Date(clock.shows), ASSISTANT],
       );
     },
     async "in trouble"() {
@@ -410,7 +416,7 @@ export async function startSample(repo: string) {
   return {
     app: stack.app,
     specLinks,
-    clock: CLOCK,
+    clock,
     cookies: stack.clerk.sessionCookies(OWNER),
     /** Where the site sends a browser that isn't signed in. */
     signInPage: stack.clerk.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL,

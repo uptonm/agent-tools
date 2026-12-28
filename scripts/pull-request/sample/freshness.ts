@@ -24,7 +24,7 @@ if (!repo) {
 
 const { startSample } = await import("./start");
 const { checkPages } = await import("./freshness-pages");
-const sample = await startSample(repo);
+const sample = await startSample(repo, { realTime: true });
 const browser = await launchBrowser(executable);
 try {
   await sample.states.new();
