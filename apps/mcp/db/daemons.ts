@@ -6,7 +6,7 @@ import {
 } from "@agent-tools/internal";
 import { and, eq, isNull } from "drizzle-orm";
 import { serveCodeId } from "../server/settings";
-import { db } from "./client";
+import { db, withDaemonDatabase } from "./client";
 import { protectTunnel, readTunnel, type Tunnel } from "./daemon-tunnel";
 import { homeBoxTokensFor } from "./home-box";
 import { daemons } from "./schema/daemons";
@@ -199,7 +199,9 @@ export async function peerTunnel(userId: string, id: string) {
 }
 
 export async function permits(userId: string, id: string, ask: HomeBoxAsk) {
-  const daemon = (await registry(userId)).find((d) => d.id === id);
+  const daemon = (await withDaemonDatabase(() => registry(userId))).find(
+    (d) => d.id === id,
+  );
   if (daemon?.revoked) return false;
   if (!daemon || daemon.legacy) return ask.kind !== "relay";
   const capability = needs(ask);
