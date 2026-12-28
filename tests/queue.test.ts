@@ -710,6 +710,7 @@ test("task comments round-trip through Linear, tools and the task thread", async
     OWNER,
     muse,
     { tool: ADD_COMMENT, setting: "allow" },
+    { tool: LIST_COMMENTS, setting: "allow" },
     {
       tool: EDIT_COMMENT,
       setting: "allow",
