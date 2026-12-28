@@ -1,5 +1,7 @@
 import {
   connect,
+  type FolderFile,
+  type FolderNow,
   findFolder,
   findLastChange,
   type GithubClient,
@@ -67,7 +69,35 @@ export interface LookOptions {
   readonly mustRead?: true;
   /** The owner has Specs open and is checking for changes. */
   readonly isLive?: boolean;
+  /** Which files of which repos the copy is of. Without it, the folder's Markdown files in every repo. */
+  readonly source?: Source;
 }
+
+export interface Source {
+  /** Of all repos that are on, those that the copy is of. Asked with the turn, so it can't be out of date when it's saved. */
+  repos(all: readonly SeenRepo[]): Promise<readonly SeenRepo[]>;
+  /** The newest commit, and an ID of all that the copy is of. Undefined for a repo without a commit. */
+  find(client: GithubClient, repoName: string): Promise<FolderNow | undefined>;
+  /** Every file that could be one, after `find` gave a `tree`. */
+  list(
+    client: GithubClient,
+    repoName: string,
+    tree: string,
+  ): Promise<FolderFile[]>;
+  /** Whether a file at this path goes into the copy. */
+  has(path: string): boolean;
+  /** Where the files are, in words for the owner. */
+  readonly place: string;
+}
+
+const folderSource = (folder: string): Source => ({
+  repos: async (all) => all,
+  find: (client, repoName) => findFolder(client, repoName, folder),
+  list: (client, repoName, tree) =>
+    listMarkdown(client, repoName, folder, tree),
+  has: (path) => isPathIn(folder, path),
+  place: folder,
+});
 
 const NOTHING: Looked = { changed: [], closed: [], hasNews: false };
 
@@ -183,14 +213,13 @@ interface Read {
 
 /** Brings the copy of one repo up to date. */
 async function readRepo(
-  client: GithubClient,
+  { client, source }: { client: GithubClient; source: Source },
   turn: Turn,
   repo: SeenRepo,
   before: Folder | undefined,
   startedAt: number,
 ): Promise<Read> {
-  const { folder } = turn;
-  const now = await findFolder(client, repo.name, folder);
+  const now = await source.find(client, repo.name);
   const listNow = () => listKnown(turn, repo.id);
   if (!now && (before?.commit || (await listNow()).length > 0)) {
     throw new ToolError("upstream", `GitHub says that ${repo.name} is empty.`);
@@ -211,13 +240,13 @@ async function readRepo(
   }
 
   const { commit, tree } = now;
-  const all = tree ? await listMarkdown(client, repo.name, folder, tree) : [];
-  const files = all.filter(({ path }) => isPathIn(folder, path));
+  const all = tree ? await source.list(client, repo.name, tree) : [];
+  const files = all.filter(({ path }) => source.has(path));
   const problem = leftOut(all.length - files.length);
   if (files.length > MOST_FILES) {
     throw new ToolError(
       "upstream",
-      `${folder} has ${files.length} files, and only ${MOST_FILES} fit here.`,
+      `${source.place} has ${files.length} files, and only ${MOST_FILES} fit here.`,
     );
   }
   const found = differences(await listNow(), files);
@@ -270,7 +299,13 @@ async function connectFor(turn: Turn): Promise<GithubClient> {
  */
 export async function look(
   shelf: Shelf,
-  { isThorough = false, only, mustRead, isLive = false }: LookOptions = {},
+  {
+    isThorough = false,
+    only,
+    mustRead,
+    isLive = false,
+    source = folderSource(shelf.folder),
+  }: LookOptions = {},
 ): Promise<Looked> {
   const startedAt = Date.now();
   // Before the connection is read. Disconnecting takes that away first, and
@@ -295,7 +330,8 @@ export async function look(
   let complete = true;
   try {
     // With nothing on, there's nothing that GitHub may be asked. Then all of the copy is of repos that are off.
-    const repos = client.countOn() > 0 ? await listAllRepos(client) : [];
+    const listed = client.countOn() > 0 ? await listAllRepos(client) : [];
+    const repos = await source.repos(listed);
     const noted = ifOwn(await noteRepos(turn, repos));
     const archived = repos.filter(({ isArchived }) => isArchived);
     closed = [...noted.gone, ...archived.map(({ id }) => id)];
@@ -324,7 +360,8 @@ export async function look(
         return;
       }
       try {
-        const read = await readRepo(client, turn, repo, before, startedAt);
+        const from = { client, source };
+        const read = await readRepo(from, turn, repo, before, startedAt);
         const { paths, problem } = read;
         if (problem) complete = false;
         changed.push(...paths.map((path) => ({ repoId: repo.id, path })));

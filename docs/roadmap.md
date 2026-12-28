@@ -58,7 +58,7 @@ After 4, Mike says what's off. That may change everything below it. After 6, nob
 
 Linear has the list and the order. First these four, one after the other, each once Mike has said yes to its spec:
 
-1. **[Rules and skills](specs/rules-and-skills.md),** which are added to the text of every run.
+1. **[Rules and skills](specs/rules-and-skills.md),** which are added to the text of every run. Built.
 2. **[Runs](specs/events.md)** on a schedule or an event. A run can open tasks. Security triage is the first one.
 3. **[Memory](specs/memory.md),** which agents look up when they need it, and never get handed.
 4. **[Artifacts](specs/specs-and-artifacts.md):** HTML and Markdown files that agents make, in the repo. Drawing Mermaid in Specs comes first.

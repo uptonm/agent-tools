@@ -30,6 +30,11 @@ export const TASKS: Module = {
   icon: "checklist",
 };
 const specs: Module = { label: "Specs", path: "/specs", icon: "file" };
+const rules: Module = {
+  label: "Rules and skills",
+  path: "/rules",
+  icon: "file",
+};
 const homeConnection: Module = {
   label: "Home Connection",
   path: "/home-connection",
@@ -54,7 +59,7 @@ export const SECTIONS: readonly {
   modules: readonly Module[];
 }[] = [
   { modules: [approvals, activity, usage] },
-  { title: "Workspace", modules: [TASKS, specs, connectors, AGENTS] },
+  { title: "Workspace", modules: [TASKS, specs, rules, connectors, AGENTS] },
   { title: "Infrastructure", modules: [homeConnection, machines] },
 ];
 

@@ -30,6 +30,7 @@ export interface SeenRepo {
   /** The last push to any branch. Null when nobody ever pushed. */
   readonly pushedAt: Date | null;
   readonly isArchived: boolean;
+  readonly isPrivate: boolean;
 }
 
 const seenSchema = z.object({
@@ -69,6 +70,7 @@ export async function listAllRepos(client: GithubClient): Promise<SeenRepo[]> {
     branch: repo.default_branch,
     pushedAt: repo.pushed_at === null ? null : new Date(repo.pushed_at),
     isArchived: repo.archived,
+    isPrivate: repo.visibility !== "public",
   }));
 }
 
@@ -107,6 +109,47 @@ export async function findFolder(
     );
   }
   return { commit, tree: entry?.type === "dir" ? entry.sha : null };
+}
+
+/**
+ * The same for one file at the top of a repo and one folder next to it, such
+ * as `rules.md` and `skills`, so nothing else of the repo is read. `tree` is an
+ * ID of what's in the two, `blob` of the file and `folderTree` of the folder.
+ */
+export async function findFileAndFolder(
+  client: GithubClient,
+  repoName: string,
+  file: string,
+  folder: string,
+) {
+  const repo = parseRepo(repoName);
+  const commit = await findSha(client, repo, undefined).catch((error) => {
+    if (error instanceof EmptyRepo) return;
+    throw error;
+  });
+  if (!commit) return undefined;
+  const found = await client.find({
+    path: `${contentsPath(repo, undefined)}?ref=${commit}`,
+    what: `top folder in ${repoName}`,
+    response: foundSchema,
+  });
+  const entries = Array.isArray(found) ? found : [];
+  const at = (path: string, type: string) =>
+    entries.find((entry) => entry.path === path && entry.type === type);
+  const one = at(file, "file");
+  const around = at(folder, "dir");
+  if ((!one || !around) && entries.length >= MOST_LISTED) {
+    throw new ToolError(
+      "upstream",
+      `The top folder of ${repoName} has too many files to find ${file} and ${folder} in it.`,
+    );
+  }
+  return {
+    commit,
+    tree: one || around ? `${one?.sha ?? ""}:${around?.sha ?? ""}` : null,
+    file: one && { path: file, blob: one.sha, bytes: one.size },
+    folderTree: around?.sha,
+  };
 }
 
 export interface FolderFile {

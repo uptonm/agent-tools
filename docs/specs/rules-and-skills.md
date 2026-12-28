@@ -1,6 +1,6 @@
 # Rules and skills
 
-**Not built yet, and an idea for now:** see [the roadmap](../roadmap.md#ideas).
+**Built for the workers of the queue.** Second readers don't run today ([Tasks](tasks.md)), and nothing starts a run on a schedule or an event yet. [How to set it up](../setup.md#github).
 
 What every run gets when it starts. What agents look up later is [Memory](memory.md), a system of its own.
 

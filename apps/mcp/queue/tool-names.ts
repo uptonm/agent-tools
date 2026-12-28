@@ -29,7 +29,14 @@ export const WORKER_RUN_TOOLS = [
   RAISE_LABELS_TOOL,
   ...TASK_COMMENT_TOOLS,
 ];
-export const WORKER_SPEC_TOOLS = ["specs_get_spec", "specs_list_specs"];
+/** A skill of the owner's, in full. Its answer has only words that they accepted. */
+export const GET_SKILL = "rules_get_skill";
+/** The reads that a worker's text names with `--run`: of specs, and of skills. */
+export const WORKER_SPEC_TOOLS = [
+  "specs_get_spec",
+  "specs_list_specs",
+  GET_SKILL,
+];
 export const APPROVAL_RESULT_TOOL = "get_approval_result";
 
 export const DISPATCH = "tasks_get_dispatch";

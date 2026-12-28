@@ -33,6 +33,7 @@ import {
   taskTools,
 } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
+import { rulesTools } from "./rules/tools";
 import { usageAnswer, usageTools } from "./usage/tools";
 
 /**
@@ -281,6 +282,14 @@ const entries: readonly OwnEntry[] = [
     readsShow: "the specs you approved in every repo, also while GitHub is off",
     writesChange: "GitHub by opening a draft pull request after your approval",
     tools: () => specTools,
+  },
+  {
+    service: "rules",
+    label: "Rules and skills",
+    about: "how the owner wants work done: their accepted skills",
+    icon: "file",
+    readsShow: "the skills you accepted, in full, also while GitHub is off",
+    tools: () => rulesTools,
   },
   {
     service: "usage",

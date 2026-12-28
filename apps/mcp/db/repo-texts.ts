@@ -6,6 +6,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   not,
   notExists,
   notInArray,
@@ -905,6 +906,31 @@ export async function forgetRepoTexts(
   await transaction.delete(repoLooks).where(eq(repoLooks.userId, userId));
   await deleteCopies(transaction, eq(repoFolders.userId, userId));
 }
+
+/**
+ * For a copy that's only of one repo, such as the owner's rules: that repo, also
+ * while it's off. Undefined before they picked one.
+ */
+export async function readPicked(shelf: Shelf): Promise<Folder | undefined> {
+  const [row] = await db()
+    .select()
+    .from(repoFolders)
+    .where(onShelf(repoFolders, shelf));
+  if (!row) return undefined;
+  const { userId, folder, ...repo } = row;
+  return repo;
+}
+
+/** Deletes such a copy of every other repo. What the owner approved there stays, by its ID. */
+export const forgetOthers = (turn: Turn, repoId: number) =>
+  inTurn(turn, async (transaction) => {
+    const others = and(
+      onShelf(repoFolders, turn),
+      ne(repoFolders.repoId, repoId),
+    );
+    if (others) await deleteCopies(transaction, others);
+    return true;
+  });
 
 /** Deletes the copy of repos that are gone or off for long enough. */
 export async function tidyRepoTexts(): Promise<void> {
