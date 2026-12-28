@@ -66,6 +66,9 @@ export const decisions = pgTable(
     encryptedEnding: text("encrypted_ending"),
     /** What the owner saw, or the words of an update that needs no answer. */
     encryptedContext: text("encrypted_context"),
+    /** The neighboring plan presses. Links survive an answer and routine history cleanup. */
+    supersedes: uuid("supersedes"),
+    supersededBy: uuid("superseded_by"),
     /** Null when its kind doesn't say who, and for those from before this was kept. */
     askedBy: json("asked_by").$type<AskedBy>(),
     /** Until when the owner can answer. Null for as long as it takes. */

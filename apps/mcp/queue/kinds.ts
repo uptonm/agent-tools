@@ -107,6 +107,8 @@ export interface PlanBrief {
 }
 
 export interface PlanToStart {
+  readonly supersedes?: string;
+  readonly needsReplacement?: boolean;
   readonly brief?: PlanBrief | undefined;
   /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
@@ -225,7 +227,12 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
     ...[
       workers,
       pools,
-      waiting.map(({ version, labels }) => [version, labels]),
+      waiting.map(({ issue, version, labels }) => [
+        version,
+        labels,
+        issue.identifier,
+        issue.waitsFor,
+      ]),
       ...(ownerOnly ? ["owner only"] : []),
     ],
     ...(destinations.length === 0
@@ -279,6 +286,24 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
+    const pinned = (
+      asked.context as { pinned?: Shown<PlanToStart> } | undefined
+    )?.pinned;
+    if (pinned?.details) {
+      const changed = pinned.version !== now.version;
+      const off =
+        !now.adds && (await reposOff(asked.userId))(pinned.details.repo);
+      return {
+        ...pinned,
+        ...(now.ownerOnly && { ownerOnly: true }),
+        ...(changed && { blocksYes: true, replacementVersion: now.version }),
+        details: {
+          ...pinned.details,
+          ...(changed && { needsReplacement: true }),
+          ...(off && { isRepoOff: true }),
+        },
+      };
+    }
     const {
       picked,
       adds,
@@ -295,7 +320,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
       labels: labelChips(labels.linear, labels.routing),
       ...(primaryOnly(issue) && { primaryOnly: true }),
     }));
-    const isOff = (await reposOff(asked.userId))(picked.repo);
+    const isOff = !adds && (await reposOff(asked.userId))(picked.repo);
     // Before an answer this is the request's encrypted context. After an
     // answer it may be the snapshot already shown to the owner.
     const context = asked.context as
@@ -304,6 +329,9 @@ export const startPlan: DecisionKind<PlanToStart> = {
     const brief = context?.brief ?? context?.details?.brief;
     const details = {
       ...(brief && { brief }),
+      ...(context?.details?.supersedes && {
+        supersedes: context.details.supersedes,
+      }),
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },

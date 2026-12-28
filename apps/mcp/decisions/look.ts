@@ -242,7 +242,8 @@ export async function notificationDecisionState(userId: string, id: string) {
   const row = await readDecisionState(userId, id);
   if (!row) return undefined;
   return {
-    withdrawn: row.status === "withdrawn",
+    withdrawn: row.status === "withdrawn" && !row.successor,
+    ...(row.successor && { superseded: true }),
     answered:
       row.answer === "yes" || row.answer === "no" || row.answer === "choice",
     waiting:
@@ -349,7 +350,11 @@ export async function lookUp(
     isUnsure: goesOn === undefined,
     seen,
     can: {
-      yes: open !== undefined && !open.choices && kind?.yes !== undefined,
+      yes:
+        open !== undefined &&
+        !open.blocksYes &&
+        !open.choices &&
+        kind?.yes !== undefined,
       choose: open?.choices !== undefined && kind?.choose !== undefined,
       no: open !== undefined && kind?.no !== undefined,
       tryAgain: goesOn === true,

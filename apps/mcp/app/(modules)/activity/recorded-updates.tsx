@@ -80,7 +80,15 @@ export function RecordedUpdates({
     <Card title="Recorded updates" flush>
       <ul className={styles.recent}>
         {updates.map(
-          ({ id, kind, context, createdAt, requester, withdrawnBy }) => {
+          ({
+            id,
+            kind,
+            context,
+            createdAt,
+            requester,
+            withdrawnBy,
+            ending,
+          }) => {
             const saved = contextSchema.safeParse(context).data;
             const worker = saved?.details?.tries.at(-1);
             const from = withdrawnBy ?? saved?.from ?? requester;
@@ -88,7 +96,9 @@ export function RecordedUpdates({
               <li key={id}>
                 <div className={styles.facts}>
                   <TextLink href={`/activity/${id}`}>
-                    {label(kind)}
+                    {ending?.withdrawal?.supersededBy
+                      ? "Plan request superseded"
+                      : label(kind)}
                     {saved?.details && <Name text={saved.details.task} />}
                     {kind === SPEC_ACCEPTED && (
                       <Name
@@ -130,11 +140,13 @@ export async function RecordedUpdate({
 }) {
   const { context, userId, about, kind, createdAt } = update;
   if (kind === START_PLAN && update.ending?.withdrawal) {
-    const { actor, reason } = update.ending.withdrawal;
+    const { actor, reason, supersededBy } = update.ending.withdrawal;
     const by = update.withdrawnBy ?? actor;
     return (
       <Card
-        title="Plan request withdrawn"
+        title={
+          supersededBy ? "Plan request superseded" : "Plan request withdrawn"
+        }
         actions={
           <TextLink href={`/approvals/${update.id}`}>
             View original plan
@@ -151,15 +163,22 @@ export async function RecordedUpdate({
               />
               <Name text={by.name} />
               <AgentPlace text={by.returnsTo} />{" "}
-              {actor?.delegated
-                ? "withdrew this for you."
-                : "withdrew their request."}
+              {supersededBy
+                ? "replaced their request."
+                : actor?.delegated
+                  ? "withdrew this for you."
+                  : "withdrew their request."}
             </>
           ) : (
             "You withdrew this request."
           )}
           <Relative date={update.changedAt} now={now} timeZone={timeZone} />
         </div>
+        {supersededBy && (
+          <TextLink href={`/approvals/${supersededBy}`}>
+            Superseded by a new request
+          </TextLink>
+        )}
         <Untrusted text={reason} />
       </Card>
     );

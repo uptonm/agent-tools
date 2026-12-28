@@ -148,6 +148,17 @@ export function OneDecision({
           {reviewingSpec && userId && shown && (
             <AcceptedComparison userId={userId} decision={decision} />
           )}
+          {plan?.supersedes && (
+            <TextLink href={`/approvals/${plan.supersedes}`}>
+              Supersedes the previous request
+            </TextLink>
+          )}
+          {plan?.needsReplacement && decision.status === "waiting" && (
+            <InlineAlert tone="warning">
+              The tasks or settings changed. This review shows the original
+              plan. Replace the request before starting it.
+            </InlineAlert>
+          )}
           {shown && Details && <Details details={details} />}
           {choices && shown && decision.can.choose && !onlyTells && (
             <Choices formId={formId} choices={choices}>
@@ -359,10 +370,13 @@ function HowItIs({
 }) {
   const { status, problem, saved, shown, hasChanged } = decision;
   if (status === "withdrawn" && decision.ending?.withdrawal) {
-    const { actor, reason } = decision.ending.withdrawal;
+    const { actor, reason, supersededBy } = decision.ending.withdrawal;
     const by = decision.withdrawnBy ?? actor;
     return (
-      <InlineAlert tone="neutral" title="Withdrawn">
+      <InlineAlert
+        tone="neutral"
+        title={supersededBy ? "Superseded" : "Withdrawn"}
+      >
         {by ? (
           <>
             <AgentPortrait
@@ -372,9 +386,11 @@ function HowItIs({
             />
             <Name text={by.name} />
             <AgentPlace text={by.returnsTo} isWhole isAfterName />{" "}
-            {actor?.delegated
-              ? "withdrew this for you."
-              : "withdrew their request."}
+            {supersededBy
+              ? "replaced their request."
+              : actor?.delegated
+                ? "withdrew this for you."
+                : "withdrew their request."}
           </>
         ) : (
           "You withdrew this request."
@@ -383,6 +399,13 @@ function HowItIs({
         <p className={request.next}>
           <Untrusted text={reason} />
         </p>
+        {supersededBy && (
+          <p className={request.next}>
+            <TextLink href={`/approvals/${supersededBy}`}>
+              Superseded by a new request
+            </TextLink>
+          </p>
+        )}
         <TextLink href={`/activity/${decision.id}`}>Activity</TextLink>
       </InlineAlert>
     );

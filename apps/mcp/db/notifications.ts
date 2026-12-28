@@ -196,6 +196,7 @@ export type NotificationEntry = Awaited<
   ReturnType<typeof currentSenders>
 >[number] & {
   withdrawn?: boolean | undefined;
+  superseded?: boolean | undefined;
 };
 export const LOG_SIZE = 100;
 
