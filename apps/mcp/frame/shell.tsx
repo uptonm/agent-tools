@@ -36,7 +36,7 @@ export function Shell({
 }) {
   const { navigate, opening } = useFastLinks();
   const path = usePathname();
-  const live = useFreshness();
+  const live = useFreshness({ appBadge: hasNotifications });
   const open = [...MODULES, NOTIFICATIONS].find(
     (module) => path === module.path || path.startsWith(`${module.path}/`),
   );

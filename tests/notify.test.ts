@@ -60,6 +60,10 @@ async function loadApp() {
     "../apps/mcp/app/(modules)/notifications/actions"
   );
   const { callTool } = await import("../apps/mcp/calls/call-tool");
+  const { deny } = await import("../apps/mcp/approvals/decide");
+  const { GET: freshness } = await import(
+    "../apps/mcp/app/(modules)/freshness/route"
+  );
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const devices = await import("../apps/mcp/db/devices");
   const agents = await import("../apps/mcp/db/agents");
@@ -70,6 +74,8 @@ async function loadApp() {
   );
   return {
     callTool,
+    deny,
+    freshness,
     changeFields,
     turnOn,
     actions,
@@ -368,6 +374,7 @@ test("tells every device about a new request, and nothing private", async () => 
     silent: false,
     lang: "en",
     dir: "ltr",
+    app_badge: "1",
   };
   expect(phone.shown()).toEqual([notification]);
   expect(mac.shown()).toEqual([notification]);
@@ -421,6 +428,67 @@ test("tells every device about a new request, and nothing private", async () => 
   });
 });
 
+test("push and the navigation count both include waiting decisions and clear after answers", async () => {
+  const phone = await addDevice();
+  const agent = await addAgent();
+  await database.query(
+    "insert into decisions (id,user_id,kind,about,encrypted_title,encrypted_context,status) values ($1,$2,'message-question','badge-test','','','waiting')",
+    [randomUUID(), OWNER],
+  );
+  await ask(agent);
+  await until(() => phone.shown().length === 1);
+  const first = phone.shown()[0];
+  const freshness = () =>
+    app.freshness(new Request("https://tools.example.com/freshness"));
+  expect(await (await freshness()).json()).toMatchObject({ waiting: 2 });
+  expect(first).toMatchObject({ app_badge: "2", body: "1 received" });
+
+  const badges: number[] = [];
+  const notices: unknown[] = [];
+  const listeners: Record<string, (event: object) => void> = {};
+  const script = join(import.meta.dir, "../apps/mcp/public/notifications.js");
+  new Function("self", "fetch", await readFile(script, "utf8"))(
+    {
+      navigator: {
+        setAppBadge: async (count: number) => badges.push(count),
+        clearAppBadge: async () => badges.push(0),
+      },
+      registration: {
+        showNotification: async (_title: string, options: unknown) =>
+          notices.push(options),
+      },
+      addEventListener: (name: string, handler: (event: object) => void) => {
+        listeners[name] = handler;
+      },
+    },
+    freshness,
+  );
+  async function receive(notification: unknown) {
+    const pending: Promise<unknown>[] = [];
+    listeners.push?.({
+      data: { json: () => ({ notification }) },
+      waitUntil: (work: Promise<unknown>) => pending.push(work),
+    });
+    await Promise.all(pending);
+  }
+  await receive(first);
+  expect(badges).toEqual([2]);
+  expect(notices[0]).not.toHaveProperty("app_badge");
+
+  const {
+    rows: [request],
+  } = await database.query("select id from approvals");
+  expect(await app.deny(OWNER, request.id)).toMatchObject({ status: "denied" });
+  await database.query("update decisions set status = 'recorded'");
+  expect(await (await freshness()).json()).toMatchObject({ waiting: 0 });
+  expect(phone.deliveries()).toHaveLength(1);
+  await receive(first); // A push that arrived after the answer on another device.
+  expect(badges).toEqual([2, 0]);
+
+  await app.sendTest(OWNER);
+  expect(phone.shown()[1]).toMatchObject({ title: "Test", app_badge: "0" });
+});
+
 test("only the first makes a sound, until the owner looked", async () => {
   const phone = await addDevice();
   const agent = await addAgent();
@@ -449,6 +517,10 @@ test("pending requests use only the four channels and coalesce by channel", asyn
   const question = await messageNotice("question");
   app.notify(OWNER, async () => question);
   app.notify(OWNER, async () => question);
+  await until(
+    async () =>
+      (await database.query("select id from notifications")).rowCount === 1,
+  );
   const next = await messageNotice("question");
   app.notify(OWNER, async () => next);
   await until(() => phone.shown().length === 1);

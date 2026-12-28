@@ -70,6 +70,7 @@ const bodyOf = (
   tag: string,
   navigate: string,
   isSilent: boolean,
+  waiting: number | undefined,
 ): string =>
   JSON.stringify({
     web_push: 8030,
@@ -82,6 +83,7 @@ const bodyOf = (
       silent: isSilent,
       lang: "en",
       dir: "ltr",
+      app_badge: waiting?.toString(),
     },
   });
 
@@ -228,6 +230,13 @@ async function deliver(
   const navigate = `/notifications/${id}/open`;
   const topic = stillRelevant ? notice.reason : "device-test";
   const title = stillRelevant ? "Agent Tools" : "Test";
+  // The notification's burst count and the app's waiting count serve different purposes.
+  // The registry for waiting decisions includes kinds that call notify.
+  const waiting = targets.length
+    ? await import("../inbox/count")
+        .then(({ countWaiting }) => countWaiting(userId))
+        .catch(() => undefined)
+    : undefined;
   const results = await Promise.all(
     targets.map(async (target): Promise<Delivery | undefined> => {
       const attempted = await sendTo(
@@ -239,7 +248,14 @@ async function deliver(
           endsAt,
           topic: hashOf(`${userId}/push/${topic}`).slice(0, 32),
           stillRelevant,
-          payload: bodyOf(title, count, topic, navigate, !target.isLoud),
+          payload: bodyOf(
+            title,
+            count,
+            topic,
+            navigate,
+            !target.isLoud,
+            waiting,
+          ),
         },
         {
           isSilent: !target.isLoud,
