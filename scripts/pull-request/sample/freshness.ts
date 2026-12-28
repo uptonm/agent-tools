@@ -53,6 +53,8 @@ if (
       );
       await capturePullRefresh(sample, browser, process.cwd());
       await checkRefreshInteractions(sample, browser);
+      const { checkSettling } = await import("./freshness-settling");
+      await checkSettling(sample, browser);
     } else if (suite === "settling") {
       const { checkSettling } = await import("./freshness-settling");
       await checkSettling(sample, browser);

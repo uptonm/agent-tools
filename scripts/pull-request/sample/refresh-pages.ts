@@ -29,30 +29,45 @@ async function touch(page: Page) {
 async function gestureStart(
   page: Page,
   finger: Awaited<ReturnType<typeof touch>>,
+  { resetTop = true } = {},
 ) {
-  const points = await page.evaluate((scroller) => {
-    const area =
-      document.querySelector(scroller) ??
-      document.querySelector("[data-standalone-page]");
-    if (!area) throw new Error("Missing page scroller");
-    (area.matches(scroller) ? area : document.scrollingElement)?.scrollTo(0, 0);
-    const { left, top, width } = area.getBoundingClientRect();
-    const points: Array<{ x: number; y: number }> = [];
-    for (const dy of [12, 28, 48, 72, 112, 160, 200, 240, 280]) {
-      for (const dx of [width / 2, width / 3, 24, width - 24, 14, width - 14]) {
-        const x = left + dx;
-        const y = top + dy;
-        const target = document.elementFromPoint(x, y);
-        if (
-          target &&
-          area.contains(target) &&
-          !target.closest("a,button,input,select,textarea,label")
-        )
-          points.push({ x, y });
+  const points = await page.evaluate(
+    ({ scroller, resetTop }) => {
+      const area =
+        document.querySelector(scroller) ??
+        document.querySelector("[data-standalone-page]");
+      if (!area) throw new Error("Missing page scroller");
+      if (resetTop)
+        (area.matches(scroller) ? area : document.scrollingElement)?.scrollTo(
+          0,
+          0,
+        );
+      const { left, top, width } = area.getBoundingClientRect();
+      const points: Array<{ x: number; y: number }> = [];
+      for (const dy of [12, 28, 48, 72, 112, 160, 200, 240, 280]) {
+        for (const dx of [
+          width / 2,
+          width / 3,
+          24,
+          width - 24,
+          14,
+          width - 14,
+        ]) {
+          const x = left + dx;
+          const y = top + dy;
+          const target = document.elementFromPoint(x, y);
+          if (
+            target &&
+            area.contains(target) &&
+            !target.closest("a,button,input,select,textarea,label")
+          )
+            points.push({ x, y });
+        }
       }
-    }
-    return points;
-  }, SCROLLER);
+      return points;
+    },
+    { scroller: SCROLLER, resetTop },
+  );
   for (const { x, y } of points) {
     await page.evaluate((scroller) => {
       delete document.documentElement.dataset.testPullSurface;
@@ -242,7 +257,7 @@ async function checkPage(
     await page
       .getByText("Refreshing…", { exact: true })
       .waitFor({ state: "hidden" });
-    assert(isNotFound || !reloaded, "Refresh reloaded the document");
+    assert(!reloaded, "Refresh reloaded the document");
     console.log(width, path, Math.round(performance.now() - started), "ms");
   } finally {
     await page.close();
@@ -446,8 +461,6 @@ async function checkAwayFromTop(browser: Browser, sample: Sample) {
   const finger = await touch(page);
   try {
     await page.setViewportSize({ width: 390, height: 580 });
-    const { x, y } = await gestureStart(page, finger);
-    await finger.end("touchCancel");
     const scroller = page.locator(SCROLLER);
     const before = await scroller.evaluate((area) => {
       area.scrollTop = 96;
@@ -458,8 +471,7 @@ async function checkAwayFromTop(browser: Browser, sample: Sample) {
     page.on("request", (request) => {
       if (isRefresh(request)) requests++;
     });
-    // Start at a plain part of the page which stays in the scrollport.
-    await finger.at("touchStart", x, y);
+    const { x, y } = await gestureStart(page, finger, { resetTop: false });
     await finger.at("touchMove", x, y + 135);
     await finger.end();
     assert.equal(
@@ -467,6 +479,11 @@ async function checkAwayFromTop(browser: Browser, sample: Sample) {
       "idle",
     );
     assert.equal(requests, 0);
+    await page.waitForFunction(
+      ({ selector, before }) =>
+        (document.querySelector(selector)?.scrollTop ?? before) < before,
+      { selector: SCROLLER, before },
+    );
   } finally {
     await finger.close();
     await page.close();
@@ -499,12 +516,24 @@ export async function capturePullRefresh(
           (reply) =>
             reply.url().includes("/freshness?page=approvals") && reply.ok(),
         );
+        if (width === 390) {
+          await page.evaluate(() => {
+            document.documentElement.style.setProperty(
+              "--safe-area-top",
+              "59px",
+            );
+            document.documentElement.style.setProperty(
+              "--safe-area-bottom",
+              "34px",
+            );
+          });
+        }
         const content = page.locator(CONTENT);
         const wrapper = page.locator(WRAPPER);
         const menu = page.getByRole("button", { name: /^Menu/ });
         const initial = await content.boundingBox();
         assert(initial);
-        const menuBefore = await menu.boundingBox().catch(() => null);
+        const menuBefore = width === 390 ? await menu.boundingBox() : null;
         const shot = async (name: string) => {
           const text =
             name === "pulling"
@@ -512,11 +541,22 @@ export async function capturePullRefresh(
               : name === "ready"
                 ? RELEASE
                 : "Refreshing…";
-          if (["pulling", "ready", "refreshing"].includes(name))
-            await wrapper
+          if (["pulling", "ready", "refreshing"].includes(name)) {
+            const indicator = wrapper
               .locator("[aria-hidden]")
-              .getByText(text, { exact: true })
-              .waitFor();
+              .getByText(text, { exact: true });
+            await indicator.waitFor();
+            if (width === 390 && name !== "pulling") {
+              const box = await indicator.boundingBox();
+              assert(box && box.y >= 59, "Status text crosses the top inset");
+            }
+          }
+          const fits = await page
+            .locator(SCROLLER)
+            .evaluate((area) => area.scrollWidth <= area.clientWidth + 1);
+          assert(fits, "Pulling introduces horizontal overflow");
+          if (menuBefore)
+            assert.deepEqual(await menu.boundingBox(), menuBefore);
           await page.screenshot({
             path: join(folder, `${width}-${colorScheme}-${name}.png`),
             timeout: 15_000,

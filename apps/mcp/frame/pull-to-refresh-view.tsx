@@ -95,11 +95,14 @@ export function PullToRefresh({
   useImperativeHandle(ref, () => ({ refresh }));
   const pulling = view.phase === "pulling" || view.phase === "ready";
   const refreshing = view.phase === "refreshing";
+  const settled = view.phase === "idle" && view.announcement;
   const label = refreshing
     ? "Refreshing…"
     : view.phase === "ready"
       ? "Release to refresh"
-      : "Pull down to refresh";
+      : settled
+        ? "Page refreshed"
+        : "Pull down to refresh";
 
   return (
     <div
@@ -109,7 +112,11 @@ export function PullToRefresh({
       data-pull-refresh={view.phase}
       style={{ "--pull-offset": `${view.offset}px` } as CSSProperties}
     >
-      <div aria-hidden className={styles.statusBar} data-status-bar="page" />
+      <div
+        aria-hidden
+        className={styles.statusBar}
+        data-status-bar={view.offset > 0 ? "page" : undefined}
+      />
       <div aria-hidden className={styles.reveal}>
         <div className={styles.indicator}>
           <span className={styles.badge}>
@@ -117,11 +124,17 @@ export function PullToRefresh({
               <Spinner size={14} />
             ) : (
               <Icon
-                name={view.phase === "ready" ? "arrow-up" : "arrow-down"}
+                name={
+                  settled
+                    ? "check"
+                    : view.phase === "ready"
+                      ? "arrow-up"
+                      : "arrow-down"
+                }
                 size={14}
               />
             )}
-            {view.offset > 0 && label}
+            {label}
           </span>
         </div>
       </div>

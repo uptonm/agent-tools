@@ -30,6 +30,8 @@ Run `bun scripts/pull-request/sample/freshness.ts` after committing the change. 
 
 Run `bun scripts/pull-request/sample/freshness.ts settling` for UPT-512. It checks Approvals in light and dark at both widths, with an old, cleared request in the database. It watches seven unchanged polls, changes a waiting request, then pulls to refresh on the phone or uses the Refresh button on desktop. On Agents, it also checks a persistent version mismatch, hiding and showing the page, and network recovery with a fake browser clock.
 
+Run `bun scripts/pull-request/sample/freshness.ts pull-wrapper` for UPT-514. It captures Approvals idle, pulling, ready, refreshing, reset and failure using browser-generated touch input at 390 px and 1440 px in light and dark. The phone pictures simulate the top and bottom safe-area insets. It also checks retry, nested and scrolled surfaces, cancellation, draft preservation, keyboard refresh, and the UPT-512 settling cases.
+
 ### Measured on the synthetic fixture
 
 The following change-to-visible times were recorded on `171e6702` with the fixture running at wall-clock speed. Each mutation ran after the page had started checking for updates.
