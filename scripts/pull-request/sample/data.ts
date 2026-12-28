@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { seal } from "@agent-tools/internal";
@@ -1286,6 +1286,63 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   repos.add("example/first-website").isArchived = true;
 }
 
+export const SAMPLE_PROPOSAL = id(8750);
+
+/** An older proposal with its author on the suggestion row. */
+async function specProposal(place: Place) {
+  const repo = place.stack.github.repos.add("acme/web");
+  const { rows } = await place.database.query(
+    "select to_regclass('suggestions') as suggestions",
+  );
+  if (!rows[0]?.suggestions) return;
+  const key = Buffer.from(place.stack.env.KEY_ENCRYPTION_KEY, "base64");
+  const about = id(8751);
+  const choice = id(8752);
+  const path = `${repo.id}/docs/specs/review-notes.md`;
+  const kind = "specs";
+  const textDigest = createHmac("sha256", key)
+    .update(JSON.stringify(["suggestions for", OWNER, kind, path]))
+    .digest("base64url");
+  await insert(place, "decisions", [
+    {
+      id: SAMPLE_PROPOSAL,
+      user_id: OWNER,
+      kind,
+      about,
+      status: "waiting",
+      encrypted_title: seal(
+        key,
+        `${OWNER}/decision/${SAMPLE_PROPOSAL}/${kind}/${about}/title`,
+        "A new spec: Release review",
+      ),
+      created_at: ago("45 minutes"),
+    },
+  ]);
+  await insert(place, "suggestions", [
+    {
+      id: choice,
+      user_id: OWNER,
+      agent_id: ASSISTANT,
+      kind,
+      request: about,
+      text_digest: textDigest,
+      digest: "sample-release-review",
+      status: "waiting",
+      encrypted_change: seal(
+        key,
+        `${OWNER}/suggestion/${choice}/${ASSISTANT}/${kind}/${textDigest}/change`,
+        JSON.stringify({
+          place: path,
+          section: "",
+          after:
+            "# Release review\n\nRecord the tested browser widths before shipping.\n",
+          why: "So the reviewer can see which layouts were tested.",
+        }),
+      ),
+    },
+  ]);
+}
+
 /** Fills the site as if the owner, a few agents and machines had used it for some weeks. */
 export async function fillWithData(place: Place) {
   const { database } = place;
@@ -1362,6 +1419,7 @@ export async function fillWithData(place: Place) {
   await answerExample(place);
   await activityExample(place, hasMachines);
   await copySpecs(place);
+  await specProposal(place);
   await seenAsBefore(place);
   // Change the profiles after the records and notifications were made.
   await insert(
