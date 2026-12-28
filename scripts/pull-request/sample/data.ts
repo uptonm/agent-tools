@@ -13,6 +13,7 @@ import { idOf } from "../../../tests/fake-cloudflare-data";
 import { ASKED_ABOUT } from "../../../tests/fake-google-servers";
 import { spotifyId } from "../../../tests/fake-spotify";
 import type { LocalStack } from "../../../tests/local-stack";
+import { RULES_FIRST, RULES_NEWS, RULES_REPO } from "./rules";
 import { SPEC_PUSHES } from "./specs";
 
 /** What the site has in it when somebody has used it for a while. All of it is invented. */
@@ -1291,6 +1292,41 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   repos.add("example/first-website").isArchived = true;
 }
 
+/** The same for the rules and skills, after the owner picked their repo. */
+async function copyRules({ database, clients, stack, unfit }: Place) {
+  const { rows } = await database.query(
+    "select to_regclass('repo_looks') as looks",
+  );
+  if (!rows[0].looks) return;
+  const repo = stack.github.repos.add(RULES_REPO, RULES_FIRST);
+  await insert({ database, unfit }, "connection_picks", [
+    {
+      ...{ user_id: OWNER, service: "github" },
+      ...{ item_id: String(repo.id), name: repo.name },
+    },
+  ]);
+  await insert({ database, unfit }, "repo_folders", [
+    {
+      ...{ user_id: OWNER, folder: "rules", repo_id: repo.id },
+      ...{ name: repo.name, branch: repo.branch, is_archived: false },
+    },
+  ]);
+  const look = async () => {
+    // A version without the page has nothing there to open.
+    const page = await clients.createBrowser(OWNER).open("/rules");
+    await page.text();
+    await database.query(
+      "update repo_looks set looked_at = now() - interval '1 hour' where folder = 'rules'",
+    );
+  };
+  await look();
+  await database.query(
+    "update repo_texts set approved_blob = blob where folder = 'rules'",
+  );
+  repo.push(RULES_NEWS);
+  await look();
+}
+
 export const SAMPLE_PROPOSAL = id(8750);
 
 /** An older proposal with its author on the suggestion row. */
@@ -1446,6 +1482,7 @@ export async function fillWithData(place: Place) {
     },
   ]);
   await specProposal(place);
+  await copyRules(place);
   await seenAsBefore(place);
   // Change the profiles after the records and notifications were made.
   await insert(

@@ -305,7 +305,8 @@ const retryCredit = (retryBy: Approved["retryBy"]) =>
     : `${answerer(retryBy ?? undefined)} approved two more tries.`;
 
 /**
- * All that a worker gets. `specs` is from `noteOnSpecs`. The issue's title and text are the ones that the
+ * All that a worker gets. `specs` is from `noteOnSpecs`, and `rules` from
+ * `noteOnRules`. The issue's title and text are the ones that the
  * owner's yes was compared with, and nothing is read again for them. Then
  * what's ours, with the owner's answer to an earlier try. A worker's own words
  * come last, under a line that says whose they are: whatever they claim, the
@@ -322,6 +323,7 @@ export function textFor(
   approvedBy?: string,
   retryBy?: Approved["retryBy"],
   research = false,
+  rules?: string,
 ): string {
   // From Linear's name for the task, and never from its title. The same for each try.
   const branch = `tasks/${identifier.toLowerCase().replace(/[^a-z0-9-]/g, "")}`;
@@ -344,6 +346,7 @@ export function textFor(
       `Your branch is ${branch}, the same for every try of this task. Push there early and often, so nothing is lost when you stop. If it has commits already, look at them first and go on from them: they're an earlier worker's work, and no part of the task.`,
     "Your copy of the repo is new, and nothing is installed in it. Before you run a test or a check there, install what the repo needs, the way its README or AGENTS.md says.",
     specs,
+    rules,
     "Report with the CLI on the machine where you run. A connector's tools are refused. Each command takes its text from what you pipe in, on as many lines as you want:",
     [
       research

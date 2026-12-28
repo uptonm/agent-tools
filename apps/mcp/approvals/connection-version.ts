@@ -80,7 +80,7 @@ export async function connectionVersion(
     return (await settingsVersion(userId)).version;
   const { versionOf } = await versionParts(userId);
   const source =
-    service === "specs"
+    service === "specs" || service === "rules"
       ? "github"
       : service === "tasks" &&
           tool &&

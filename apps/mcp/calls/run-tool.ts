@@ -10,7 +10,7 @@ import { SHARE_ARTIFACT } from "../artifacts/tool-names";
 import type { AgentCaller } from "../auth/caller";
 import { claimRun, START_PENDING, workerRunFor } from "../db/queue";
 import { callOnHomeBox } from "../home-box/call";
-import { TASK_EDITS } from "../queue/tool-names";
+import { GET_SKILL, TASK_EDITS } from "../queue/tool-names";
 import { titleOf } from "../services/words";
 import {
   type AnyToolbox,
@@ -110,24 +110,25 @@ export async function runTool(
     );
   }
   if (isOwn(toolbox)) {
-    return markOutside(
-      await tool.run(input, {
-        ...ownContext(caller),
-        ...((tool.name === DELEGATED_ANSWER_TOOL ||
-          tool.name === UPDATE ||
-          tool.name === WITHDRAW ||
-          tool.name === WITHDRAW_FOR_OWNER ||
-          tool.name === SHARE_ARTIFACT ||
-          TASK_EDITS.includes(tool.name)) &&
-          options?.execution && {
-            execution: options.execution,
-          }),
-        ...(tool.mostIs === "ask" &&
-          options?.approvedConnection !== undefined && {
-            approvedConnection: options.approvedConnection,
-          }),
-      }),
-    );
+    const answered = await tool.run(input, {
+      ...ownContext(caller),
+      ...((tool.name === DELEGATED_ANSWER_TOOL ||
+        tool.name === UPDATE ||
+        tool.name === WITHDRAW ||
+        tool.name === WITHDRAW_FOR_OWNER ||
+        tool.name === SHARE_ARTIFACT ||
+        TASK_EDITS.includes(tool.name)) &&
+        options?.execution && {
+          execution: options.execution,
+        }),
+      ...(tool.mostIs === "ask" &&
+        options?.approvedConnection !== undefined && {
+          approvedConnection: options.approvedConnection,
+        }),
+    });
+    // A skill is what the owner tells agents to do, in words that they
+    // accepted. Nobody else's are in it, and marked as data it wouldn't count.
+    return tool.name === GET_SKILL ? answered : markOutside(answered);
   }
   if (tool.readsOnHomeConnection) {
     tool.check(input);

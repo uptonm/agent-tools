@@ -469,6 +469,13 @@ To verify enrollment, use an authorized agent and check Activity for the credent
 
 The GitHub tools have their own permissions. An agent allowed to write files can change a spec outside this workflow. **Specs → Accepted** keeps the last text you accepted. Review changes on the default branch before accepting them or putting the previous version back. At first connection, review the starting specs too.
 
+**Rules and skills** are files in a private repo of yours, which every worker of the queue gets told about. In it, put your rules in `rules.md` at the top, at most 4,000 characters, and each skill in `skills/NAME/SKILL.md`, with a `description` line in its front matter that says when to use it. A name takes letters, digits, dots, dashes and underscores. Then:
+
+1. Turn that repo on, as above.
+2. Open **Agent Tools → Rules and skills** and press **Use this repo**.
+3. Read each file and press **Accept it**. Only what you accepted reaches a run, from the next start on. To change something, write it on GitHub or ask an agent to, and accept it on the same page.
+4. If your workers sign in as an agent of their own, turn on its tool **Get skill** under **Rules and skills**, so it can read a skill. It starts Off. A worker on your own sign-in can read one already.
+
 **What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 
 - deleting a branch

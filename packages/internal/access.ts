@@ -31,6 +31,7 @@ export type OwnPart =
   | "messages"
   | "notifications"
   | "queue"
+  | "rules"
   | "self"
   | "specs"
   | "tasks"

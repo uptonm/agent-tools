@@ -374,6 +374,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "queue",
     "tasks",
     "specs",
+    "rules",
     "usage",
   ]);
   const local = real.all.filter(({ tools }) =>
@@ -387,6 +388,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
 test.each([
   ["activity", "activity", "activity_list,activity_get"],
   ["usage", "usage", "usage_get"],
+  ["rules", "rules", "rules_get_skill"],
   ["home-box", "home", "home_connection_status"],
   [
     "notify",

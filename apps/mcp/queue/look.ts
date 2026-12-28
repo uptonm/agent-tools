@@ -58,6 +58,7 @@ import {
 import { ask, isUnfinished, waitingAbout } from "../decisions/ask";
 import { workerMachines } from "../machines/worker-machines";
 import { notify } from "../notify/notify";
+import { noteOnRules } from "../rules/note";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import type { Dispatch } from "../workers/workers";
@@ -692,8 +693,10 @@ async function begin(
     specs ??= noteOnSpecs(userId, picked.repo, id);
     if (!research)
       inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
-    const [note, pullRequest, origins] = await Promise.all([
+    const [note, houseRules, pullRequest, origins] = await Promise.all([
       specs,
+      // What they accepted by now, so a change counts from the next start.
+      noteOnRules(userId, id),
       inheritedPull,
       workerTasks(userId, [issue.id]),
     ]);
@@ -715,6 +718,7 @@ async function begin(
         yes.approvedBy,
         yes.retryBy,
         research,
+        houseRules,
       ),
       version: yes.version,
       addedBy: yes.addedByRunId ?? origins.get(issue.id) ?? null,

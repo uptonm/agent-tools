@@ -507,9 +507,13 @@ export class KeptRepo {
     if (tree) {
       if (query.get("recursive") !== "1") throw new Error("Not recursive.");
       for (const { files } of this.commits) {
+        // Every folder, however deep.
         const folders = new Set(
-          [...files.keys()].map((each) =>
-            each.split("/").slice(0, 2).join("/"),
+          [...files.keys()].flatMap((each) =>
+            each
+              .split("/")
+              .slice(0, -1)
+              .map((_, at, parts) => parts.slice(0, at + 1).join("/")),
           ),
         );
         for (const folder of folders) {
