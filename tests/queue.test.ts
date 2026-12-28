@@ -13054,6 +13054,11 @@ test("proxy controls cannot approve worker-created work even with the owner page
 });
 
 test("task edits withdraw approval even on a label raise, and log both versions without private words", async () => {
+  const { saveAgentProfile } = await import("../apps/mcp/db/agent-profiles");
+  await saveAgentProfile(
+    { userId: OWNER, agentId: muse },
+    { displayName: "Gate planner" },
+  );
   const a = issue("Paint the side gate");
   const b = issue("Check the hinge");
   await app.saveSettings(OWNER, { pools: NO_MODELS });
@@ -13125,7 +13130,7 @@ test("task edits withdraw approval even on a label raise, and log both versions 
     expect(input).toMatchObject({
       before: expect.any(Object),
       after: expect.any(Object),
-      attribution: expect.stringContaining("Muse"),
+      attribution: expect.stringContaining("Gate planner"),
     });
   expect(JSON.stringify(rows)).not.toContain("Private changed instructions");
 });
