@@ -1023,6 +1023,10 @@ A disconnected agent stays out, even if you approve it on Clerk's page again. **
 
 The site can tell your phone or computer when something waits for you. Open https://tools.uptonm.dev/notifications on each one and turn it on there. An iPhone or iPad needs the site on its Home Screen first, and the page says how.
 
+To check delivery with the app closed, open **Notifications → Devices & sound** in the installed app. Turn on this device and allow notifications. Choose **Test this device in 10 seconds**, then close the app. Tap the test to open Notifications. The log shows whether the push service accepted it. Only seeing it on the phone confirms delivery.
+
+Turn a device off to stop future sends. Choose **Forget** while it is off to remove the stored subscription. To check that it stays off, send a test from another enabled device. To enable a forgotten device again, open Agent Tools on it.
+
 Two settings of the Vercel project make this work. Both are set already, for all environments:
 
 - `WEB_PUSH_PUBLIC_KEY` is what a device gets when you turn notifications on. From then on, it only takes the ones that belong to this key. It isn't secret.
