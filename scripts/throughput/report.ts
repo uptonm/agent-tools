@@ -64,12 +64,13 @@ const HOUR = 3_600_000;
 
 function distribution(samples: number[]) {
   const sorted = [...samples].sort((a, b) => a - b);
-  const percentile = (p: number) =>
-    sorted[Math.ceil(sorted.length * p) - 1] ?? null;
+  const lower = sorted[Math.floor((sorted.length - 1) / 2)];
+  const upper = sorted[Math.floor(sorted.length / 2)];
   return {
     samples: sorted.length,
-    medianMs: percentile(0.5),
-    p90Ms: percentile(0.9),
+    medianMs:
+      lower !== undefined && upper !== undefined ? (lower + upper) / 2 : null,
+    p90Ms: sorted[Math.ceil(sorted.length * 0.9) - 1] ?? null,
   };
 }
 
@@ -284,6 +285,8 @@ export function throughput(input: Evidence, until: number, days: 1 | 7) {
           gaps.add(
             `CI attempt ${run.id} has a conclusion without a completion time`,
           );
+        if (run.outcome === "success" && run.started === undefined)
+          gaps.add(`CI attempt ${run.id} succeeded without a start time`);
         if (
           (run.started !== undefined && run.started < run.queued) ||
           (run.ended !== undefined && run.ended < (run.started ?? run.queued))

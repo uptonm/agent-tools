@@ -123,6 +123,7 @@ test("day and week reconcile approvals independently of deploys, and show the wa
     unsuccessful: 1,
     pending: 0,
     queue: { samples: 1 },
+    running: { samples: 2, medianMs: 7.5 * minute, p90Ms: 8 * minute },
     topCauses: [["check (1) / Run tests", 1]],
   });
   expect(day.topConflictCauses).toEqual([["Migration overlap", 1]]);
