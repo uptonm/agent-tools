@@ -1,0 +1,10 @@
+[Unit]
+Description=Check T3 worker disk space and clear merged worker outputs
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.local/lib/agent-tools-disk/watch.py --apply
+UMask=0077
+Nice=10
+NoNewPrivileges=yes
+TimeoutStartSec=4min
