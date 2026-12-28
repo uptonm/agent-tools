@@ -66,6 +66,23 @@ function toTypes(types: string): string {
 const withoutComments = (css: string) =>
   css.replace(/\/\*.*?\*\//gs, "").replace(/^\s*\n/gm, "");
 
+/** Keep explicit themes for previews and let an app opt into the system theme. */
+function withSystemTheme(tokens: string): string {
+  const dark = tokens.match(/:root, \[data-theme="dark"\] (\{[^}]+\})/)?.[1];
+  const light = tokens.match(/\[data-theme="light"\] (\{[^}]+\})/)?.[1];
+  if (!dark || !light) throw changed("the dark or light theme is missing");
+  return `${tokens}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] ${light}
+}
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    /* iOS puts white status icons over the installed app. */
+    :is([data-status-bar="page"], [data-status-bar="auth"] .ls-authpage header) ${withoutComments(dark).replace(/[ \t]+$/gm, "")}
+  }
+}`;
+}
+
 /** Every file of built/, by its path there. */
 export async function build(): Promise<Map<string, string | Uint8Array>> {
   const [bundle, types, tokens, styles] = await Promise.all([
@@ -77,7 +94,7 @@ export async function build(): Promise<Map<string, string | Uint8Array>> {
   const files = new Map<string, string | Uint8Array>([
     ["kit.js", toModule(bundle)],
     ["kit.d.ts", toTypes(types)],
-    ["kit.css", withoutComments(`${tokens}\n${styles}`)],
+    ["kit.css", withoutComments(`${withSystemTheme(tokens)}\n${styles}`)],
   ]);
   for (const font of FONTS) files.set(font, await readExport(font).bytes());
   return files;

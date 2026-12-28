@@ -51,7 +51,7 @@
 /* Right below the header. */
 .where {
   position: sticky;
-  top: calc(var(--bar) + env(safe-area-inset-top));
+  top: calc(var(--bar) + var(--safe-area-top));
   z-index: calc(var(--layer-header) - 1);
   flex: none;
   border-bottom: var(--hairline) solid var(--border);
