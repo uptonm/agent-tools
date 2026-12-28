@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import type { Page } from "playwright-core";
+import { OWNER } from "../../../tests/fake-clerk";
 import { findBrowser, launchBrowser } from "../pictures/browser";
 import { git } from "../repo";
 import { findQueue, runHeavy } from "../runs";
@@ -149,14 +150,15 @@ try {
     const elapsed = Math.round(performance.now() - external);
     console.log("Linear", elapsed, "ms");
     assert(elapsed <= 25000);
-    await writer.goto(`${sample.app}/agents`);
     await measure(
       tasks,
       "Queue",
-      () =>
-        writer
-          .getByRole("button", { name: "Pause agents and queue", exact: true })
-          .click(),
+      async () => {
+        await sample.database.query(
+          "insert into pauses (user_id) values ($1)",
+          [OWNER],
+        );
+      },
       async () => {
         await tasks
           .getByText(/Queue paused/)

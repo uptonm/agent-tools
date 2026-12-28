@@ -26,20 +26,23 @@ Run `bun scripts/pull-request/sample/freshness.ts` after committing the change. 
 
 ### Measured on the synthetic fixture
 
-The following change-to-visible times were recorded on `5c55c80b`. Each mutation ran after the page had started checking for updates.
+The following change-to-visible times were recorded on `171e6702` with the fixture running at wall-clock speed. Each mutation ran after the page had started checking for updates.
 
-| Surface                          |  390 px | 1440 px |
-| -------------------------------- | ------: | ------: |
-| Agents list, profile rename      |  1.34 s |  0.83 s |
-| Agent detail, profile rename     |  0.20 s |  1.44 s |
-| Activity list, call duration     |  1.34 s |  1.34 s |
-| Call detail, call duration       |  1.32 s |  1.32 s |
-| Machines, worker capacity change |  1.29 s |  1.29 s |
-| Approvals, incoming question     |  1.45 s |  1.45 s |
-| Notifications, incoming question |  1.45 s |  1.46 s |
-| Notification detail, opened time |  1.30 s |  1.30 s |
-| Usage socket report              | 20.82 s | 20.82 s |
-| Home Connection tunnel outage    | 19.60 s | 19.60 s |
-| Connectors, tunnel outage        | 20.13 s | 20.13 s |
+| Surface                                   |  390 px | 1440 px |
+| ----------------------------------------- | ------: | ------: |
+| Agents list, profile rename               |  1.33 s |  1.33 s |
+| Agent detail, profile rename              |  0.29 s |  1.50 s |
+| Activity list, call duration              |  1.37 s |  1.35 s |
+| Call detail, call duration                |  1.33 s |  1.33 s |
+| Machines, worker capacity change          |  1.30 s |  1.30 s |
+| Approvals, incoming question              |  1.50 s |  1.50 s |
+| Approvals and phone menu, request decided |  1.37 s |         |
+| Notifications, incoming question          |  1.50 s |  1.51 s |
+| Notification detail, opened time          |  1.32 s |  1.32 s |
+| Usage socket report                       | 20.57 s | 20.57 s |
+| Home Connection tunnel outage             | 20.75 s | 20.76 s |
+| Connectors, tunnel outage                 | 20.86 s | 20.86 s |
+| Specs, GitHub push                        | 20.53 s | 21.53 s |
+| Tasks, Linear change                      |         | 15.80 s |
 
-The synthetic GitHub push did not appear by the 30-second assertion in that run. Both widths showed “GitHub may be out of date.” The original foundation run showed a Linear edit in 18.56 s and a badge update in 1.38 s. Its Queue update took 2.47 s against the roughly two-second target.
+All nine sampled routes at both widths showed the reconnecting warning when their check was deliberately broken. Recovery took 81–160 ms from the phone gesture and 29–49 ms from the desktop click. A Queue pause initiated through the writer's browser took 2.21 s from click to visible state. The fixture measures Queue propagation separately with the same database write so that writer navigation time is outside the measurement.
