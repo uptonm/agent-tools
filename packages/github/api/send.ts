@@ -1,5 +1,9 @@
-import { readFields, ToolError } from "@agent-tools/internal";
-import type { ApiCall, ApiConnector } from "@agent-tools/internal/api";
+import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
+import type {
+  ApiCall,
+  ApiConnector,
+  ApiRequest,
+} from "@agent-tools/internal/api";
 import { z } from "zod";
 import { type AppClient, createAppClient } from "../client";
 import { appFields, fields } from "../connect";
@@ -145,8 +149,8 @@ export const send: ApiConnector["send"] = (request, context) =>
   dispatch(request, context);
 
 async function dispatch(
-  request: Parameters<ApiConnector["send"]>[0],
-  context: Parameters<ApiConnector["send"]>[1],
+  request: ApiRequest,
+  context: ToolContext,
   verify?: ReturnType<typeof bindPersonal>,
 ) {
   const personalPath = verify?.(request);
@@ -274,6 +278,13 @@ async function dispatch(
   if (changingGet && response.status >= 500) {
     await response.body?.cancel().catch(() => {});
     throw unconfirmedChange();
+  }
+  if (response.status === 401 || response.status === 403) {
+    await response.body?.cancel().catch(() => {});
+    throw new ToolError(
+      "unauthorized",
+      `GitHub refused the App request (HTTP ${response.status}).`,
+    );
   }
   return { response, secrets: [token, credential.privateKey] };
 }

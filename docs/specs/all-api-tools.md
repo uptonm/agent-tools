@@ -49,6 +49,12 @@ Every Write has careful words, the first that fit: **Makes a key, Can cost money
 
 Nothing is cut. A request that's too long to read doesn't run.
 
+### GitHub repository notifications
+
+Only **List repository notifications for the authenticated user** uses a personal access token. The owner supplies a classic token with only `notifications` and an expiry within 30 days. The owner confirms the account. The App checks that the repo belongs to its installation and that its ID is switched on. Every other GitHub tool stays on the App. Neither credential substitutes for the other.
+
+The agent’s access still decides first. Ask needs a current token before it creates a request. Replacing or disconnecting the token invalidates that approval. Approvals show which credential the tool will use and Activity records which it used alongside the caller.
+
 ## Secrets
 
 **Nobody is shown a password, a key or the value of a variable.** One place takes them out of every answer: by the field's name, by the service's own marks, and by what a value looks like.

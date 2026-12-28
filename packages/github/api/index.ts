@@ -1,5 +1,5 @@
 import type { ApiConnector } from "@agent-tools/internal/api";
-import { authentication } from "./auth";
+import { authentication, bindPersonal, refuseRoute } from "./auth";
 import saved from "./calls.json";
 import { config } from "./config";
 import description from "./description.json";
@@ -19,9 +19,29 @@ export const api: ApiConnector = {
   bindSend,
   present(call, tool) {
     const mode = authentication(call);
-    return tool.apiDetails
-      ? { ...tool, apiDetails: { ...tool.apiDetails, authentication: mode } }
-      : tool;
+    if (!tool.apiDetails) return tool;
+    function checkAuthorization(raw: unknown) {
+      if (
+        Object.keys(Object(raw)).some((key) =>
+          /^(authorization|headers)$/i.test(key.trim()),
+        )
+      )
+        refuseRoute();
+    }
+    function check(raw: unknown) {
+      checkAuthorization(raw);
+      tool.check(raw);
+      if (mode === "Personal access token") bindPersonal(call, tool.clean(raw));
+    }
+    return {
+      ...tool,
+      apiDetails: { ...tool.apiDetails, authentication: mode },
+      check,
+      async run(raw, context) {
+        checkAuthorization(raw);
+        return tool.run(raw, context);
+      },
+    };
   },
   send,
   secretField,
