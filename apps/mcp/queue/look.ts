@@ -53,6 +53,7 @@ import {
   stopAndWithdraw,
   stopping,
   waitingFor,
+  workerTasks,
 } from "../db/queue";
 import { ask, isUnfinished, waitingAbout } from "../decisions/ask";
 import { workerMachines } from "../machines/worker-machines";
@@ -688,7 +689,11 @@ async function begin(
     specs ??= noteOnSpecs(userId, picked.repo, id);
     if (!research)
       inheritedPull ??= earlierPullOf(userId, issue.id, picked.repo);
-    const [note, pullRequest] = await Promise.all([specs, inheritedPull]);
+    const [note, pullRequest, origins] = await Promise.all([
+      specs,
+      inheritedPull,
+      workerTasks(userId, [issue.id]),
+    ]);
     const run = {
       ...{ userId, id, issueId: issue.id, task: issue.identifier },
       ...{ plan: picked.id, attempt: failed.length + 1, model: choice.model },
@@ -708,7 +713,8 @@ async function begin(
         yes.retryBy,
         research,
       ),
-      ...{ version: yes.version, addedBy: yes.addedByRunId },
+      version: yes.version,
+      addedBy: yes.addedByRunId ?? origins.get(issue.id) ?? null,
       ...answered,
       routing: { ...labels.routing, choice },
     };

@@ -118,6 +118,17 @@ export const tasks = pgTable(
   (table) => [uniqueIndex().on(table.userId, table.issueId)],
 );
 
+/** Worker provenance is recorded before the Linear issue exists, independently of approval. */
+export const workerTaskOrigins = pgTable(
+  "worker_task_origins",
+  {
+    userId: text("user_id").notNull(),
+    issueId: text("issue_id").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (table) => [uniqueIndex().on(table.userId, table.issueId)],
+);
+
 /**
  * `waits` until its worker is known to run. The others up to `reverting` have
  * no worker, except `handoff` while the queue stops the old builder.

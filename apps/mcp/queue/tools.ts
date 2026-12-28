@@ -1,11 +1,14 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
+import { catalogTools } from "./catalog-tools";
 import { commentTools } from "./comments";
 import { plansForAgents } from "./overview";
 import { pauseTask } from "./pause-task";
 import { addTask, askToStart, raiseLabels, report } from "./report";
 import { MOST_TEXT } from "./text";
 import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
+
+export { isTaskCatalogRead, taskCatalogAnswer } from "./catalog-tools";
 
 const text = () => z.string().trim().min(1);
 
@@ -28,7 +31,7 @@ const askToStartTool = defineTool({
   name: "tasks_ask_to_start",
   title: "Ask to start a plan",
   description:
-    "Ask the owner to start a plan: a project in their Linear. They see every task with its text and labels and say yes once for all of them. For a project that isn't in their queue yet, name its repo too: their one yes puts it in the queue with that repo. Asking again while that waits changes nothing. Cut the issues in Linear first with one Difficulty label and add Sensitive where needed. Needs confirm: true.",
+    "Ask the owner to start a plan: a project in their Linear. They see every task with its text and labels and say yes once for all of them. For a project that isn't in their queue yet, name its repo too: their one yes puts it in the queue with that repo. Asking again while that waits changes nothing. Create the project with tasks_create_project and its issues with tasks_create_task, with one Difficulty label and Sensitive where needed. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
@@ -146,7 +149,7 @@ const addTaskTool = defineTool({
   name: ADD_TASK_TOOL,
   title: "Add a task to your plan",
   description:
-    "Only for a worker that the queue started, with the CLI on the machine where it runs. Add a task to the plan of your own run, for work that you found and that isn't yours to do now. The answer says whether it starts by itself or waits for the owner's yes. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Add a task to the plan of your own run, for work that you found and that isn't yours to do now. It waits for the owner to approve its text before it can start. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
@@ -191,4 +194,5 @@ export const taskTools: readonly Tool[] = [
   addTaskTool,
   raiseLabelsTool,
   ...commentTools,
+  ...catalogTools,
 ];

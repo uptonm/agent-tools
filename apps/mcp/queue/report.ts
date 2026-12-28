@@ -1,9 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { readPull } from "@agent-tools/github";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
 import { answerForWorker, askedOf } from "../approvals/asked";
+import { agentIdentity } from "../db/agent-profiles";
 import {
-  approvals,
-  approve,
   changeApprovedRun,
   changeRun,
   changeRunWith,
@@ -16,6 +16,7 @@ import {
   type Run,
   raiseRunLabels,
   readSettings,
+  rememberWorkerTask,
   requestOf,
   runIsApproved,
   START_PENDING,
@@ -25,6 +26,7 @@ import { ask } from "../decisions/ask";
 import type { NewDecision } from "../decisions/kind";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
+import { creationByline } from "./creation-byline";
 import {
   earlierPullOf,
   hubOf,
@@ -37,7 +39,7 @@ import {
   reposOff,
 } from "./github";
 import { type PlanBrief, startPlan, waitingIn } from "./kinds";
-import { poolsOf, raiseRouting, reviewedLabels } from "./labels";
+import { poolsOf, raiseRouting } from "./labels";
 import { addIssue, listIssues, listProjects, recordCheckpoint } from "./linear";
 import { lookSoon } from "./look";
 import { checkWorkerPull } from "./merge";
@@ -54,10 +56,10 @@ import {
 import {
   answered,
   isResearch,
+  MOST_TEXT,
   NEVER,
   retrySpecWithRun,
   taskContext,
-  versionOf,
   WORKER_RULES,
   withApprovalContext,
 } from "./text";
@@ -465,12 +467,7 @@ function leftToDo(error: unknown): never {
   );
 }
 
-/**
- * A worker adds a task to the plan of its own run, and to no other. It starts
- * by itself with the text that Linear says it has. Without that answer
- * there's no yes, and the task waits for the owner's. So does what a worker
- * adds whose own task a worker added: only the owner's own yes passes on.
- */
+/** A worker adds an unapproved task to its own plan. */
 export async function addTask(
   context: ToolContext,
   task: { run: string; title: string; description: string },
@@ -502,26 +499,33 @@ export async function addTask(
   }
   const { title, description } = task;
   const { teamId } = own;
-  const wanted = { title, description, teamId, projectId: plan };
-  await claimActiveRun(run, context.calledBy);
-  const issue = await addIssue(userId, wanted).catch(leftToDo);
-  const yes = (await approvals(userId)).get(run.issueId);
-  const starts = yes?.addedByRunId === null && issue.plan === plan;
-  if (starts) {
-    const text = {
-      issueId: issue.id,
-      version: versionOf(issue),
-      plan,
-      labels: reviewedLabels(issue),
-    };
-    await approve(userId, [text], new Date(), run.id);
-    // A place may be free, and a queue that rested has work again.
-    lookSoon(userId);
+  const id = randomUUID();
+  const caller = context.calledBy;
+  const author =
+    caller && "agentId" in caller
+      ? ((await agentIdentity(userId, caller.agentId))?.name ?? caller.agentId)
+      : "Queue worker";
+  const text = `${creationByline(author, run)}\n\n${description}`;
+  if (text.length > MOST_TEXT) {
+    throw new ToolError(
+      "invalid_input",
+      "Shorten the task text to leave room for its attribution.",
+    );
   }
-  const next = starts
-    ? "It starts by itself when its turn comes."
-    : "It waits for the owner's yes.";
-  return { task: issue.identifier, url: issue.url, next };
+  await claimActiveRun(run, caller);
+  await rememberWorkerTask(userId, id, run.id);
+  const issue = await addIssue(userId, {
+    id,
+    title,
+    description: text,
+    teamId,
+    projectId: plan,
+  }).catch(leftToDo);
+  return {
+    task: issue.identifier,
+    url: issue.url,
+    next: "It waits for the owner's yes.",
+  };
 }
 
 /** Only an author can raise the classification of its own active task. */

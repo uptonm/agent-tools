@@ -1,3 +1,6 @@
+export const GET_TASK = "tasks_get_task";
+export const SEARCH_TASKS = "tasks_search";
+export const CREATE_TASK = "tasks_create_task";
 export const REPORT_TOOL = "tasks_report";
 export const ADD_TASK_TOOL = "tasks_add_task";
 export const RAISE_LABELS_TOOL = "tasks_raise_labels";
@@ -7,6 +10,8 @@ export const EDIT_COMMENT = "tasks_edit_comment";
 export const TASK_COMMENT_TOOLS = [LIST_COMMENTS, ADD_COMMENT, EDIT_COMMENT];
 export const WORKER_RUN_TOOLS = [
   REPORT_TOOL,
+  CREATE_TASK,
+  GET_TASK,
   ADD_TASK_TOOL,
   RAISE_LABELS_TOOL,
   ...TASK_COMMENT_TOOLS,

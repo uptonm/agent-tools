@@ -42,8 +42,11 @@ import {
 import {
   ADD_COMMENT,
   APPROVAL_RESULT_TOOL,
+  CREATE_TASK,
   EDIT_COMMENT,
+  GET_TASK,
   LIST_COMMENTS,
+  SEARCH_TASKS,
   TASK_COMMENT_TOOLS,
   WORKER_RUN_TOOLS,
   WORKER_SPEC_TOOLS,
@@ -409,6 +412,7 @@ beforeEach(async () => {
     ...[
       "runs",
       "tasks",
+      "worker_task_origins",
       "queue_settings",
       "decisions",
       "pauses",
@@ -478,6 +482,8 @@ async function asMuse(tool: string, input: object = {}) {
   const isRead =
     tool === LIST ||
     tool === LIST_COMMENTS ||
+    tool === GET_TASK ||
+    tool === SEARCH_TASKS ||
     tool.startsWith("approvals_") ||
     WORKER_SPEC_TOOLS.includes(tool);
   const confirm = isRead ? {} : YES;
@@ -643,6 +649,10 @@ test("the queue's tools never answer an owner decision", () => {
     ADD,
     RAISE,
     ...TASK_COMMENT_TOOLS,
+    GET_TASK,
+    SEARCH_TASKS,
+    CREATE_TASK,
+    "tasks_create_project",
   ]);
   expect(tools.find(({ name }) => name === RAISE)?.description).toContain(
     "Keep working unless the answer says to stop for a new builder.",
@@ -686,6 +696,10 @@ test("whichever file of the queue loads first, in a process of its own, the list
     ADD,
     RAISE,
     ...TASK_COMMENT_TOOLS,
+    GET_TASK,
+    SEARCH_TASKS,
+    CREATE_TASK,
+    "tasks_create_project",
     true,
   ].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
@@ -3565,7 +3579,216 @@ test("the list and the plan itself say who asked first: an agent, a machine or t
   ]);
 });
 
-test("a worker adds a task to the plan of its own run, and it starts by itself", async () => {
+test("an agent cuts a gated plan with Tasks tools and reads only current approved task text", async () => {
+  const createProject = "tasks_create_project";
+  const projectInput = {
+    name: "Gate rebuild plan",
+    team: "ENG",
+    content: "Replace the garden gate.",
+  };
+  expect(errorOf(await asMuse(createProject, projectInput))).toBe(
+    "not_allowed",
+  );
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...[createProject, CREATE_TASK, GET_TASK, SEARCH_TASKS].map((tool) => ({
+      tool,
+      setting: "allow" as const,
+    })),
+  );
+  const { project } = ok(await asMuse(createProject, projectInput)) as {
+    project: { id: string; name: string };
+  };
+  try {
+    expect(projects.find(({ id }) => id === project.id)?.content).toContain(
+      "Muse (on behalf of the owner).",
+    );
+    expect(
+      ok(
+        await asMuse(SEARCH_TASKS, { kind: "project", query: "Gate rebuild" }),
+      ),
+    ).toMatchObject({ projects: [project] });
+    const input = {
+      team: "ENG",
+      project: project.id,
+      difficulty: "Standard",
+      description: "Inspect the fittings in full.",
+    };
+    const create = async (title: string, blockers?: string) =>
+      ok(
+        await asMuse(CREATE_TASK, {
+          ...input,
+          title,
+          sensitive: true,
+          blockers,
+        }),
+      ) as { id: string; task: string };
+    const first = await create("Gate rebuild fittings");
+    const second = await create("Gate rebuild hinge", first.task);
+    expect(
+      ok(await asMuse(SEARCH_TASKS, { query: "Gate rebuild", limit: 1 })),
+    ).toMatchObject({
+      tasks: [expect.any(Object)],
+      hasMore: true,
+      nextPageToken: expect.any(String),
+    });
+    const get = (task: string) => asMuse(GET_TASK, { task }).then(ok);
+    expect(await get(first.task)).toMatchObject({
+      approved: false,
+      blocks: [{ task: second.task }],
+      labels: [
+        expect.objectContaining({ name: "Standard" }),
+        expect.objectContaining({ name: "Sensitive" }),
+      ],
+    });
+    expect(await get(second.task)).not.toHaveProperty("description");
+    expect(await get(second.task)).toMatchObject({
+      blockedBy: [{ task: first.task }],
+      waitsFor: [first.task],
+    });
+    expect(
+      (await settings()).projects.some(({ id }) => id === project.id),
+    ).toBe(false);
+    ok(await asMuse(ASK, { plan: project.id, repo: REPO }));
+    const [pending] = await waiting(START_PLAN);
+    expect(jobs()).toEqual([]);
+    expect(await say(pending?.id, "yes")).toBe("done");
+    expect(await get(first.task)).toMatchObject({
+      approved: true,
+      description: expect.stringContaining(input.description),
+      queue: { run: { state: "works" } },
+    });
+    expect(await get(second.task)).toMatchObject({
+      approved: true,
+      queue: { run: null },
+    });
+    const issue = issues.find(({ id }) => id === second.id);
+    if (!issue) throw new Error("Linear didn't create the dependent task.");
+    issue.description = "Changed after the owner's press.";
+    expect(await get(second.task)).not.toHaveProperty("description");
+    expect(await get(second.task)).toMatchObject({ approved: false });
+  } finally {
+    projects.splice(
+      projects.findIndex(({ id }) => id === project.id),
+      1,
+    );
+  }
+});
+
+test("task search on Ask releases only the result the owner reviewed", async () => {
+  const task = issue("Unapproved rollout name");
+  await app.changePermissions(OWNER, muse, {
+    tool: SEARCH_TASKS,
+    setting: "ask",
+  });
+  const result = await asMuse(SEARCH_TASKS, { query: "rollout name" });
+  expect(errorOf(result)).toBe("approval_required");
+  expect(JSON.stringify(result)).not.toContain(task.title);
+  const [, request = ""] =
+    (result.ok ? "" : result.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.preview).toContain(task.title);
+  task.title = "A changed rollout name";
+  expect(await app.requests.approve(OWNER, request, shown?.seen ?? "")).toEqual(
+    { status: "changed" },
+  );
+  expect(await approveIt(request)).toBe("done");
+});
+
+test("a failed blocker write leaves the task out of the queue", async () => {
+  const blocker = issue("Inspect the fence");
+  await app.changePermissions(OWNER, muse, {
+    tool: CREATE_TASK,
+    setting: "allow",
+  });
+  during = {
+    TaskBlock: () =>
+      Response.json({ data: { issueRelationCreate: { success: false } } }),
+  };
+  const result = await asMuse(CREATE_TASK, {
+    title: "Replace the fence",
+    description: "Replace each damaged board.",
+    project: launch.id,
+    team: "ENG",
+    difficulty: "Standard",
+    blockers: blocker.identifier,
+  });
+  const task = issues.find(({ title }) => title === "Replace the fence");
+  expect(result).toMatchObject({
+    ok: false,
+    error: {
+      message: expect.stringContaining(`${task?.identifier} was created`),
+    },
+  });
+  expect(task?.state?.type).toBe("backlog");
+  expect(
+    (await app.waitingIn(OWNER, launch)).map(({ id }) => id),
+  ).not.toContain(task?.id);
+});
+
+test("a worker-created task requires the owner's press even when a delegate can start plans", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const { call, agentId } = await unnamed();
+  await app.changePermissions(OWNER, agentId, {
+    tool: CREATE_TASK,
+    setting: "allow",
+  });
+  const input = {
+    run: run.id,
+    title: "Oil hinges",
+    description: "Use good oil.",
+    difficulty: "Light",
+    project: launch.id,
+  };
+  // The create call can't claim another worker's run.
+  expect((await call(CREATE_TASK, input)).ok).toBe(false);
+  ok(
+    await call(ADD, {
+      run: run.id,
+      title: "Inspect handles",
+      description: "Look for rust.",
+    }),
+  );
+  expect((await call(CREATE_TASK, { ...input, project: twin.id })).ok).toBe(
+    false,
+  );
+  await call(CREATE_TASK, input).then(ok);
+  const made = issues.find(({ title }) => title === input.title);
+  if (!made) throw new Error("Linear didn't create the worker's task.");
+  expect(made.description).toContain(`queue worker for ${gate.identifier}`);
+  await look();
+  expect(await firstOf(made)).toBeUndefined();
+  expect((await app.approvals(OWNER)).has(made.id)).toBe(false);
+  // Ask from a different sign-in so the refusal can't be the self-answer rule.
+  ok(await (await machine())(ASK, { plan: launch.id }));
+  const [pending] = await waiting(START_PLAN);
+  await app.changePermissions(OWNER, muse, {
+    tool: "approvals_answer",
+    setting: "allow",
+  });
+  const { seen } = await toldOf(pending?.id);
+  const actor = await app.findAgent(OWNER, muse);
+  if (!actor) throw new Error("No delegated agent.");
+  expect(
+    (
+      await callAs(actor, "approvals_answer", {
+        id: pending?.id,
+        seen,
+        decision: "yes",
+        confirm: true,
+      })
+    ).isError,
+  ).toBe(true);
+  expect(await firstOf(made)).toBeUndefined();
+  expect(await say(pending?.id, "yes")).toBe("done");
+  expect((await app.approvals(OWNER)).has(made.id)).toBe(true);
+});
+
+test("a worker adds an attributed task that needs the owner’s approval", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
   const run = await runOf(gate);
@@ -3576,17 +3799,16 @@ test("a worker adds a task to the plan of its own run, and it starts by itself",
       description: "With the good oil.",
     }),
   ) as { task: string; next: string };
-  expect(added.next).toBe("It starts by itself when its turn comes.");
+  expect(added.next).toBe("It waits for the owner's yes.");
   const hinge = issues.find(({ identifier }) => identifier === added.task);
   expect(hinge).toMatchObject({
-    ...{ title: "Oil the hinge", description: "With the good oil." },
+    title: "Oil the hinge",
+    description: expect.stringContaining(`queue worker for ${gate.identifier}`),
     project: launch,
   });
-  expect((await app.approvals(OWNER)).get(hinge?.id ?? "")).toMatchObject({
-    ...{ plan: launch.id, addedByRunId: run.id },
-  });
-  // A place is free, so it starts at once.
-  expect(jobs()).toEqual([gate.identifier, added.task]);
+  expect(hinge?.description).toEndWith("With the good oil.");
+  expect((await app.approvals(OWNER)).has(hinge?.id ?? "")).toBe(false);
+  expect(jobs()).toEqual([gate.identifier]);
   // When Linear says that it put the issue into another project, it has no yes either.
   during = {
     CreateIssue() {
@@ -3628,10 +3850,10 @@ test("a worker adds a task to the plan of its own run, and it starts by itself",
   during = {};
   await app.saveSettings(OWNER, { workers: 5 });
   await look();
-  expect(jobs()).toEqual([gate.identifier, added.task]);
-  expect(await app.waitingIn(OWNER, launch)).toMatchObject([
-    { title: "Lost on the way" },
-  ]);
+  expect(jobs()).toEqual([gate.identifier]);
+  expect(
+    (await app.waitingIn(OWNER, launch)).map(({ title }) => title),
+  ).toEqual(["Oil the hinge", "Lost on the way"]);
 });
 
 test("done means merged: the run waits for its pull request, in the plan's own repo", async () => {
@@ -4260,7 +4482,7 @@ test("an agent only gets a title that the owner's own yes stands for", async () 
   expect(
     plan?.tasks.filter(({ task }) => [...ours, added.task].includes(task)),
   ).toEqual([
-    { task: added.task, is: "in line", after: [] },
+    { task: added.task, is: "no yes", after: [] },
     {
       ...{ task: gate.identifier, title: "Fix the gate", url: gate.url },
       ...{ is: "works", after: [] },
@@ -4760,11 +4982,13 @@ test("what a worker adds while it's on a task that a worker added waits for the 
     if (!made) throw new Error("Linear doesn't have it.");
     return { made, next };
   };
-  // The owner said yes to the gate, so what its worker adds starts by itself.
   const hinge = await add(gate, "Oil the hinge");
-  expect(hinge.next).toBe("It starts by itself when its turn comes.");
+  expect(hinge.next).toBe("It waits for the owner's yes.");
+  await look();
+  expect(jobs()).not.toContain(hinge.made.identifier);
+  expect(await startPlan()).toBe("done");
   expect((await runOf(hinge.made)).state).toBe("works");
-  // Nobody said yes to the hinge. What its worker adds has no yes, and the worker hears it.
+  // An owner-approved worker task cannot pass approval on to its follow-up.
   const oil = await add(hinge.made, "Buy oil");
   expect(oil.next).toBe("It waits for the owner's yes.");
   expect((await app.approvals(OWNER)).has(oil.made.id)).toBe(false);
@@ -4779,11 +5003,11 @@ test("what a worker adds while it's on a task that a worker added waits for the 
   expect(await say(failed?.id, "yes")).toBe("done");
   const can = await add(hinge.made, "Buy a can");
   expect(can.next).toBe("It waits for the owner's yes.");
-  // The owner's own yes to a text passes on again.
+  // The owner approves the next set of texts.
   expect(await startPlan()).toBe("done");
   expect((await runOf(oil.made)).state).toBe("works");
   const rag = await add(oil.made, "Buy a rag");
-  expect(rag.next).toBe("It starts by itself when its turn comes.");
+  expect(rag.next).toBe("It waits for the owner's yes.");
 });
 
 test("a worker that can't be started for an hour: the owner hears it once", async () => {
@@ -9741,6 +9965,9 @@ test("a task that a worker added waits for the owner to read its text and merge 
   const added = ok(await call(ADD, { run, ...words })) as { task: string };
   const hinge = issues.find(({ identifier }) => identifier === added.task);
   if (!hinge) throw new Error("Linear doesn't have it.");
+  await look();
+  expect(await firstOf(hinge)).toBeUndefined();
+  expect(await startPlan()).toBe("done");
   const worker = await runOf(hinge);
   expect(worker).toMatchObject({ state: "works", addedBy: run });
   // Who added it is kept with the run: by the merge, that yes can be gone or replaced.
@@ -9756,10 +9983,10 @@ test("a task that a worker added waits for the owner to read its text and merge 
   expect([(await runOf(hinge)).state, merges()]).toEqual(["merging", []]);
   const [asked, ...more] = await waiting(MERGE_YOURSELF);
   expect(more).toEqual([]);
-  // The owner reads the task here for the first time.
+  // The exact approved task text is included with the PR.
   expect((await decisionOf(asked?.id)).shown.details).toEqual({
     ...{ task: hinge.identifier, pullRequest: pull(3) },
-    added: `${hinge.identifier} Oil the hinge\n\nWith the good oil.`,
+    added: `${hinge.identifier} Oil the hinge\n\n${hinge.description}`,
   });
   const { runs: shown } = await app.overview(OWNER);
   expect(shown).toContainEqual(
