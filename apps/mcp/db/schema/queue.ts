@@ -6,6 +6,7 @@ import {
   json,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
   uuid,
@@ -138,6 +139,35 @@ export const workerTaskOrigins = pgTable(
     runId: uuid("run_id").notNull(),
   },
   (table) => [uniqueIndex().on(table.userId, table.issueId)],
+);
+
+/** Historical approvals survive replacing or withdrawing the current approval. */
+export const queueAdmissions = pgTable(
+  "queue_admissions",
+  {
+    userId: text("user_id").notNull(),
+    issueId: text("issue_id").notNull(),
+    version: text("version").notNull(),
+    repo: text("repo").notNull(),
+    approvedAt: time("approved_at").notNull(),
+    queuedAt: time("queued_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.approvedAt, table.issueId] }),
+  ],
+);
+
+/** Latest scheduler observation in each UTC quarter-hour. */
+export const queuePressure = pgTable(
+  "queue_pressure",
+  {
+    userId: text("user_id").notNull(),
+    bucket: time("bucket").notNull(),
+    at: time("at").notNull(),
+    machine: integer("machine").notNull(),
+    model: integer("model").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.bucket] })],
 );
 
 /**
@@ -291,6 +321,10 @@ export const runs = pgTable(
     createdAt: time("created_at").notNull().defaultNow(),
     /** When Linear heard that it's started. A run without a worker yet is sent again from then on. */
     startedAt: time("started_at"),
+    /** The approval used to reserve this builder. Older runs have no receipt. */
+    taskApprovedAt: time("task_approved_at"),
+    /** First confirmation that a builder has a worker, independent of Linear. */
+    pickedUpAt: time("picked_up_at"),
     endedAt: time("ended_at"),
   },
   (table) => [

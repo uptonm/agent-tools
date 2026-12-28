@@ -918,7 +918,7 @@ async function fill(userId: string, now: Date): Promise<void> {
       }
     }
   }
-  await recordSkips(userId, order, Object.fromEntries(skipped));
+  await recordSkips(userId, order, Object.fromEntries(skipped), now);
   // "The queue runs low": a place is free and nothing can start. Said once,
   // until it has been filled again, and only if something ran. A queue that's
   // low or has no model rests, whether anything ran or not: the net has
