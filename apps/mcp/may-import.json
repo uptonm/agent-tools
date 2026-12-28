@@ -147,7 +147,11 @@
     "notify",
     "server"
   ],
-  "design": ["packages/design-kit", "frame/freshness"],
+  "design": [
+    "packages/design-kit",
+    "frame/freshness",
+    "frame/pull-to-refresh-view"
+  ],
   "drizzle.config": [],
   "frame": [
     "auth/clerk",
