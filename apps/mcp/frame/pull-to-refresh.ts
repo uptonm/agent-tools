@@ -57,8 +57,8 @@ export function usePullToRefresh(
       const x = Math.abs(t.clientX - origin.x);
       if (y < -8 || (x > 20 && x > y / 2)) return cancel();
       if (y > 12 && y > 2 * x) {
-        if (!event.cancelable || !canPullFrom(origin.target)) return cancel();
-        event.preventDefault();
+        if (!canPullFrom(origin.target)) return cancel();
+        if (event.cancelable) event.preventDefault();
       }
       const next = y >= DISTANCE && canPullFrom(origin.target);
       if (next !== armed) ready(next);

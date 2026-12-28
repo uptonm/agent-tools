@@ -7,7 +7,11 @@ type Session = (width: number, path: string) => Promise<Page>;
 const PHONE = 390;
 const DESKTOP = 1440;
 
-export async function checkPages(sample: Sample, session: Session) {
+export async function checkPages(
+  sample: Sample,
+  session: Session,
+  gesturesOnly = false,
+) {
   async function measure(
     widths: number[],
     paths: string[],
@@ -30,7 +34,7 @@ export async function checkPages(sample: Sample, session: Session) {
       }
       const started = performance.now();
       await write();
-      await Promise.all(
+      const measured = await Promise.allSettled(
         pages.map(async (page) => {
           try {
             await visible(page);
@@ -44,6 +48,9 @@ export async function checkPages(sample: Sample, session: Session) {
                 scroll: document.querySelector(".ls-shell > .frame > .scroll")
                   ?.scrollTop,
                 focus: document.activeElement?.tagName,
+                content: document
+                  .querySelector(".ls-shell > .frame > .scroll")
+                  ?.textContent?.slice(0, 800),
                 status: Array.from(
                   document.querySelectorAll('[role="status"]'),
                   (item) => item.textContent,
@@ -72,6 +79,8 @@ export async function checkPages(sample: Sample, session: Session) {
           );
         }),
       );
+      const failed = measured.find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") throw failed.reason;
     } finally {
       await Promise.all(pages.map((page) => page.close()));
     }
@@ -88,190 +97,203 @@ export async function checkPages(sample: Sample, session: Session) {
   }
 
   const widths = [PHONE, DESKTOP];
-  const { database } = sample;
-  await database.query("update agents set paused_at = null where id = $1", [
-    CODER,
-  ]);
+  if (!gesturesOnly) {
+    const { database } = sample;
+    await database.query("update agents set paused_at = null where id = $1", [
+      CODER,
+    ]);
 
-  await verify(() =>
-    measure(
-      widths,
-      ["/agents", `/agents/${ASSISTANT}`],
-      "Agent identity",
-      () =>
-        database.query(
-          `insert into agent_profiles (agent_id, display_name) values ($1, 'Synthetic live agent')
+    await verify(() =>
+      measure(
+        widths,
+        ["/agents", `/agents/${ASSISTANT}`],
+        "Agent identity",
+        () =>
+          database.query(
+            `insert into agent_profiles (agent_id, display_name) values ($1, 'Synthetic live agent')
       on conflict (agent_id) do update set display_name = excluded.display_name`,
-          [ASSISTANT],
-        ),
-      (page) =>
-        page
-          .getByText("Synthetic live agent", { exact: true })
-          .filter({ visible: true })
-          .first()
-          .waitFor(),
-    ),
-  );
+            [ASSISTANT],
+          ),
+        (page) =>
+          page
+            .getByText("Synthetic live agent", { exact: true })
+            .filter({ visible: true })
+            .first()
+            .waitFor(),
+      ),
+    );
 
-  const { rows: calls } = await database.query<{ id: string }>(
-    "select id from activity where error_code is distinct from 'unfinished' order by created_at desc limit 1",
-  );
-  const call = calls[0];
-  assert(call);
-  await verify(() =>
-    measure(
-      widths,
-      ["/activity", `/activity/${call.id}`],
-      "Activity",
-      () =>
-        database.query("update activity set duration_ms = 47 where id = $1", [
-          call.id,
-        ]),
-      (page) =>
-        page
-          .getByText("47 ms", { exact: true })
-          .filter({ visible: true })
-          .first()
-          .waitFor(),
-    ),
-  );
+    const { rows: calls } = await database.query<{ id: string }>(
+      "select id from activity where error_code is distinct from 'unfinished' order by created_at desc limit 1",
+    );
+    const call = calls[0];
+    assert(call);
+    await verify(() =>
+      measure(
+        widths,
+        ["/activity", `/activity/${call.id}`],
+        "Activity",
+        () =>
+          database.query("update activity set duration_ms = 47 where id = $1", [
+            call.id,
+          ]),
+        (page) =>
+          page
+            .getByText("47 ms", { exact: true })
+            .filter({ visible: true })
+            .first()
+            .waitFor(),
+      ),
+    );
 
-  await verify(() =>
-    measure(
-      widths,
-      ["/machines"],
-      "Machine name",
-      () =>
-        database.query(
-          "update machines set name = 'Synthetic live server' where name = 'desktop'",
-        ),
-      (page) =>
-        page
-          .getByText("Synthetic live server", { exact: true })
-          .filter({ visible: true })
-          .first()
-          .waitFor(),
-      2000,
-      (page) =>
-        page
-          .getByText("desktop", { exact: true })
-          .filter({ visible: true })
-          .first()
-          .waitFor(),
-    ),
-  );
+    await verify(() =>
+      measure(
+        widths,
+        ["/machines"],
+        "Machine name",
+        () =>
+          database.query(
+            "update queue_machines set name = 'Synthetic live server' where is_primary",
+          ),
+        (page) =>
+          page
+            .getByText("Synthetic live server", { exact: true })
+            .filter({ visible: true })
+            .first()
+            .waitFor(),
+        2000,
+        (page) =>
+          page
+            .getByText("workshop", { exact: true })
+            .filter({ visible: true })
+            .first()
+            .waitFor(),
+      ),
+    );
 
-  const { rows: notes } = await database.query<{ id: string }>(
-    "select id from notifications where opened_at is null order by created_at desc limit 1",
-  );
-  const note = notes[0];
-  assert(note);
-  await verify(() =>
-    measure(
-      widths,
-      [`/notifications/${note.id}`],
-      "Notification detail",
-      () =>
-        database.query(
-          "update notifications set opened_at = now() where id = $1",
-          [note.id],
-        ),
-      (page) =>
-        page
-          .getByText(/Opened at/)
-          .filter({ visible: true })
-          .first()
-          .waitFor(),
-    ),
-  );
+    const { rows: notes } = await database.query<{ id: string }>(
+      "select id from notifications where opened_at is null order by created_at desc limit 1",
+    );
+    const note = notes[0];
+    assert(note);
+    await verify(() =>
+      measure(
+        widths,
+        [`/notifications/${note.id}`],
+        "Notification detail",
+        () =>
+          database.query(
+            "update notifications set opened_at = now() where id = $1",
+            [note.id],
+          ),
+        (page) =>
+          page
+            .getByText(/Opened at/)
+            .filter({ visible: true })
+            .first()
+            .waitFor(),
+      ),
+    );
 
-  await verify(() =>
-    measure(
-      widths,
-      ["/approvals", "/notifications"],
-      "Message and notification",
-      async () => {
-        const result = await sample.sendMessage(
-          "Is the synthetic freshness check visible?",
-        );
-        assert(!result.isFailure, result.text);
-      },
-      (page) =>
-        page
-          .getByText(/Is the synthetic freshness check visible/)
-          .filter({ visible: true })
-          .first()
-          .waitFor(),
-    ),
-  );
-
-  await verify(() =>
-    measure(
-      widths,
-      ["/specs?view=changes"],
-      "GitHub source",
-      () =>
-        sample.pushSpec(
-          "docs/specs/live-check.md",
-          "# Synthetic GitHub change\n",
-        ),
-      (page) =>
-        page
-          .getByText(/Synthetic GitHub change|live-check/i)
-          .filter({ visible: true })
-          .first()
-          .waitFor({ timeout: 30000 }),
-      30000,
-    ),
-  );
-  await verify(() =>
-    measure(
-      widths,
-      ["/usage"],
-      "Usage socket",
-      () => sample.usagePending(2),
-      (page) =>
-        page
-          .getByText("2 sources are waiting for access in T3 Code.", {
-            exact: true,
-          })
-          .waitFor({ timeout: 30000 }),
-      30000,
-      (page) =>
-        page
-          .getByText("API-equivalent estimate", { exact: false })
-          .filter({ visible: true })
-          .first()
-          .waitFor(),
-    ),
-  );
-  await verify(() =>
-    measure(
-      widths,
-      ["/home-connection", "/connectors"],
-      "Home Connection source",
-      () => sample.homeOnline(false),
-      (page) => {
-        const changed =
-          new URL(page.url()).pathname === "/home-connection"
-            ? page.locator("[data-state=offline]")
-            : page
-                .getByText("Waiting on Home Connection", { exact: true })
+    let messageId: string;
+    await verify(() =>
+      measure(
+        widths,
+        ["/approvals?view=requests&type=questions", "/notifications"],
+        "Message and notification",
+        async () => {
+          const result = await sample.sendMessage(
+            "Is the synthetic freshness check visible?",
+          );
+          assert(!result.isFailure, result.text);
+          messageId = JSON.parse(result.text).id;
+          assert(/^[a-f0-9-]{36}$/.test(messageId));
+        },
+        (page) =>
+          new URL(page.url()).pathname === "/approvals"
+            ? page
+                .locator(`a[href^="/approvals/${messageId}"]`)
                 .filter({ visible: true })
-                .first();
-        return changed.waitFor({ timeout: 30000 });
-      },
-      30000,
-      (page) =>
-        new URL(page.url()).pathname === "/home-connection"
-          ? page.locator("[data-state=online]").waitFor()
-          : page
-              .getByRole("heading", { name: "Connectors", exact: true })
-              .first()
-              .waitFor(),
-    ),
-  );
-  sample.homeOnline(true);
+                .first()
+                .waitFor()
+            : page
+                .getByText(/Is the synthetic freshness check visible/)
+                .filter({ visible: true })
+                .first()
+                .waitFor(),
+      ),
+    );
+    await verify(() =>
+      measure(
+        widths,
+        ["/specs?view=changes"],
+        "GitHub source",
+        () =>
+          sample.pushSpec(
+            "docs/specs/live-check.md",
+            "# Synthetic GitHub change\n",
+          ),
+        (page) =>
+          page
+            .getByText(/Synthetic GitHub change|live-check/i)
+            .filter({ visible: true })
+            .first()
+            .waitFor({ timeout: 30000 }),
+        30000,
+      ),
+    );
+    await verify(() =>
+      measure(
+        widths,
+        ["/usage"],
+        "Usage socket",
+        () => sample.usagePending(2),
+        (page) =>
+          page
+            .getByText("2 sources are waiting for access in T3 Code.", {
+              exact: true,
+            })
+            .waitFor({ timeout: 30000 }),
+        30000,
+        (page) =>
+          page
+            .getByText("API-equivalent estimate", { exact: false })
+            .filter({ visible: true })
+            .first()
+            .waitFor(),
+      ),
+    );
+    await verify(() =>
+      measure(
+        widths,
+        ["/home-connection", "/connectors"],
+        "Home Connection source",
+        () => sample.homeOnline(false),
+        (page) => {
+          const changed =
+            new URL(page.url()).pathname === "/home-connection"
+              ? page.locator("[data-state=offline]")
+              : page
+                  .getByRole("heading", {
+                    name: "Home Connection",
+                    exact: true,
+                  })
+                  .filter({ visible: true })
+                  .first();
+          return changed.waitFor({ timeout: 30000 });
+        },
+        30000,
+        (page) =>
+          new URL(page.url()).pathname === "/home-connection"
+            ? page.locator("[data-state=online]").waitFor()
+            : page
+                .getByRole("heading", { name: "Connectors", exact: true })
+                .first()
+                .waitFor(),
+      ),
+    );
+    sample.homeOnline(true);
+  }
 
   for (const width of widths) {
     for (const path of [
@@ -295,6 +317,11 @@ export async function checkPages(sample: Sample, session: Session) {
         const stale = page.getByText(/Reconnecting/);
         await stale.waitFor({ timeout: 10000 });
         await page.unroute("**/freshness*");
+        const received = page.waitForResponse(
+          (response) =>
+            response.url().includes("/freshness?page=") && response.ok(),
+          { timeout: 4000 },
+        );
         const started = performance.now();
         if (width === PHONE) {
           const cdp = await page.context().newCDPSession(page);
@@ -303,18 +330,46 @@ export async function checkPages(sample: Sample, session: Session) {
             if (!area) throw new Error("Missing page scroller");
             area.scrollTop = 0;
             const { left, top, width } = area.getBoundingClientRect();
-            for (const dy of [48, 72, 112, 160]) {
-              for (const dx of [width - 8, 8, width / 2]) {
+            const excluded =
+              'a,button,input,select,textarea,code,pre,[contenteditable],dialog,[role="dialog"],[aria-modal="true"]';
+            function isSurface(target: Element | null) {
+              if (
+                !target ||
+                !area?.contains(target) ||
+                target.closest(excluded)
+              )
+                return false;
+              for (
+                let node: Element | null = target;
+                node && node !== area;
+                node = node.parentElement
+              ) {
+                const { overflowX, overflowY } = getComputedStyle(node);
+                if (
+                  /auto|scroll/.test(overflowY) &&
+                  node.scrollHeight > node.clientHeight
+                )
+                  return false;
+                if (
+                  /auto|scroll/.test(overflowX) &&
+                  node.scrollWidth > node.clientWidth
+                )
+                  return false;
+              }
+              return true;
+            }
+            for (const dy of [12, 28, 48, 72, 112, 160, 200]) {
+              for (const dx of [
+                width / 2,
+                width / 3,
+                24,
+                width - 24,
+                8,
+                width - 8,
+              ]) {
                 const x = left + dx;
                 const y = top + dy;
-                const hit = document.elementFromPoint(x, y);
-                if (
-                  area.contains(hit) &&
-                  !hit?.closest(
-                    "a,button,input,select,textarea,code,pre,[contenteditable]",
-                  )
-                )
-                  return { x, y };
+                if (isSurface(document.elementFromPoint(x, y))) return { x, y };
               }
             }
             throw new Error("No noninteractive starting point");
@@ -338,6 +393,7 @@ export async function checkPages(sample: Sample, session: Session) {
         } else {
           await refresh.click();
         }
+        await received;
         await stale.waitFor({ state: "hidden", timeout: 3000 });
         console.log(
           "Recovered",

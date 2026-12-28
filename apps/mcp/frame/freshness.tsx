@@ -149,6 +149,7 @@ export function useFreshness() {
 
   useEffect(() => {
     let stopped = false;
+    let usedPage = false;
     const pointers = new Set<number>();
     const drafts = new Map<Element, string | null>();
     let last = performance.now();
@@ -173,10 +174,31 @@ export function useFreshness() {
 
     const down = (event: PointerEvent) => {
       pointers.add(event.pointerId);
+      if (event.target instanceof Element && event.target.closest(SCROLLER))
+        usedPage = true;
       remember(event);
     };
     const up = (event: PointerEvent) => pointers.delete(event.pointerId);
-    const scroll = () => document.querySelector(SCROLLER)?.scrollTop ?? 0;
+    const reading = () =>
+      usedPage && (document.querySelector(SCROLLER)?.scrollTop ?? 0) > 0;
+    function scrolling() {
+      // Browsers can move a newly streamed page to keep its first row anchored.
+      usedPage = true;
+    }
+    function keyScroll(event: KeyboardEvent) {
+      if (
+        [
+          "Home",
+          "End",
+          "PageUp",
+          "PageDown",
+          "ArrowUp",
+          "ArrowDown",
+          " ",
+        ].includes(event.key)
+      )
+        scrolling();
+    }
 
     function remember(event: Event) {
       const field =
@@ -213,7 +235,7 @@ export function useFreshness() {
         setRequested(false);
         return;
       }
-      if (!manual && scroll() > 0) {
+      if (!manual && reading()) {
         setHeld("reading");
         return;
       }
@@ -274,6 +296,9 @@ export function useFreshness() {
           displayedAge = now - (verifiedAt ?? firstSourceAt);
         }
         setExpiredSource(displayedAge >= STALE_MS ? view.source : undefined);
+        if (view.source === "GitHub" && displayedAge >= SOURCE_MS) {
+          return triedSource === undefined || now - triedAt >= TIMEOUT_MS;
+        }
         if (
           age >= SOURCE_MS &&
           (triedSource !== view || now - triedAt >= SOURCE_MS)
@@ -331,7 +356,7 @@ export function useFreshness() {
           due &&
           !rendering.current &&
           !pointers.size &&
-          scroll() === 0 &&
+          !reading() &&
           !editing() &&
           !hasDrafts()
         ) {
@@ -359,7 +384,7 @@ export function useFreshness() {
     }
 
     function heldForReading() {
-      return scroll() > 0 || pointers.size > 0 || !!editing() || hasDrafts();
+      return reading() || pointers.size > 0 || !!editing() || hasDrafts();
     }
 
     function resume() {
@@ -395,6 +420,11 @@ export function useFreshness() {
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
+    document.addEventListener("wheel", scrolling, {
+      capture: true,
+      passive: true,
+    });
+    document.addEventListener("keydown", keyScroll, true);
     document.addEventListener("focusin", remember, true);
     document.addEventListener("beforeinput", remember, true);
     document.addEventListener("submit", submit, true);
@@ -412,6 +442,8 @@ export function useFreshness() {
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("pointerup", up, true);
       document.removeEventListener("pointercancel", up, true);
+      document.removeEventListener("wheel", scrolling, true);
+      document.removeEventListener("keydown", keyScroll, true);
       document.removeEventListener("focusin", remember, true);
       document.removeEventListener("beforeinput", remember, true);
       document.removeEventListener("submit", submit, true);
