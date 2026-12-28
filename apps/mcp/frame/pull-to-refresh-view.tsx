@@ -134,7 +134,7 @@ export function PullToRefresh({
                 size={14}
               />
             )}
-            {label}
+            {(!refreshing || view.offset > 0) && label}
           </span>
         </div>
       </div>

@@ -7,7 +7,7 @@ import type { Sample } from "./start";
 const FRESHNESS = "**/freshness?page=*";
 const STALE = "This page may be out of date.";
 const RECONNECTING = "Updates paused. Reconnecting…";
-const REFRESHING = "Refreshing…";
+const REFRESHING = "Refreshing page.";
 
 async function session(
   browser: Browser,
@@ -148,7 +148,7 @@ async function approvals(
     ]);
     await idle(page);
     for (let i = 0; i < 3; i++) await nextPoll(page, "approvals");
-    assert(!(await status()).includes(RECONNECTING));
+    assert.deepEqual(await status(), [REFRESHING]);
     assert.equal(renders(), 2, "The owner can still refresh once on demand");
   } finally {
     await page.close();

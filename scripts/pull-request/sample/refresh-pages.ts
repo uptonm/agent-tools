@@ -337,8 +337,9 @@ async function checkScroll(browser: Browser, sample: Sample) {
     assert(before > 0, "The fixture must be long enough to scroll");
     await Promise.all([refreshResponse(page), page.keyboard.press("Enter")]);
     await page
-      .getByText("Refreshing…", { exact: true })
-      .waitFor({ state: "hidden" });
+      .getByRole("status")
+      .filter({ hasText: "Page refreshed." })
+      .waitFor();
     assert.equal(await scroller.evaluate((area) => area.scrollTop), before);
   } finally {
     await page.close();
@@ -667,6 +668,8 @@ export async function checkRefreshInteractions(
     checkExclusions(browser, sample),
     checkScroll(browser, sample),
     checkAwayFromTop(browser, sample),
+    checkPage(browser, sample, 390, "/not-allowed"),
+    checkPage(browser, sample, 1440, "/nothing/here", true),
     checkRecovery(browser, sample),
   ]);
   const failures = results.flatMap((result) =>
