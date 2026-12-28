@@ -128,7 +128,7 @@ export async function changePersonalToken(
   const snapshot = parsed.success
     ? await connectionSnapshot(userId, "github")
     : undefined;
-  let verified;
+  let metadata: { expiry: string; scopes: string } | undefined;
   if (parsed.success) {
     const installationId = snapshot?.values.installationId;
     const appId = appSetting("GITHUB_APP_ID");
@@ -140,9 +140,8 @@ export async function changePersonalToken(
       parsed.data.token,
     ).catch(() => false as const);
     if (!result || typeof result === "string") return result;
-    verified = result;
+    metadata = result;
   }
-  const metadata = verified;
   return db().transaction(async (tx) => {
     const [app] = await tx
       .select({ sealed: connections.encryptedValues })
