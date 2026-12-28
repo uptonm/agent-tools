@@ -151,6 +151,8 @@ test("every generated call sends the declared method and inputs, and filters its
         {
           ...api,
           own: undefined,
+          // Replace both dispatch paths so no connector reads credentials in this wire-format test.
+          bindSend: undefined,
           async send(request) {
             sent = request;
             return {

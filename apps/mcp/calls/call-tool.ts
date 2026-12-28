@@ -58,7 +58,7 @@ export async function callTool(
   let approvalId: string | undefined;
   let tool: Tool | undefined;
 
-  const result = await logged(caller, via, name, input, async (activityId) => {
+  const result = await logged(caller, via, name, input, async (id, audit) => {
     let question: TerminalQuestion | undefined;
     let previewOnly = false;
 
@@ -134,11 +134,18 @@ export async function callTool(
       if (tool.effect === "read") {
         return workerRunId && WORKER_SPEC_TOOLS.includes(name)
           ? runWorkerSpec(agent, found, values, workerRunId)
-          : runTool(agent, found, values);
+          : runTool(agent, found, values, { dispatchedWith: audit });
       }
-      const ran = await runUnlessAsked(agent, found, values, workerRunId, {
-        activityId,
-      });
+      const ran = await runUnlessAsked(
+        agent,
+        found,
+        values,
+        workerRunId,
+        {
+          activityId: id,
+        },
+        audit,
+      );
       return "output" in ran ? ran.output : waitFor(ran.request);
     }
 

@@ -365,9 +365,11 @@ A **default team** is optional, under **Settings** on the same page: the tools u
 
 ## GitHub
 
-The tools act as a GitHub App of their own, never as you: what they write, GitHub shows as the App's. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
+GitHub shows every change as the GitHub App’s. One optional read uses your personal access token to list your notifications for a repo you switched on. All other tools use the App. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
 **Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. Pick **Only select repositories**, and only the ones that Agent Tools should work with. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
+
+**For repository notifications only**, create a classic token in GitHub Settings → Developer settings → Personal access tokens → Tokens (classic). Select only `notifications` and set an expiry of 30 days or less. Enter the token, name and expiry only in the GitHub connector’s **Personal access token** form. You confirm whose token it is and when it expires. Agent Tools does not look up the account. Replacing or disconnecting it cancels pending notifications requests. Revoke it separately on GitHub.
 
 **Turn on the repos that you want.** The same page then lists every repo that the App can see, with a switch for each, and all of them are off. Agent Tools only gets to the ones that are on: the tools, Specs and Tasks alike. A repo that's new on GitHub starts off too. Up to 500 can be on, because GitHub makes no key for more. See [which repos they reach](specs/agent-identities.md#which-repos-they-reach).
 
