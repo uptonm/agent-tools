@@ -1342,6 +1342,7 @@ export type RunRead = Pick<
   | "workerRun"
   | "answerDecisionId"
   | "heardAt"
+  | "runPausedAt"
   | "checkpointAskedAt"
   | "checkpointedAt"
   | "resumedAt"
@@ -1407,11 +1408,17 @@ export async function changeRun(
           : asRead.workerTurn === null
             ? isNull(runs.workerTurn)
             : eq(runs.workerTurn, asRead.workerTurn),
-        ...(["checkpointAskedAt", "checkpointedAt", "resumedAt"] as const).map(
-          (field) =>
-            asRead[field] === null
-              ? isNull(runs[field])
-              : asRead[field] && eq(runs[field], asRead[field]),
+        ...(
+          [
+            "runPausedAt",
+            "checkpointAskedAt",
+            "checkpointedAt",
+            "resumedAt",
+          ] as const
+        ).map((field) =>
+          asRead[field] === null
+            ? isNull(runs[field])
+            : asRead[field] && eq(runs[field], asRead[field]),
         ),
       ),
     )

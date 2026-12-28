@@ -9,8 +9,8 @@ import { machineToolboxes } from "./machine-permissions";
 import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskCommentsAnswer } from "./queue/comments";
-import { LIST_COMMENTS } from "./queue/tool-names";
-import { taskTools } from "./queue/tools";
+import { DISPATCH, LIST_COMMENTS } from "./queue/tool-names";
+import { dispatchAnswer, queueTools, taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
 
 /**
@@ -153,16 +153,27 @@ const entries: readonly OwnEntry[] = [
     tools: () => [listTools, updateProfile, requestAccess],
   },
   {
+    service: "queue",
+    label: "Queue",
+    about: "Worker capacity and ordered model pools by tier",
+    icon: "checklist",
+    writesChange: "how many workers can start and which models they use",
+    tools: () => queueTools,
+  },
+  {
     service: "tasks",
     label: "Tasks",
     about: "the queue that gives the owner's plans to workers, task by task",
     icon: "checklist",
     readsShow:
-      "tasks in the projects you picked and comments from your Linear, also while Linear is off",
+      "tasks including unapproved text and comments from your Linear, also while Linear is off",
     writesChange:
-      "what waits for you in Approvals, task comments in Linear, and for a worker its own plan",
-    showsAnswerFor: (tool) => tool === LIST_COMMENTS,
-    answerToShow: (...call) => taskCommentsAnswer(...call),
+      "approvals, Linear comments, worker plans and active runs. Build now approves unapproved work on your behalf",
+    showsAnswerFor: (tool) => tool === LIST_COMMENTS || tool === DISPATCH,
+    answerToShow: (...call) =>
+      call[0] === DISPATCH
+        ? dispatchAnswer(...call)
+        : taskCommentsAnswer(...call),
     tools: () => taskTools,
   },
   {

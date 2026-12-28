@@ -6,6 +6,7 @@ import {
 } from "@agent-tools/internal";
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
 import { agentPage, agentsPage } from "../auth/mcp-address";
+import { QUEUE_CONTROLS } from "../queue/tool-names";
 import type { Toolbox } from "../toolboxes";
 import { mayMachineCall } from "./machine-tools";
 import { settingOf } from "./permissions";
@@ -13,7 +14,7 @@ import { settingOf } from "./permissions";
 /** What decides about an agent's calls. */
 export type AgentAccess = Pick<
   AgentCaller,
-  "kind" | "isWaiting" | "permissions"
+  "kind" | "isWaiting" | "permissions" | "machine"
 >;
 
 const VERDICTS = {
@@ -47,6 +48,7 @@ export function mayCall(
   if (caller.kind === "machine") return mayMachineCall(tool) ? "run" : "refuse";
   if (
     caller.isWaiting ||
+    (caller.machine && QUEUE_CONTROLS.includes(tool.name)) ||
     (tool.fromApi && !tool.fromApi.group.startsWith(`${toolbox.service}/`))
   )
     return "refuse";

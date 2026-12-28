@@ -1,5 +1,5 @@
 import type { Tool } from "@agent-tools/internal";
-import { TASK_COMMENT_TOOLS } from "../queue/tool-names";
+import { QUEUE_CONTROLS, TASK_COMMENT_TOOLS } from "../queue/tool-names";
 
 export const AGENTS_ONLY =
   "This tool is only for agents, and this sign-in counts as the owner. An agent with a sign-in of its own can use it, once the owner turns it on: agent-tools agent add <name>";
@@ -26,6 +26,7 @@ export const mayMachineCall = ({
   >) =>
   !onCallingMachine &&
   !name.startsWith("self_") &&
+  !QUEUE_CONTROLS.includes(name) &&
   !TASK_COMMENT_TOOLS.includes(name) &&
   name !== "specs_get_proposal" &&
   !apiServiceOf(name) &&

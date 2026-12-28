@@ -17,6 +17,7 @@ import {
   findRecorded,
   type LookedUp,
 } from "../decisions/look";
+import { QUEUE_CONTROLS } from "../queue/tool-names";
 import { accept } from "../repo-texts/read";
 import { specsOf } from "../repo-texts/specs";
 import { refreshUnaccepted } from "../repo-texts/unaccepted";
@@ -76,7 +77,10 @@ async function checkAsker(item: Item, agentId: string) {
   if (item.source === "call") {
     if (item.request.agentId === agentId) throw self();
     // An agent cannot approve this tool itself, including upgrading its grants.
-    if (item.allowed.tool.mostIs === "ask") {
+    if (
+      item.allowed.tool.mostIs === "ask" ||
+      QUEUE_CONTROLS.includes(item.request.tool)
+    ) {
       throw new ToolError(
         "not_allowed",
         "Only the owner can decide this request.",

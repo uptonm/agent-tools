@@ -114,6 +114,7 @@
     "server"
   ],
   "inbox": [
+    "queue/tool-names",
     "access/requested",
     "access/may-call",
     "access/permissions",

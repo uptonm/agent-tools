@@ -13,3 +13,16 @@ export const WORKER_RUN_TOOLS = [
 ];
 export const WORKER_SPEC_TOOLS = ["specs_get_spec", "specs_list_specs"];
 export const APPROVAL_RESULT_TOOL = "get_approval_result";
+
+export const DISPATCH = "tasks_get_dispatch";
+export const QUEUE_CONTROLS: readonly string[] = [
+  DISPATCH,
+  "queue_update_settings",
+  "queue_get_settings",
+  "tasks_build_now",
+  "tasks_spike_now",
+  "tasks_research_now",
+  "tasks_pause_run",
+  "tasks_resume_run",
+  "tasks_steer_run",
+];

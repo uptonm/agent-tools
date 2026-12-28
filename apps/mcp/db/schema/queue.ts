@@ -190,6 +190,7 @@ export const runs = pgTable(
     attempt: integer("attempt").notNull(),
     model: text("model").notNull(),
     primaryOnly: boolean("primary_only").notNull().default(false),
+    runPausedAt: time("run_paused_at"),
     checkpointAskedAt: time("checkpoint_asked_at"),
     checkpointBranch: text("checkpoint_branch"),
     checkpointCommit: text("checkpoint_commit"),

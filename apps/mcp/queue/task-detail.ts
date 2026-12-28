@@ -153,8 +153,13 @@ export async function taskDetailOf(userId: string, id: string) {
   };
 }
 
-/** Only the owner page submits the snapshot of the task texts it showed. */
-export async function startNow(userId: string, id: string, snapshot: string) {
+/** Recheck the exact snapshot shown on the page or supplied by a proxy. */
+export async function startNow(
+  userId: string,
+  id: string,
+  snapshot: string,
+  expected?: "Task" | "Idea" | "Spike",
+) {
   const detail = await taskDetailOf(userId, id);
   const nowAction = detail?.action;
   const plan = detail?.plan;
@@ -163,7 +168,13 @@ export async function startNow(userId: string, id: string, snapshot: string) {
       "invalid_input",
       "This work changed since you opened it. Read the current text before starting it.",
     );
-  if (!plan || !nowAction || nowAction.snapshot !== snapshot) throw changed();
+  if (
+    (expected && detail?.kind !== expected) ||
+    !plan ||
+    !nowAction ||
+    nowAction.snapshot !== snapshot
+  )
+    throw changed();
   const now = new Date();
   const texts = nowAction.entries.flatMap(
     ({ issue, version, labels, previous }) =>

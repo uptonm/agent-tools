@@ -348,6 +348,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "machines",
     "messages",
     "self",
+    "queue",
     "tasks",
     "specs",
   ]);

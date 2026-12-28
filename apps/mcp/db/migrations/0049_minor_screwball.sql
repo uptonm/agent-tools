@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD COLUMN "run_paused_at" timestamp with time zone;
