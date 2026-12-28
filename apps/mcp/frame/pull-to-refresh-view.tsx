@@ -13,9 +13,11 @@ import {
   createContext,
   type ReactNode,
   type Ref,
+  useCallback,
   useContext,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -91,10 +93,14 @@ export function PullToRefresh({
     };
   }, [onRefresh, path, standalone]);
 
-  const refresh = () => void interaction.current?.request();
-  useImperativeHandle(ref, () => ({ refresh }));
+  const refresh = useCallback(() => void interaction.current?.request(), []);
+  useImperativeHandle(ref, () => ({ refresh }), [refresh]);
   const pulling = view.phase === "pulling" || view.phase === "ready";
   const refreshing = view.phase === "refreshing";
+  const control = useMemo(
+    () => ({ busy: refreshing, refresh }),
+    [refreshing, refresh],
+  );
   const settled = view.phase === "idle" && view.announcement;
   const label = refreshing
     ? "Refreshing…"
@@ -135,9 +141,7 @@ export function PullToRefresh({
         </div>
       </div>
       <div className={styles.content} data-pullable-content="">
-        <ManualRefresh value={{ busy: refreshing, refresh }}>
-          {children}
-        </ManualRefresh>
+        <ManualRefresh value={control}>{children}</ManualRefresh>
       </div>
       <p className="ls-sr" role="status">
         {pulling ? label : view.announcement}

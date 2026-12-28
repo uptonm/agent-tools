@@ -604,6 +604,22 @@ export async function capturePullRefresh(
         assert.equal(requests, 0);
         await finger.end();
         await shot("refreshing");
+        if (width === 390 && colorScheme === "dark") {
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          assert.equal(
+            await content.evaluate(
+              (node) => getComputedStyle(node).transitionDuration,
+            ),
+            "0s",
+          );
+          assert.equal(
+            await wrapper
+              .locator(".ls-spinner")
+              .evaluate((node) => getComputedStyle(node).animationName),
+            "none",
+          );
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+        }
         const button = page.getByRole("button", {
           name: "Refreshing",
           exact: true,
