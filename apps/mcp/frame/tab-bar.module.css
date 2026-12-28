@@ -3,6 +3,7 @@
 }
 @media (width <= 768px), (width <= 1000px) and (height <= 500px) {
   .bar {
+    grid-row: -2;
     display: flex;
     justify-content: center;
     align-items: center;

@@ -10,7 +10,6 @@
 
 /* The page scrolls in here, and its header stays on top of it. */
 .shell :global(.ls-shell) :global(.scroll) {
-  scroll-padding-bottom: var(--fixed-action-height);
   scroll-padding-top: calc(var(--bar) + var(--safe-area-top));
   overscroll-behavior: none;
 }
@@ -18,7 +17,6 @@
 .content {
   min-height: 100%;
   padding: 0 var(--safe-area-right) 0 var(--safe-area-left);
-  padding-bottom: var(--fixed-action-height);
   display: flex;
   flex-direction: column;
 }
@@ -51,6 +49,7 @@
       var(--hairline) +
       var(--safe-area-bottom)
     );
+    grid-template-rows: minmax(0, 1fr) auto var(--fixed-action-height) auto;
     padding-bottom: 0;
   }
 
@@ -116,14 +115,17 @@
 
 @media (width <= 768px), (width <= 1000px) and (height <= 500px) {
   .live {
-    inset: auto 0
-      calc(
-        var(--bottom-menu-height, var(--safe-area-bottom)) +
-        var(--fixed-action-height, 0px)
-      );
+    inset: auto 0 var(--safe-area-bottom);
     width: auto;
     max-width: none;
     background: var(--bg-base);
+  }
+
+  /* A persistent notice takes its own row above the action and Menu. */
+  .shell > .live {
+    position: static;
+    grid-row: 2;
+    margin-inline: 0;
   }
 
   .live :global(.ls-banner) {

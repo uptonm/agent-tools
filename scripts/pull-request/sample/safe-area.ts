@@ -111,10 +111,30 @@ async function geometry(page: Page, phone: Phone) {
       }
     }
     if (scroll) {
-      check(
-        scroll.scrollWidth <= scroll.clientWidth + 1,
-        `page scrolls horizontally (${scroll.scrollWidth} > ${scroll.clientWidth})`,
-      );
+      if (scroll.scrollWidth > scroll.clientWidth + 1) {
+        const protruding = Array.from(scroll.querySelectorAll("*"))
+          .filter((node) => {
+            if (node.getBoundingClientRect().right <= innerWidth + 1)
+              return false;
+            for (
+              let parent = node.parentElement;
+              parent && parent !== scroll;
+              parent = parent.parentElement
+            ) {
+              if (
+                parent.getBoundingClientRect().right <= innerWidth + 1 &&
+                getComputedStyle(parent).overflowX !== "visible"
+              )
+                return false;
+            }
+            return true;
+          })
+          .slice(0, 5)
+          .map((node) => `${node.tagName} ${node.getAttribute("class") ?? ""}`);
+        problems.push(
+          `page scrolls horizontally (${scroll.scrollWidth} > ${scroll.clientWidth}): ${protruding.join(", ")}`,
+        );
+      }
       check(
         getComputedStyle(scroll).overscrollBehavior === "none",
         "page overscroll changed",
@@ -147,6 +167,12 @@ async function geometry(page: Page, phone: Phone) {
           const actionBox = action.getBoundingClientRect();
           if (actionBox.top > innerHeight) continue;
           check(actionBox.bottom <= box.top + 1, "action covers the menu");
+          if (action.getAttribute("data-action-bar") === "fixed") {
+            check(
+              scroll.getBoundingClientRect().bottom <= actionBox.top + 1,
+              "fixed action covers the page scroller",
+            );
+          }
           for (const node of action.querySelectorAll("button, a")) {
             if (
               node.getClientRects().length &&
@@ -161,6 +187,10 @@ async function geometry(page: Page, phone: Phone) {
           check(
             spansScreen(toastBox) && toastBox.bottom <= box.top + 1,
             "toast crosses a screen edge or covers the menu",
+          );
+          check(
+            scroll.getBoundingClientRect().bottom <= toastBox.top + 1,
+            "toast covers the page scroller",
           );
           const banner = toast.firstElementChild;
           if (banner) {
@@ -309,6 +339,37 @@ export async function checkSafeAreas(sample: Sample, browser: Browser) {
       }
     }
 
+    await page.goto(`${sample.app}/home-connection?change=agent-tools`);
+    const dialog = page.getByRole("dialog", {
+      name: "Replace the Agent Tools key?",
+    });
+    await dialog.waitFor();
+    for (const phone of phones) {
+      for (const scheme of ["light", "dark"] as const) {
+        await imitate(page, phone, scheme);
+        await dialog
+          .getByRole("link", { name: "Cancel" })
+          .click({ trial: true });
+        const bounds = await dialog.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          const backdrop = node.parentElement?.getBoundingClientRect();
+          return {
+            left: box.left,
+            right: innerWidth - box.right,
+            backdrop:
+              backdrop?.top === 0 &&
+              backdrop.bottom === innerHeight &&
+              backdrop.width === innerWidth,
+          };
+        });
+        assert(
+          bounds.backdrop &&
+            bounds.left >= phone.left &&
+            bounds.right >= phone.right,
+        );
+      }
+    }
+
     await page.route("**/freshness*", (route) => route.abort());
     await page.goto(`${sample.app}/tasks`);
     await page.getByText(/Reconnecting/).waitFor();
@@ -336,6 +397,15 @@ export async function checkSafeAreas(sample: Sample, browser: Browser) {
       .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
       .evaluate((node) => node.setAttribute("content", "default"));
     await assert.rejects(() => metadata(page), /black-translucent/);
+    await page
+      .locator('meta[name="apple-mobile-web-app-status-bar-style"]')
+      .evaluate((node) => node.setAttribute("content", "black-translucent"));
+    await page
+      .locator('meta[name="viewport"]')
+      .evaluate((node) =>
+        node.setAttribute("content", "width=device-width, initial-scale=1"),
+      );
+    await assert.rejects(() => metadata(page), /viewport-fit/);
 
     assert.equal(failed, 0, "Safe-area audit failures");
   } finally {

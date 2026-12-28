@@ -32,3 +32,15 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+@media (width <= 380px) {
+  .header :global(.ls-pagehead) {
+    flex-wrap: wrap;
+  }
+
+  .header :global(.ls-pagehead > .a) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
