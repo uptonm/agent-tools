@@ -29,7 +29,7 @@ export async function pageVersion(userId: string, page: "tasks" | "approvals") {
     (select xmin::text from ${queueSettings} where user_id = ${userId}),
     (select xmin::text from ${pauses} where user_id = ${userId})`;
   const result = await db().execute<{ version: string }>(sql`
-    select md5(json_build_array(${questions}, ${rows})::text as version`);
+    select md5(json_build_array(${questions}, ${rows})::text) as version`);
   const [row] = result.rows;
   if (!row) throw new Error("Missing page version");
   return row.version;
