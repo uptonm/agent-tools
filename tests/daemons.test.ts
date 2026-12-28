@@ -354,7 +354,11 @@ test("a linked worker gets its own tunnel and cannot replace a call or take the 
     const rollback = { action: "restore-legacy", id };
     expect((await manage(request(owner, rollback))).status).toBe(204);
     expect(await relay("t3_thread_send", args)).toBeUndefined();
-    await expect(relay("t3_thread_send", {})).rejects.toThrow();
+    const requests = mock.mock.calls.length;
+    await expect(relay("t3_thread_send", {})).rejects.toMatchObject({
+      code: "unauthorized",
+    });
+    expect(mock.mock.calls).toHaveLength(requests);
     expect((await manage(request(owner, enroll))).status).toBe(204);
     await expect(relay("t3_thread_send", args)).rejects.toThrow();
     tunnelToken = (await (await beat(request(token, report))).json()).token;
@@ -363,11 +367,37 @@ test("a linked worker gets its own tunnel and cannot replace a call or take the 
     });
     tamper = true;
     await expect(relay("t3_thread_send", args)).rejects.toThrow();
+    expect((await manage(request(owner, rollback))).status).toBe(204);
+    expect(await relay("t3_thread_send", args)).toBeUndefined();
     expect(
       (await manage(request(owner, { action: "revoke", id }))).status,
     ).toBe(204);
-    await expect(relay("t3_thread_send", args)).rejects.toThrow();
+    await expect(relay("t3_thread_send", args)).rejects.toThrow(
+      "This daemon is unavailable.",
+    );
     expect((await beat(request(token, report))).status).toBe(401);
+
+    const replacement = await database.query(
+      "insert into machines(user_id,name,system,token_hash,is_home_connection) values ($1,'replacement','darwin',$2,true) returning id",
+      [OWNER, hashOf("atm_replacement")],
+    );
+    const next = replacement.rows[0].id;
+    expect((await manage(request(owner, { ...enroll, id: next }))).status).toBe(
+      204,
+    );
+    tamper = false;
+    tunnelToken = (
+      await (await beat(request("atm_replacement", report))).json()
+    ).token;
+    expect(await relay("t3_thread_send", args)).toMatchObject({
+      params: { arguments: args },
+    });
+    expect(
+      (await manage(request(owner, { action: "revoke", id: next }))).status,
+    ).toBe(204);
+    await expect(relay("t3_thread_send", args)).rejects.toThrow(
+      "This daemon is unavailable.",
+    );
   } finally {
     mock.mockRestore();
   }

@@ -18,9 +18,9 @@ export const relayFor =
       );
       // A replacement or revoked binding takes precedence over an older
       // rollback. Only an explicit rollback skips the default daemon.
-      const peer =
-        peers.find((d) => !d.legacy && !d.revoked) ??
-        peers.find((d) => !d.legacy);
+      const peer = peers.find((d) => !d.legacy && !d.revoked);
+      if (!peer && peers.some((d) => d.revoked))
+        throw new ToolError("unauthorized", "This daemon is unavailable.");
       if (
         !peer &&
         (peers.length > 0 ||
