@@ -1600,7 +1600,7 @@ test("the reasons for a machine's kind come from the same place as the kind", ()
 
 test("a machine is everyone who names it. It's open whatever its agents say, and one more agent only adds to what speaks against separate", async () => {
   const { listOnMachines, pageOf, pairsInContainers, pairsUnderOneUser } =
-    await import("../apps/mcp/app/(modules)/machines/on-machines");
+    await import("../apps/mcp/machines/on-machines");
   const on = async (userId = OWNER) => (await listOnMachines(userId)).machines;
   const boris = async () => {
     const found = (await on()).find(({ name }) => name === "boris");
@@ -2756,9 +2756,7 @@ test("another owner's press ends no sign-in that counts as Unnamed", async () =>
 });
 
 test("a machine isn't Guarded while an agent there could read a working sign-in of the owner's", async () => {
-  const { listOnMachines } = await import(
-    "../apps/mcp/app/(modules)/machines/on-machines"
-  );
+  const { listOnMachines } = await import("../apps/mcp/machines/on-machines");
   const laptop = async () => {
     const { machines } = await listOnMachines(OWNER);
     return machines.find(({ name }) => name === "laptop");
@@ -2806,9 +2804,7 @@ test("a machine isn't Guarded while an agent there could read a working sign-in 
 });
 
 test("a machine that's connected as Unnamed ends the owner's word Separate, as any agent that gets in there", async () => {
-  const { listOnMachines } = await import(
-    "../apps/mcp/app/(modules)/machines/on-machines"
-  );
+  const { listOnMachines } = await import("../apps/mcp/machines/on-machines");
   const kind = async () =>
     (await listOnMachines(OWNER)).machines.find(({ name }) => name === "boris")
       ?.kind;
@@ -2837,9 +2833,7 @@ test("a machine that's connected as Unnamed ends the owner's word Separate, as a
 });
 
 test("a machine's kind is what its owner set: Open, Separate by their word, Guarded once nothing there counts as them", async () => {
-  const { listOnMachines } = await import(
-    "../apps/mcp/app/(modules)/machines/on-machines"
-  );
+  const { listOnMachines } = await import("../apps/mcp/machines/on-machines");
   const { machines, add } = app.pages;
   const boris = async () => {
     const all = await listOnMachines(OWNER);

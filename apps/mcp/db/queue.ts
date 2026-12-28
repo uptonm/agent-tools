@@ -1504,6 +1504,7 @@ export type RunRead = Pick<
   | "workerRun"
   | "answerDecisionId"
   | "heardAt"
+  | "runPausedAt"
   | "checkpointAskedAt"
   | "checkpointedAt"
   | "resumedAt"
@@ -1569,11 +1570,17 @@ export async function changeRun(
           : asRead.workerTurn === null
             ? isNull(runs.workerTurn)
             : eq(runs.workerTurn, asRead.workerTurn),
-        ...(["checkpointAskedAt", "checkpointedAt", "resumedAt"] as const).map(
-          (field) =>
-            asRead[field] === null
-              ? isNull(runs[field])
-              : asRead[field] && eq(runs[field], asRead[field]),
+        ...(
+          [
+            "runPausedAt",
+            "checkpointAskedAt",
+            "checkpointedAt",
+            "resumedAt",
+          ] as const
+        ).map((field) =>
+          asRead[field] === null
+            ? isNull(runs[field])
+            : asRead[field] && eq(runs[field], asRead[field]),
         ),
       ),
     )
@@ -1654,6 +1661,7 @@ export async function withWorkingRun<Result>(
   use: (worker: string) => Promise<Result>,
   state: "works" | "asks" = "works",
   answer?: Pick<Run, "agentId" | "workerTurn">,
+  steering = false,
 ): Promise<Result | undefined> {
   if (!workerRun) return;
   return db().transaction(async (transaction) => {
@@ -1669,7 +1677,11 @@ export async function withWorkingRun<Result>(
           isStill(runs.agentId, answer?.agentId),
           answer?.workerTurn
             ? eq(runs.workerTurn, answer.workerTurn)
-            : undefined,
+            : steering
+              ? isNull(runs.workerTurn)
+              : undefined,
+          steering ? isNull(runs.runPausedAt) : undefined,
+          steering ? isNull(runs.checkpointAskedAt) : undefined,
         ),
       )
       .for("update");
@@ -1798,4 +1810,18 @@ export async function ownersWithAYes(alsoLow: boolean): Promise<string[]> {
     .leftJoin(queueSettings, eq(queueSettings.userId, tasks.userId))
     .where(alsoLow ? undefined : isNull(queueSettings.restsSince));
   return rows.map(({ userId }) => userId);
+}
+
+/** Roster metadata for live queue workers, without prompts or run credentials. */
+export function activeWorkers(userId: string) {
+  return db()
+    .select({
+      agentId: runs.agentId,
+      task: runs.task,
+      state: runs.state,
+      reviewer: sql<boolean>`${runs.reads} is not null`,
+    })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), isNull(runs.endedAt)))
+    .orderBy(asc(runs.createdAt), asc(runs.id));
 }

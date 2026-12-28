@@ -4,14 +4,27 @@ import { activityAnswer, activityTools } from "./activity/tools";
 import { listTools } from "./agent-tools/catalog";
 import { updateProfile } from "./agent-tools/profile";
 import { requestAccess } from "./agent-tools/request";
+import { agentsAnswer, agentTools } from "./agent-tools/roster";
 import { artifactTools } from "./artifacts/tools";
+import { connectorsAnswer, connectorTools } from "./connectors/tools";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
 import { machineToolboxes } from "./machine-permissions";
+import {
+  machineReads,
+  machinesAnswer,
+  showsMachineRead,
+} from "./machines/read";
 import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
 import { taskCommentsAnswer } from "./queue/comments";
-import { LIST_COMMENTS } from "./queue/tool-names";
-import { isTaskCatalogRead, taskCatalogAnswer, taskTools } from "./queue/tools";
+import { DISPATCH, LIST_COMMENTS } from "./queue/tool-names";
+import {
+  dispatchAnswer,
+  isTaskCatalogRead,
+  queueTools,
+  taskCatalogAnswer,
+  taskTools,
+} from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
 import { usageAnswer, usageTools } from "./usage/tools";
 
@@ -116,6 +129,26 @@ const entries: readonly OwnEntry[] = [
     tools: () => activityTools,
   },
   {
+    service: "agents",
+    label: "Agents",
+    about: "Read agent sign-ins, queue workers and effective tool permissions",
+    icon: "users",
+    readsShow:
+      "other agents’ names, sign-in states and access, including tools that are off for this agent",
+    answerToShow: (...call) => agentsAnswer(...call),
+    tools: () => agentTools,
+  },
+  {
+    service: "connectors",
+    label: "Connectors",
+    about: "Read connection health, missing grants and switched-on resources",
+    icon: "plug",
+    readsShow:
+      "switched-on resource names and grant state, also for connectors that are off for this agent",
+    answerToShow: (...call) => connectorsAnswer(...call),
+    tools: () => connectorTools,
+  },
+  {
     service: "artifacts",
     label: "Artifacts",
     about: "Set up private Cloudflare R2 storage for artifacts on Vercel",
@@ -139,11 +172,16 @@ const entries: readonly OwnEntry[] = [
   {
     service: "machines",
     label: "Machines",
-    about: "Cordon, drain or uncordon a machine for maintenance",
+    about:
+      "Read machine capacity and workers, or cordon and drain for maintenance",
     icon: "laptop",
     writesChange:
       "which machines may start work and whether running threads must checkpoint and stop",
-    tools: () => machineTools,
+    readsShow:
+      "machine names, sign-ins, worker tasks and capacity across the fleet",
+    showsAnswerFor: (...call) => showsMachineRead(...call),
+    answerToShow: (...call) => machinesAnswer(...call),
+    tools: () => [...machineReads, ...machineTools],
   },
   {
     service: "messages",
@@ -165,19 +203,30 @@ const entries: readonly OwnEntry[] = [
     tools: () => [listTools, updateProfile, requestAccess],
   },
   {
+    service: "queue",
+    label: "Queue",
+    about: "Worker capacity and ordered model pools by tier",
+    icon: "checklist",
+    writesChange: "how many workers can start and which models they use",
+    tools: () => queueTools,
+  },
+  {
     service: "tasks",
     label: "Tasks",
     about: "the queue that gives the owner's plans to workers, task by task",
     icon: "checklist",
     readsShow:
-      "task and project titles before approval, approved task text, and comments from your Linear, also while Linear is off",
+      "task and project titles, comments and approved text from Linear, even while Linear is off. Get dispatch also shows unapproved task text",
     writesChange:
-      "what waits for you in Approvals, and projects, tasks and task comments in Linear",
-    showsAnswerFor: (tool) => tool === LIST_COMMENTS || isTaskCatalogRead(tool),
+      "approvals, Linear projects, tasks, comments and active runs. Build now approves unapproved work on your behalf",
+    showsAnswerFor: (tool) =>
+      tool === LIST_COMMENTS || tool === DISPATCH || isTaskCatalogRead(tool),
     answerToShow: (...call) =>
-      call[0] === LIST_COMMENTS
-        ? taskCommentsAnswer(...call)
-        : taskCatalogAnswer(...call),
+      call[0] === DISPATCH
+        ? dispatchAnswer(...call)
+        : call[0] === LIST_COMMENTS
+          ? taskCommentsAnswer(...call)
+          : taskCatalogAnswer(...call),
     tools: () => taskTools,
   },
   {

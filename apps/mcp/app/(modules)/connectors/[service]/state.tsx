@@ -2,12 +2,16 @@ import { Button, InlineAlert } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import type { ReactNode } from "react";
 import { hasServerApp } from "../../../../connect/saved";
+import {
+  hasPartialAvailability,
+  inspect,
+  missingGrants,
+} from "../../../../connectors/inspection";
 import { SubmitButton } from "../../../../design/submit-button";
 import { connect } from "../actions";
 import { CheckState } from "../check-state";
 import { pathOf } from "../draft";
 import { HomeProblem } from "../home";
-import { hasPartialAvailability, inspect, missingGrants } from "../inspection";
 import { StateBadge } from "../signals";
 import { LookAgain } from "./look-again";
 

@@ -27,7 +27,11 @@ import { visible } from "./clients";
 import { columnsOf, inShort } from "./columns-of";
 import { addAgent, requestIn } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
-import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
+import {
+  FAKE_BLIND_BOT_TOKEN,
+  FAKE_BOT_TOKEN,
+  FAKE_GUILD,
+} from "./fake-discord";
 import { forAgents } from "./for-agents";
 import {
   ADD,
@@ -69,8 +73,10 @@ async function loadApp() {
     ...list,
     ownToolboxes: [
       notebook,
-      ...real.own.filter(
-        ({ service }) => service === "activity" || service === "usage",
+      ...real.own.filter(({ service }) =>
+        ["activity", "usage", "agents", "connectors", "machines"].includes(
+          service,
+        ),
       ),
     ],
     toolboxes: [...real.all, notebook],
@@ -349,11 +355,14 @@ function problemsIn(list: readonly OwnToolbox[]): string[] {
 test("the site's own parts keep the rules, and its list is the connectors and then them", () => {
   expect(real.own.map(({ service }) => service)).toEqual([
     "activity",
+    "agents",
+    "connectors",
     "artifacts",
     "approvals",
     "machines",
     "messages",
     "self",
+    "queue",
     "tasks",
     "specs",
     "usage",
@@ -369,7 +378,13 @@ test("the site's own parts keep the rules, and its list is the connectors and th
 test.each([
   ["activity", "activity", "activity_list,activity_get"],
   ["usage", "usage", "usage_get"],
-  ["machines", "machines", "machines_set_cordon,machines_drain_machine"],
+  [
+    "machines",
+    "machines",
+    "machines_list,machines_get,machines_set_cordon,machines_drain_machine",
+  ],
+  ["connectors", "connectors", "connectors_list,connectors_get"],
+  ["agent-tools", "agents", "agents_list,agents_get"],
   [
     "agent-tools",
     "self",
@@ -1446,4 +1461,210 @@ test("Activity and Usage reads start Off and Ask shows only the exact answer aft
       spend: { status: "unavailable", reason: "no-address" },
     },
   });
+});
+
+test("dashboard reads start Off, keep exact approvals and diagnose access from safe fields", async () => {
+  const reads = [
+    "connectors_list",
+    "connectors_get",
+    "agents_list",
+    "agents_get",
+    "machines_list",
+    "machines_get",
+  ] as const;
+  const agent = await agentWith(
+    "allow",
+    "ask",
+    ...(["connectors", "agents", "machines"] as const).map((part) => ({
+      part,
+      column: "reads" as const,
+      setting: "allow" as const,
+    })),
+  );
+  const target = await agentWith("allow", "ask", {
+    tool: "discord_get_messages",
+    setting: "ask",
+  });
+  const sentinel = "sentinel-private-upt-456";
+  await database.query("update agents set returns_to = $1 where id = $2", [
+    `https://reader.example.com/callback?token=${sentinel}`,
+    target.id,
+  ]);
+  await database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, 'upt456-laptop', 'linux', $2), ('another-owner', 'foreign-machine', 'linux', $3)",
+    [OWNER, sentinel, "foreign-machine-hash"],
+  );
+  await database.query(
+    "insert into machine_cordons (user_id, environment, name, drain_at) values ($1, 'upt456-env', 'upt456-laptop', now())",
+    [OWNER],
+  );
+  await database.query(
+    "insert into queue_machines (user_id, environment, name, is_primary, capacity, power_token_hash) values ($1, 'upt456-env', 'upt456-laptop', false, 3, $2)",
+    [OWNER, sentinel],
+  );
+  const runId = randomUUID();
+  const { addRun } = await import("../apps/mcp/db/queue");
+  await addRun(OWNER, {
+    id: runId,
+    issueId: "issue-456",
+    task: "UPT-456",
+    plan: "UPT-451",
+    attempt: 1,
+    model: "test",
+    text: `UPT-456 ${sentinel}`,
+    version: "v1",
+  });
+  await database.query(
+    "update runs set agent_id = $1, state = 'works', start_environment = 'upt456-env' where id = $2",
+    [target.id, runId],
+  );
+  await app.changeFields(OWNER, "discord", () => ({
+    botToken: FAKE_BLIND_BOT_TOKEN,
+    guildId: FAKE_GUILD,
+  }));
+
+  try {
+    const inputs = {
+      connectors_list: {},
+      connectors_get: { service: "discord" },
+      agents_list: {},
+      agents_get: { id: target.id, tool: "discord_get_messages" },
+      machines_list: {},
+      machines_get: { machine: "upt456-laptop", environment: "upt456-env" },
+    };
+    for (const name of reads)
+      expect(codeOf(await agent.call(name, inputs[name]))).toBe("not_allowed");
+
+    await agent.set(
+      "allow",
+      "ask",
+      ...reads.map((tool) => ({
+        tool,
+        setting: tool === "agents_list" ? ("ask" as const) : ("allow" as const),
+      })),
+    );
+    const asked = await agent.call("agents_list");
+    expect(codeOf(asked)).toBe("approval_required");
+    expect(messageOf(asked)).not.toContain("UPT-456");
+    const request = requestIn(asked);
+    const saved = await app.readRequest(OWNER, request);
+    if (!saved) throw new Error("Expected an Agents approval.");
+    const shown = await app.describeRequest(saved);
+    expect(shown?.answer).toMatchObject({
+      workers: expect.arrayContaining([
+        {
+          agentId: target.id,
+          task: "UPT-456",
+          state: "works",
+          reviewer: false,
+        },
+      ]),
+    });
+    expect(JSON.stringify(shown?.answer)).not.toContain(sentinel);
+    await app.setAgentPaused(OWNER, target.id, true);
+    expect(await app.approve(OWNER, request, shown?.seen ?? "")).toEqual({
+      status: "changed",
+    });
+    const newer = await app.describeRequest(saved);
+    expect(await app.approve(OWNER, request, newer?.seen ?? "")).toMatchObject({
+      status: "done",
+    });
+    expect(
+      await app.getAnswer(await agent.caller(), { request }),
+    ).toMatchObject({ ok: true, output: newer?.answer as object });
+
+    const results = new Map<string, ToolResult>();
+    for (const name of reads.filter((name) => name !== "agents_list")) {
+      const value = await agent.call(name, inputs[name]);
+      expect(codeOf(value)).toBe("ok");
+      for (const secret of [
+        sentinel,
+        FAKE_BLIND_BOT_TOKEN,
+        runId,
+        "foreign-machine",
+      ])
+        expect(messageOf(value)).not.toContain(secret);
+      results.set(name, value);
+    }
+
+    expect(results.get("agents_get")).toMatchObject({
+      output: {
+        agent: {
+          id: target.id,
+          state: "paused",
+          origin: "https://reader.example.com",
+        },
+        tool: {
+          access: "ask",
+          status: "approval_required",
+          signInBlock: "paused",
+          service: "discord",
+        },
+      },
+    });
+    const discord = {
+      service: "discord",
+      state: "Needs reauthorization",
+      missingPermissions: [
+        {
+          label: "Message Content Intent",
+          tools: expect.arrayContaining(["discord_get_messages"]),
+        },
+      ],
+    };
+    expect(results.get("connectors_get")).toMatchObject({
+      output: { connector: discord },
+    });
+    expect(results.get("connectors_list")).toMatchObject({
+      output: {
+        connectors: expect.arrayContaining([expect.objectContaining(discord)]),
+      },
+    });
+    const worker = {
+      environment: "upt456-env",
+      workers: {
+        cordoned: true,
+        draining: true,
+        activeTasks: ["UPT-456"],
+        slots: { total: 3, inUse: 1, free: 0, blocked: 2 },
+      },
+    };
+    expect(results.get("machines_get")).toMatchObject({
+      output: { machine: worker },
+    });
+    const fleet = results.get("machines_list");
+    if (!fleet?.ok) throw new Error("Expected the fleet response.");
+    const fleetOutput = fleet.output as {
+      machines: { environment: string | null }[];
+    };
+    expect(
+      fleetOutput.machines.find(
+        ({ environment }) => environment === "upt456-env",
+      ),
+    ).toMatchObject(worker);
+    expect(
+      codeOf(await agent.call("machines_get", { machine: "upt456-laptop" })),
+    ).toBe("invalid_input");
+    expect(
+      codeOf(await agent.call("machines_get", { machine: "foreign-machine" })),
+    ).toBe("not_found");
+    expect(codeOf(await agent.call("agents_get", { id: randomUUID() }))).toBe(
+      "not_found",
+    );
+  } finally {
+    await database.query("delete from runs where id = $1", [runId]);
+    await database.query(
+      "delete from machine_cordons where environment = 'upt456-env'",
+    );
+    await database.query(
+      "delete from queue_machines where environment = 'upt456-env'",
+    );
+    await database.query(
+      "delete from machines where name in ('upt456-laptop', 'foreign-machine')",
+    );
+    await app.changeFields(OWNER, "discord", () => ({
+      botToken: FAKE_BOT_TOKEN,
+      guildId: FAKE_GUILD,
+    }));
+  }
 });

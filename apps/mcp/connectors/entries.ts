@@ -1,8 +1,8 @@
 import type { Connector, GitHubCredential } from "@agent-tools/internal";
-import { connectedConnectors } from "../../../calls/connected";
-import { notificationsCredential } from "../../../calls/github-credentials";
-import { offeredConnectors } from "../../../calls/offered";
-import { listSavedFields } from "../../../db/key-store";
+import { connectedConnectors } from "../calls/connected";
+import { notificationsCredential } from "../calls/github-credentials";
+import { offeredConnectors } from "../calls/offered";
+import { listSavedFields } from "../db/key-store";
 
 /** A connector, and how far this user is with it. */
 export interface Entry {

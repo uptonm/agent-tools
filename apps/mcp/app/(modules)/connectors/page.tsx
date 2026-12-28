@@ -2,12 +2,12 @@ import { Button } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { offeredConnectors } from "../../../calls/offered";
 import { pickUpConnection } from "../../../connect/installed";
+import { listEntries } from "../../../connectors/entries";
 import { PageHeader } from "../../../design/page-header";
 import { PageSkeleton } from "../../../design/page-skeleton";
 import { StreamOnOpen } from "../../../design/stream-on-open";
 import { SearchShortcut } from "../guided-search";
 import { Connected } from "./connected";
-import { listEntries } from "./entries";
 import { readNotice } from "./notice";
 import { NoticeAlert } from "./notice-alert";
 

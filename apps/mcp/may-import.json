@@ -26,7 +26,9 @@
     "calls/github-credentials",
     "db/agent-profiles",
     "db/agents",
-    "toolboxes"
+    "toolboxes",
+    "db/pause",
+    "db/queue"
   ],
   "approvals": [
     "access",
@@ -84,6 +86,22 @@
     "packages/github",
     "server"
   ],
+  "connectors": [
+    "access/api-catalog",
+    "access/may-call",
+    "calls/check-connector",
+    "calls/connected",
+    "calls/github-credentials",
+    "calls/offered",
+    "calls/tool-context",
+    "db/activity",
+    "db/agent-profiles",
+    "db/agents",
+    "db/key-store",
+    "db/picks",
+    "db/repos-on",
+    "server/attempt"
+  ],
   "db": [
     "access",
     "auth",
@@ -124,6 +142,7 @@
     "server"
   ],
   "inbox": [
+    "queue/tool-names",
     "access/requested",
     "access/may-call",
     "access/permissions",
@@ -178,7 +197,13 @@
     "db/fleet",
     "db/queue",
     "packages/t3-code",
-    "queue/look"
+    "queue/look",
+    "db/agent-profiles",
+    "db/agents",
+    "db/machines",
+    "db/separate",
+    "db/sign-ins",
+    "sign-ins/kind"
   ],
   "messages": [
     "db/agent-profiles",
@@ -266,7 +291,10 @@
     "queue/tool-names",
     "queue/tools",
     "repo-texts/tools",
-    "usage/tools"
+    "usage/tools",
+    "agent-tools/roster",
+    "connectors/tools",
+    "machines/read"
   ],
   "usage": [
     "connect/saved",

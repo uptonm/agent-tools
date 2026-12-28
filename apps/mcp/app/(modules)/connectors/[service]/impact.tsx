@@ -6,6 +6,13 @@ import type {
 } from "@agent-tools/internal";
 import type { ReactNode } from "react";
 import { hasServerApp } from "../../../../connect/saved";
+import { inspect, missingGrants } from "../../../../connectors/inspection";
+import {
+  type ConnectorAgent,
+  prefixOf,
+  readUsage,
+  type Usage,
+} from "../../../../connectors/usage";
 import { listCalls } from "../../../../db/activity";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
@@ -15,10 +22,8 @@ import { count } from "../../../../texts/hidden";
 import { AgentPlace } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { reauthorize } from "../actions";
-import { inspect, missingGrants } from "../inspection";
 import { AgentMark } from "../marks";
 import { Coverage, StateBadge } from "../signals";
-import { type ConnectorAgent, prefixOf, readUsage, type Usage } from "../usage";
 import styles from "./impact.module.css";
 import { LookAgain } from "./look-again";
 

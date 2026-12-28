@@ -6,6 +6,7 @@ import {
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
+import { listEntries } from "../../../connectors/entries";
 import { Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
@@ -19,7 +20,6 @@ import { isOutdated } from "../../../home-box/request";
 import { findGuard } from "../../../home-box/send";
 import { type HomeBoxState, readHomeBox } from "../../../home-box/state";
 import { Name } from "../../untrusted";
-import { listEntries } from "../connectors/entries";
 import { checkBox } from "./actions";
 import { CheckButton } from "./check-button";
 import { LocalConnectors, readDevices } from "./devices";

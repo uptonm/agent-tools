@@ -1,5 +1,5 @@
 {
-  "id": "fe472b5b-9039-4a8f-9166-07ae74499aef",
+  "id": "5d7ecb7f-fa9c-4273-9a51-392b79c5e590",
   "prevId": "0d9350e4-688b-4f9c-a7fb-3b9ca848559b",
   "version": "7",
   "dialect": "postgresql",
@@ -2645,18 +2645,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "dispatch_order": {
-          "name": "dispatch_order",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "skipped": {
-          "name": "skipped",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "told_low_at": {
           "name": "told_low_at",
           "type": "timestamp with time zone",
@@ -2736,6 +2724,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "run_paused_at": {
+          "name": "run_paused_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "checkpoint_asked_at": {
           "name": "checkpoint_asked_at",

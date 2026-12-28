@@ -5,11 +5,11 @@ import type {
   GitHubCredential,
   ToolResult,
 } from "@agent-tools/internal";
+import type { Usage } from "../../../connectors/usage";
 import type { HomeBoxState } from "../../../home-box/state";
 import { agoAfter } from "../../../server/time";
 import styles from "./connected.module.css";
 import { pathOf } from "./draft";
-import type { Usage } from "./usage";
 
 export type State = "working" | "reauthorize" | "waiting" | "problem";
 

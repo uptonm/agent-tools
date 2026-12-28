@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { type ConnectorInspection, ToolError } from "@agent-tools/internal";
 import { readTeamName } from "../client";
 import type { VercelContext } from "../connect";
 import { listDeployments } from "./list-deployments";
@@ -18,9 +18,12 @@ async function nameTeam({ client, team }: VercelContext): Promise<string> {
 }
 
 /** Whether the tools can read the team, and how production is doing. */
-export async function checkStatus(
+export async function checkStatus(context: VercelContext) {
+  return (await inspectPermissions(context)).facts;
+}
+export async function inspectPermissions(
   context: VercelContext,
-): Promise<Record<string, string | null>> {
+): Promise<ConnectorInspection> {
   const { client, defaultProject } = context;
   const { toLook, toChange } = await context.findMissing();
   const warnings = [
@@ -30,10 +33,15 @@ export async function checkStatus(
       `Agent Tools may not change these on Vercel: ${toChange.join(", ")}. Tools that do need Read and write for them.`,
   ];
   const warning = warnings.filter(Boolean).join(" ") || null;
+  const permissionHints = [
+    ...toLook.map((label) => ({ label, level: "read" as const })),
+    ...toChange.map((label) => ({ label, level: "read and write" as const })),
+  ];
+  const permissions = { grants: [], permissionHints };
   const team = await nameTeam(context);
   if (!defaultProject) {
     await listProjects(client, 1);
-    return { team, warning };
+    return { ...permissions, facts: { team, warning } };
   }
   const { deployments } = await listDeployments(client, {
     project: defaultProject,
@@ -41,10 +49,13 @@ export async function checkStatus(
     limit: 1,
   });
   return {
-    team,
-    project: defaultProject,
-    production: deployments[0]?.state ?? "never deployed",
-    deployedAt: deployments[0]?.createdAt ?? null,
-    warning,
+    ...permissions,
+    facts: {
+      team,
+      project: defaultProject,
+      production: deployments[0]?.state ?? "never deployed",
+      deployedAt: deployments[0]?.createdAt ?? null,
+      warning,
+    },
   };
 }

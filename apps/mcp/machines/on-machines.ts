@@ -1,12 +1,8 @@
-import { listAgentProfiles, profileName } from "../../../db/agent-profiles";
-import { listAgents } from "../../../db/agents";
-import { listMachines } from "../../../db/machines";
-import { listSaidSeparate } from "../../../db/separate";
-import { listSignIns } from "../../../db/sign-ins";
-import {
-  type WorkerPlaces,
-  workerPlaces,
-} from "../../../machines/worker-machines";
+import { listAgentProfiles, profileName } from "../db/agent-profiles";
+import { listAgents } from "../db/agents";
+import { listMachines } from "../db/machines";
+import { listSaidSeparate } from "../db/separate";
+import { listSignIns } from "../db/sign-ins";
 import {
   kindOf,
   type Looked,
@@ -14,7 +10,8 @@ import {
   mayShareContainer,
   speaksAgainstSeparate,
   waysOutOf,
-} from "../../../sign-ins/kind";
+} from "../sign-ins/kind";
+import { type WorkerPlaces, workerPlaces } from "./worker-machines";
 
 /** A sign-in of the owner's own, or Home Connection's. */
 export type OwnSignIn = Awaited<ReturnType<typeof listMachines>>[number];
