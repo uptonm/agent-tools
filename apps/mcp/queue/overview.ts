@@ -2,6 +2,7 @@ import { ToolError } from "@agent-tools/internal";
 import { type AgentIdentity, agentIdentities } from "../db/agent-profiles";
 import { readPause } from "../db/pause";
 import {
+  type Approved,
   approvals,
   changeSettings,
   type Done,
@@ -36,6 +37,7 @@ import {
   findProjects,
   ownerPlanIssues,
   ownerProjects,
+  type PlanIssue,
   putBack,
   readIssues,
 } from "./linear";
@@ -103,6 +105,23 @@ export type Standing =
   | "failed twice"
   | "too long"
   | "not ready";
+
+export function taskStanding(
+  issue: PlanIssue,
+  yes: Approved | undefined,
+  run: Run | undefined,
+  held: boolean,
+  failures: number,
+): Standing {
+  const stands = run && standOf(run);
+  if (stands) return stands;
+  if (held) return "paused";
+  if (isTooLong(issue)) return "too long";
+  if (!couldStart(issue, yes?.version)) return "not ready";
+  if (!hasCurrentYes(issue, yes)) return "no yes";
+  if (failures >= MOST_TRIES) return "failed twice";
+  return isBlocked(issue) ? "blocked" : "in line";
+}
 
 export interface TaskLine {
   /** Linear's stable issue ID, used only on the owner's page. */
@@ -200,22 +219,17 @@ async function planLines(
   const readers = new Map(
     runs.flatMap((run) => (run.reads ? [[run.reads, run] as const] : [])),
   );
-  const standingOf = (issue: (typeof issues)[number]): Standing => {
-    const run = running.get(issue.id);
-    const stands = run && standOf(run);
-    if (stands) return stands;
-    if (held.has(issue.id)) return "paused";
-    if (isTooLong(issue)) return "too long";
-    if (!couldStart(issue, yeses.get(issue.id)?.version)) return "not ready";
-    if (!hasCurrentYes(issue, yeses.get(issue.id))) return "no yes";
-    if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
-    return isBlocked(issue) ? "blocked" : "in line";
-  };
   const lines = issues
     .map((issue, index) => ({
       issue,
       eligible: index < queueCount || Boolean(yeses.get(issue.id)?.nowAt),
-      is: standingOf(issue),
+      is: taskStanding(
+        issue,
+        yeses.get(issue.id),
+        running.get(issue.id),
+        held.has(issue.id),
+        failed.get(issue.id) ?? 0,
+      ),
     }))
     .sort(
       ({ issue: one }, { issue: other }) =>

@@ -200,7 +200,7 @@ async function presentRecorded(userId: string, decisions: Decision[]) {
 export function delegatedChoices(decision: LookedUp) {
   const { can } = decision;
   const noWords = kindOf(decision)?.noWords;
-  if (kindOf(decision)?.ownerOnly)
+  if (kindOf(decision)?.ownerOnly || decision.shown?.ownerOnly)
     return {
       yes: false,
       no: false,

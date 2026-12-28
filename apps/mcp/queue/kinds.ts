@@ -22,6 +22,7 @@ import {
   startPlan as savePlan,
   stopAndWithdraw,
   takeBack,
+  workerTasks,
 } from "../db/queue";
 import {
   type Asked,
@@ -202,6 +203,11 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
       ),
     };
   });
+  const origins = await workerTasks(
+    userId,
+    waiting.map(({ issue }) => issue.id),
+  );
+  const ownerOnly = origins.size > 0;
   const adds = !inQueue;
   const { workers } = settings;
   const destinations = await fleet(userId);
@@ -220,6 +226,7 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
       workers,
       pools,
       waiting.map(({ version, labels }) => [version, labels]),
+      ...(ownerOnly ? ["owner only"] : []),
     ],
     ...(destinations.length === 0
       ? []
@@ -237,6 +244,7 @@ async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
     version,
     pools,
     usesFleet: destinations.length > 0,
+    ownerOnly,
   };
 }
 
@@ -271,7 +279,16 @@ export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
-    const { picked, adds, settings, waiting, version, pools, usesFleet } = now;
+    const {
+      picked,
+      adds,
+      settings,
+      waiting,
+      version,
+      pools,
+      usesFleet,
+      ownerOnly,
+    } = now;
     const tasks = waiting.map(({ issue, labels }) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
@@ -294,7 +311,13 @@ export const startPlan: DecisionKind<PlanToStart> = {
       pools: await shownPools(asked.userId, pools),
     };
     // The project's name is Linear's, so it's in the details and not here.
-    return { title: "Start this plan?", line: "Plan", version, details };
+    return {
+      title: "Start this plan?",
+      line: "Plan",
+      version,
+      details,
+      ...(ownerOnly && { ownerOnly }),
+    };
   },
 
   told({ title, details }) {
@@ -316,6 +339,12 @@ export const startPlan: DecisionKind<PlanToStart> = {
     if (now.version !== asked.version) throw changedSince("This plan");
     const { picked, adds, waiting } = now;
     const [delegated] = await delegatedAnswers(asked.userId, asked.id);
+    if (now.ownerOnly && delegated) {
+      throw new NotAgain(
+        "Only the owner can approve tasks added by workers.",
+        "ours",
+      );
+    }
     const texts = waiting.map(({ issue, version, labels }) => ({
       ...{ issueId: issue.id, version, labels },
       plan: picked.id,

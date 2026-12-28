@@ -9,12 +9,20 @@ import {
   readComment,
   updateComment,
 } from "./operations/comments";
+import { createProject } from "./operations/create-project";
+import { findTeam } from "./operations/find/team";
 import {
   findPlanIssue,
   listOpenProjects,
   listPlanIssues,
   listProjectsById,
 } from "./operations/plan-issues";
+import { searchIssues } from "./operations/search-issues";
+import {
+  prepareTask,
+  searchTaskProjects,
+  taskDependencies,
+} from "./operations/task-catalog";
 import {
   createIssueIn,
   moveIssue,
@@ -87,8 +95,11 @@ export async function noteCheckpoint(
   });
 }
 
-export const readTaskDetail = async (context: ToolContext, id: string) =>
-  taskDetail(await clientOf(context), id);
+export const readTaskDetail = async (
+  context: ToolContext,
+  id: string,
+  includeDescendants = true,
+) => taskDetail(await clientOf(context), id, includeDescendants);
 
 export async function saveResearchFindings(
   context: ToolContext,
@@ -154,3 +165,58 @@ export const updateTaskComment = async (
   id: string,
   body: string,
 ) => updateComment(await clientOf(context), id, body);
+
+export const stageTask = async (
+  context: ToolContext,
+  draft: Parameters<typeof prepareTask>[1],
+  worker: Parameters<typeof prepareTask>[2],
+) => prepareTask(await connect(context), draft, worker);
+
+export async function stageTaskProject(
+  context: ToolContext,
+  project: { name: string; team: string; overview: string },
+) {
+  const client = await clientOf(context);
+  const team = await findTeam(client, project.team);
+  return {
+    description: `Create the Linear project "${project.name}" for ${team.name} (${team.key}, ${team.id}).\n\n${project.overview}`,
+    apply: () => createProject(client, { ...project, team: team.id }),
+  };
+}
+
+export const searchTaskCatalog = async (
+  context: ToolContext,
+  {
+    query,
+    kind,
+    limit,
+    pageToken,
+  }: {
+    query: string;
+    kind: "task" | "project";
+    limit: number;
+    pageToken?: string | undefined;
+  },
+) => {
+  const client = await clientOf(context);
+  if (kind === "project")
+    return searchTaskProjects(client, query, limit, pageToken);
+  const { issues, ...page } = await searchIssues(client, {
+    query,
+    limit,
+    ...(pageToken && { pageToken }),
+  });
+  return {
+    tasks: issues.map(({ id, identifier, title, url, state }) => ({
+      id,
+      task: identifier,
+      title,
+      url,
+      state: state.type,
+    })),
+    ...page,
+  };
+};
+
+export const readTaskDependencies = async (context: ToolContext, id: string) =>
+  taskDependencies(await clientOf(context), id);
