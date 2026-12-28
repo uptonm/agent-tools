@@ -516,7 +516,9 @@ export function TaskList({
 }: {
   list?: TaskListResult;
   plans: readonly PlanLine[];
-  runs: readonly Pick<RunLine, "task" | "state" | "issueId" | "sessionHref">[];
+  runs: readonly (Pick<RunLine, "task" | "state" | "issueId"> & {
+    sessionHref?: string | null;
+  })[];
   models: ReadonlyMap<string, TaskModelInfo>;
   filter: Filter;
   find: string;

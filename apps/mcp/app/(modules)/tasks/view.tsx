@@ -45,6 +45,9 @@ import type { Filter } from "./task-tree";
 
 type Press = (form: FormData) => Promise<void>;
 
+type OwnerRun = RunLine & { readonly sessionHref?: string | null };
+type OwnerOverview = Omit<Overview, "runs"> & { readonly runs: OwnerRun[] };
+
 /** What the buttons do. Only the page has them, with the owner's own sign-in. */
 export interface Presses {
   readonly lookAtPlan: Press;
@@ -53,7 +56,7 @@ export interface Presses {
 }
 
 interface Props {
-  readonly overview: Overview;
+  readonly overview: OwnerOverview;
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
   readonly notSaved?: boolean;
@@ -128,7 +131,7 @@ export function RunRow({
   checks,
   offered,
 }: {
-  run: RunLine;
+  run: OwnerRun;
   press: Presses | undefined;
   task?: TaskListIssue | TaskLine;
   checks?: boolean;
@@ -416,7 +419,7 @@ function Now({
   attention,
   models,
 }: {
-  overview: Overview;
+  overview: OwnerOverview;
   press: Presses | undefined;
   issues: readonly TaskListIssue[];
   attention: ReturnType<typeof attentionOf>;
