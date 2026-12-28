@@ -1,5 +1,6 @@
-import { Avatar, Icon } from "@agent-tools/design-kit";
-import { AgentIcon } from "../../../design/worker-provider";
+import { Icon } from "@agent-tools/design-kit";
+import { profileName } from "../../../db/agent-profiles";
+import { AgentPortrait } from "../../agent-place";
 import { Name } from "../../untrusted";
 import { ReturnsTo } from "./returns-to";
 import styles from "./roster.module.css";
@@ -17,7 +18,7 @@ export function ProfileName({
   name: string;
   profile?: AgentProfile | undefined;
 }) {
-  const alias = profile?.displayName;
+  const alias = profileName(name, profile);
   return alias && alias !== name ? (
     <>
       <Name text={alias} isWhole />{" "}
@@ -32,12 +33,14 @@ export function ProfileName({
 
 export function IdentityMark({
   origin,
+  name,
   picture,
   model,
   owner,
   small,
   decorative,
 }: {
+  name?: string | null | undefined;
   picture?: string | null | undefined;
   origin?: string | undefined;
   model?: string | undefined;
@@ -53,10 +56,15 @@ export function IdentityMark({
     >
       {owner ? (
         <Icon name="user" size={small ? 14 : 18} />
-      ) : picture?.startsWith("data:image/webp;base64,") ? (
-        <Avatar name="Agent" src={picture} size={small ? 24 : 32} square />
       ) : (
-        <AgentIcon origin={origin} model={model} fallback="compass" />
+        <AgentPortrait
+          name={name}
+          picture={picture}
+          origin={origin}
+          model={model}
+          fallback="compass"
+          size={small ? 24 : 32}
+        />
       )}
     </span>
   );
@@ -74,6 +82,7 @@ export function Identity({
       <IdentityMark
         decorative
         origin={agent.returnsTo}
+        name={profileName(agent.name, profile)}
         picture={profile?.picture}
       />
       <div>

@@ -1,3 +1,4 @@
+import type { AgentIdentity } from "../db/agent-profiles";
 import type { AskedBy } from "../db/schema/decisions";
 import type { Notice } from "../notify/notify";
 
@@ -25,9 +26,8 @@ export interface Asked {
 }
 
 /** The agent that asks. It named itself. */
-export interface Asker {
-  readonly name: string;
-  readonly returnsTo: string;
+export interface Asker extends AgentIdentity {
+  readonly agentId?: string;
 }
 
 /** One of the answers that a decision offers, such as one of two suggestions for a paragraph. */

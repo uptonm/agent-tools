@@ -51,6 +51,8 @@ Under **Agent Tools → Agents**, each of these tools starts Off. Each acts only
 | `self_list_tools` | An active agent can inspect its own effective settings for every permissioned tool, even one that's Off. Results distinguish missing connections, missing declared API rights, CLI-only tools and calls that need approval. It reads saved settings without testing services, exposing secrets or calling a listed tool. |
 | `self_request_tool_access` | A named agent can ask you to raise one of its own tool settings. The request tool itself can only be Off or Ask. |
 
+Where Agent Tools shows an agent, it looks up the agent's current display name and picture by its saved ID. This includes old calls, requests and answers. The original sign-in name still works in CLI commands that select a sign-in. A delivered notification and the exact text of what somebody approved are receipts of what was sent or seen at the time.
+
 **An access request is for future calls.** The agent gives an exact tool name, the setting it needs and its reason. It can ask to go from Off to Ask or Allow, or from Ask to Allow where permitted. It cannot request the request tool itself or get around an Ask limit.
 
 Only you can **Grant access** or **Deny** in [Approvals](#from-a-request). The grant applies to that agent and tool until you change or revoke it. Ask still waits for approval on each use. The decision never runs the tool or connects a service. Approval rechecks the requested change, including the API version where applicable. A stale request cannot overwrite your newer choice. See [setup](../setup.md#agents) for image limits, catalog paging and how an agent retrieves your answer.

@@ -84,6 +84,11 @@ function tell(userId: string, { notice, endsAt }: NewDecision, id: string) {
     const path = `/approvals/${id}`;
     return {
       ...notice,
+      agentId:
+        notice.agentId ??
+        (decision.askedBy && "agentId" in decision.askedBy
+          ? decision.askedBy.agentId
+          : undefined),
       reason: notice.reason ?? "approval",
       path,
       ...(endsAt && { endsAt }),

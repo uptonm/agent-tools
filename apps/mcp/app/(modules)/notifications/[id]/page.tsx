@@ -9,7 +9,10 @@ import {
   nearbyNotifications,
   readNotification,
 } from "../../../../db/notifications";
-import { notificationDecisionState } from "../../../../decisions/look";
+import {
+  notificationDecisionSenders,
+  notificationDecisionState,
+} from "../../../../decisions/look";
 import { SidePanel } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { pushKeys } from "../../../../notify/keys";
@@ -139,7 +142,7 @@ export default async function NotificationDetail({
   const keys = pushKeys();
   if (!id || !keys) notFound();
   const [entry, zone, nearby] = await Promise.all([
-    readNotification({ userId, id }),
+    readNotification({ userId, id }, notificationDecisionSenders),
     activityTimeZone(),
     nearbyNotifications(userId, id),
   ]);
@@ -215,7 +218,7 @@ export default async function NotificationDetail({
             )}
             <Untrusted
               whole
-              text={`${entry.from ? `${quoted(entry.from, 40)} ` : ""}${entry.text}`}
+              text={`${entry.sentFrom ? `${quoted(entry.sentFrom, 40)} ` : ""}${entry.text}`}
             />
           </section>
           <DeliveryTrace entry={entry} zone={zone} />

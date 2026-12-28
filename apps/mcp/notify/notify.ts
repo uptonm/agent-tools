@@ -1,4 +1,5 @@
 import { waitUntil } from "@vercel/functions";
+import { agentIdentity } from "../db/agent-profiles";
 import {
   countUnseen,
   listDevices,
@@ -36,6 +37,7 @@ export interface Notice {
   readonly title: string;
   /** Which agent it's from. It named itself, so here its name is put in quotes, before the text. */
   readonly from?: string;
+  readonly agentId?: string | undefined;
   /** Agent Tools' own words too, such as "suggests a change." */
   readonly text: string;
   /** The page that a tap opens. */
@@ -115,8 +117,11 @@ async function sendToAll(
   write: () => Promise<Notice | undefined>,
   keys: PushKeys,
 ): Promise<void> {
-  const notice = await write();
-  if (!notice) return;
+  const pending = await write();
+  if (!pending) return;
+  const agent =
+    pending.agentId && (await agentIdentity(userId, pending.agentId));
+  const notice = agent ? { ...pending, from: agent.name } : pending;
   const { path, isMessage = false } = notice;
   const reasonMuted = (await mutedNotificationReasons(userId)).includes(
     notice.reason,
@@ -146,11 +151,12 @@ async function deliver(
   const id = crypto.randomUUID();
   const key = { userId, id };
   let navigate = notice.path;
-  const { title, from, text, path, context, model } = notice;
+  const { title, from, agentId, text, path, context, model } = notice;
   await note("the notification log entry", async () => {
     await startNotification(key, notice.reason, {
       title,
       from,
+      agentId,
       text,
       path,
       context,

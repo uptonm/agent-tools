@@ -283,7 +283,7 @@ async function Pending({
               )}
               {from && (
                 <p>
-                  <FromAgent name={from.name} place={from.returnsTo} />
+                  <FromAgent {...from} />
                 </p>
               )}
             </div>

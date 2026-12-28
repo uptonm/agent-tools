@@ -237,7 +237,11 @@ export async function Inbox({
             {trail}
           </span>
           <span className={styles.from}>
-            <FromAgent name={each.agentName} place={each.agentReturnsTo} />
+            <FromAgent
+              name={each.agentName}
+              returnsTo={each.agentReturnsTo}
+              picture={each.agentPicture}
+            />
           </span>
         </>
       }

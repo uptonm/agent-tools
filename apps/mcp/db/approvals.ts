@@ -29,9 +29,11 @@ import {
 } from "drizzle-orm";
 import { WORKER_RUN_TOOLS, WORKER_SPEC_TOOLS } from "../queue/tool-names";
 import { settings } from "../server/settings";
+import { displayName, profileJoin } from "./agent-profiles";
 import { db } from "./client";
 import { hasRunWaitingFor } from "./queue";
 import { activity } from "./schema/activity";
+import { agentProfiles } from "./schema/agent-profiles";
 import { agents, pauses, signInPauses } from "./schema/agents";
 import { type ApprovalStatus, approvals } from "./schema/approvals";
 import { runs } from "./schema/queue";
@@ -348,6 +350,7 @@ export interface SavedRequest extends Omit<AskedCall, "input"> {
   /** Nobody can decide about it any more from then on. */
   readonly expiresAt: Date;
   readonly agentName: string;
+  readonly agentPicture: string | null;
   readonly agentReturnsTo: string;
   /** Undefined once it was deleted. */
   readonly input: unknown;
@@ -384,12 +387,14 @@ const withAgent = () =>
       },
       isLongResult,
       revision: sql<string>`${approvals.changedAt}::text`,
-      agentName: agents.name,
+      agentName: displayName,
+      agentPicture: agentProfiles.picture,
       agentReturnsTo: agents.returnsTo,
       logged: { id: activity.id, errorMessage: activity.errorMessage },
     })
     .from(approvals)
     .innerJoin(agents, eq(agents.id, approvals.agentId))
+    .leftJoin(agentProfiles, profileJoin)
     .leftJoin(
       activity,
       and(

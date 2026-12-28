@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { agentIdentities } from "./agent-profiles";
 import { db } from "./client";
 import { agentAccessEvents, agents } from "./schema/agents";
 
@@ -14,19 +15,20 @@ export async function recordAgentAccess(
 
 const actor = alias(agents, "access_actor");
 
-export function listAgentAccess(
+export async function listAgentAccess(
   userId: string,
   agentId?: string,
   permissionsOnly = false,
 ) {
   const events = agentAccessEvents;
-  return db()
+  const rows = await db()
     .select({
       id: events.id,
       kind: events.kind,
       createdAt: events.createdAt,
       agentId: events.agentId,
       name: agents.name,
+      actorId: events.actorAgentId,
       actor: actor.name,
       actorOrigin: actor.returnsTo,
     })
@@ -50,4 +52,18 @@ export function listAgentAccess(
     )
     .orderBy(desc(events.createdAt), desc(events.id))
     .limit(permissionsOnly ? 1 : 5);
+  const identities = await agentIdentities(
+    userId,
+    rows.flatMap(({ agentId, actorId }) => [agentId, actorId]),
+  );
+  return rows.map((row) => {
+    const agent = identities.get(row.agentId);
+    const actor = identities.get(row.actorId ?? "");
+    return {
+      ...row,
+      name: agent?.name ?? row.name,
+      actor: actor?.name ?? row.actor,
+      actorPicture: actor?.picture,
+    };
+  });
 }

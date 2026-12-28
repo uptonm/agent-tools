@@ -11,7 +11,7 @@ import { heardBy } from "../calls/heard";
 import { markOutside, OUTSIDE_NOTICE } from "../calls/outside-text";
 import { withReturnedFile } from "../calls/returned-file";
 import { findShownTool } from "../calls/run-tool";
-import { delegatedAnswer } from "../db/approval-answers";
+import { delegatedAnswer, delegatedIdentity } from "../db/approval-answers";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { APPROVAL_RESULT_TOOL } from "../queue/tool-names";
@@ -155,7 +155,7 @@ async function readAnswer(caller: Caller, input: unknown, viaCli = false) {
     ? await delegatedAnswer(caller.userId, answer.delegatedActivityId)
     : undefined;
   const answeredForOwner = delegated && {
-    by: delegated.agentName,
+    ...delegatedIdentity(delegated),
     at: delegated.answeredAt.toISOString(),
     text: delegated.answer,
     request: originalRequest(delegated.context),

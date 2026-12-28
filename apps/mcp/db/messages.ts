@@ -2,7 +2,9 @@ import { createHmac } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import { and, desc, eq, gt, isNotNull, ne, or, sql } from "drizzle-orm";
 import { settings } from "../server/settings";
+import { agentIdentity, displayName, profileJoin } from "./agent-profiles";
 import { db } from "./client";
+import { agentProfiles } from "./schema/agent-profiles";
 import { agents } from "./schema/agents";
 import { type MessageStatus, messagesToOwner } from "./schema/messages";
 import { openValues, sealValues } from "./sealed-values";
@@ -105,10 +107,7 @@ export const digestOf = (
 
 /** What an agent calls itself. */
 export async function readSender({ userId, agentId }: Sender) {
-  const [agent] = await db()
-    .select({ name: agents.name, returnsTo: agents.returnsTo })
-    .from(agents)
-    .where(and(eq(agents.id, agentId), eq(agents.userId, userId)));
+  const agent = await agentIdentity(userId, agentId);
   if (!agent) throw new ToolError("not_allowed", "There's no such agent.");
   return agent;
 }
@@ -160,6 +159,8 @@ export interface SavedMessage extends Names, MessageWords {
   readonly digest: string;
   readonly status: MessageStatus;
   readonly agentName: string;
+  readonly agentSignInName: string;
+  readonly agentPicture: string | null;
   readonly agentReturnsTo: string;
   readonly isDisconnected: boolean;
 }
@@ -174,12 +175,15 @@ export async function readMessage(
   const [found] = await db()
     .select({
       row: messagesToOwner,
-      agentName: agents.name,
+      agentName: displayName,
+      agentSignInName: agents.name,
+      agentPicture: agentProfiles.picture,
       agentReturnsTo: agents.returnsTo,
       isDisconnected: isNotNull(agents.disconnectedAt).mapWith(Boolean),
     })
     .from(messagesToOwner)
     .innerJoin(agents, eq(agents.id, messagesToOwner.agentId))
+    .leftJoin(agentProfiles, profileJoin)
     .where(one(message));
   if (!found) return undefined;
   const { row, ...agent } = found;
