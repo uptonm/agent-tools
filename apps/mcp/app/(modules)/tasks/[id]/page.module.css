@@ -229,3 +229,41 @@
   color: var(--text-muted);
   margin-top: var(--space-2);
 }
+
+.comments {
+  margin-top: var(--space-24);
+  padding-top: var(--space-16);
+  border-top: var(--hairline) solid var(--border);
+}
+
+.commentThread,
+.commentReplies {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.commentReplies {
+  margin-top: var(--space-16);
+  margin-inline-start: var(--space-8);
+  padding-inline-start: var(--space-12);
+  border-inline-start: var(--hairline) solid var(--border);
+}
+
+.commentByline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+  margin-bottom: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.comments :global(pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,6 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
+import { commentTools } from "./comments";
 import { plansForAgents } from "./overview";
 import { pauseTask } from "./pause-task";
 import { addTask, askToStart, raiseLabels, report } from "./report";
@@ -189,4 +190,5 @@ export const taskTools: readonly Tool[] = [
   reportTool,
   addTaskTool,
   raiseLabelsTool,
+  ...commentTools,
 ];
