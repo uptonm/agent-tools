@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { pageVersion } from "../../../db/freshness";
 import { PageHeader } from "../../../design/page-header";
@@ -58,20 +59,16 @@ async function TaskResults({
     queue,
     readTaskList(userId, { find, queuedIds, after }).catch(() => undefined),
   ]);
-  const ids = await queuedIds;
-  const saved = digest(list);
-  async function checkLinear() {
-    "use server";
-    const owner = await requireOwner();
-    return (
-      digest(await readTaskList(owner, { find, queuedIds: ids, after })) !==
-      saved
-    );
-  }
+  const check = checkLinear.bind(null, {
+    find,
+    after,
+    queuedIds: [...new Set(await queuedIds)],
+    saved: digest(list),
+  });
   return (
     <>
       <PageHeader title="Tasks">
-        <Refresh page="tasks" version={version} checkLinear={checkLinear} />
+        <Refresh page="tasks" version={version} checkLinear={check} />
         <QueueShortcut>
           <QueueSettings overview={shown} press={settingsPress} />
         </QueueShortcut>
@@ -105,8 +102,30 @@ async function lookup(term: string) {
   );
 }
 
+// A bound action still receives client input. Keep the same search and
+// cursor limits as the page, and bound extra lookups by issue ID.
+const cursor = z.string().min(1).max(2048).optional();
+const linearCheck = z.object({
+  find: z.string().max(MAX_TASK_SEARCH),
+  after: z.object({ open: cursor, closed: cursor, search: cursor }),
+  queuedIds: z.array(z.uuid()).max(1000),
+  saved: z.string().length(64),
+});
+
+async function checkLinear(input: unknown) {
+  "use server";
+  const owner = await requireOwner();
+  const { find, after, queuedIds, saved } = linearCheck.parse(input);
+  const list = await readTaskList(owner, { find, queuedIds, after });
+  return digest(list) !== saved;
+}
+
 function digest(value: unknown) {
   return createHash("sha256")
-    .update(JSON.stringify(value ?? null))
+    .update(
+      JSON.stringify(value ?? null, (_, item) =>
+        item instanceof Set ? [...item].sort() : item,
+      ),
+    )
     .digest("hex");
 }
