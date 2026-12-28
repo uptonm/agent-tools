@@ -363,14 +363,27 @@ test("permission gates, credential isolation and rotation during an approved not
     expect(savedForm).toContain("Agent Tools dual auth");
     expect(savedForm).toContain(`Expires ${expiry}`);
     scan(savedForm);
+    const old = await personalVersion(OWNER);
+    if (!old) throw new Error("Missing expiring token");
+    const { observePersonalToken } = await import(
+      "../apps/mcp/db/github-personal"
+    );
+    await observePersonalToken(OWNER, old, "rejected");
+    expect(await connectorState()).toContain("Partially available");
+    fake.personal.omitExpiry = true;
     expect(
       await changePersonalToken(OWNER, await personalVersion(OWNER), values),
     ).toBe(true);
+    await observePersonalToken(OWNER, old, "rejected");
+    expect((await personalMetadata(OWNER))?.observation).toBeUndefined();
     expect(await personalMetadata(OWNER)).toMatchObject({
-      expiry,
+      expiry: null,
       scopes: fake.personal.scopes,
     });
     expect(await form()).toContain("Verified scopes");
+    expect(await form()).toContain("No expiry");
+    scan(await form());
+    expect(await connectorState()).not.toContain("Partially available");
     await discover("allow", "unchecked", "Token saved");
     for (const other of [
       { ...input, Authorization: "fake" },
