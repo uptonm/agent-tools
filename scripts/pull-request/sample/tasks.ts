@@ -344,6 +344,17 @@ export async function addTasks(place: Place) {
     state: "Backlog",
     labels: "Spike,Sensitive",
   });
+  const rootComment = await call("linear_comment_on_issue", {
+    issue: names[2],
+    body: "The **release checklist** is ready for review. Please check the links on a phone.",
+  });
+  const [, replyTo] = rootComment.match(/"id": ?"([^"]+)"/) ?? [];
+  if (!replyTo) throw new Error("The sample comment wasn't made.");
+  await call("linear_comment_on_issue", {
+    issue: names[2],
+    replyTo,
+    body: "The **download link** opens on a phone.\n\n```text\nrelease-checklist-with-a-long-artifact-name-that-must-fit-on-a-phone-and-should-wrap-cleanly-at-any-screen-width\n```",
+  });
   // The last one comes after the first.
   await call("linear_link_issues", {
     ...{ issue: names[0], relation: "blocks", relatedIssue: names.at(-1) },

@@ -167,7 +167,7 @@ export const makeComment = (
   issueUrl: string,
   fields: Partial<Comment> & { body: string },
 ): Comment => {
-  const commentId = newId();
+  const commentId = fields.id ?? newId();
   return {
     id: commentId,
     url: `${issueUrl}#comment-${commentId}`,

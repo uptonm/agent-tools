@@ -357,8 +357,9 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
     change(issue, input);
     return { issueUpdate: { success: true, issue } };
   },
+  TaskCommentIssue: ({ id }) => ({ issue: find("Issue", issues, id) }),
   CreateComment: ({ input }) => {
-    const { issueId = "", body = "", parentId } = input;
+    const { id: commentId, issueId = "", body = "", parentId } = input;
     const issue = issues.find(({ id, identifier }) =>
       [id, identifier].includes(issueId),
     );
@@ -369,7 +370,11 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
     if (parent === undefined) throw new Refusal("comment not found");
     // Linear wants the comment at the top of the thread.
     if (parent?.parent) throw new Refusal("Parent comment is a reply");
-    const comment = makeComment(issue.url, { body, parent });
+    const comment = makeComment(issue.url, {
+      body,
+      parent,
+      ...(commentId && { id: commentId }),
+    });
     issue.comments.nodes.push(comment);
     return { commentCreate: { success: true, comment: { ...comment, issue } } };
   },
@@ -386,7 +391,7 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
   UpdateComment: ({ id, input }) => {
     const found = allComments().find(({ comment }) => comment.id === id);
     if (!found) throw new Refusal("Entity not found: Comment");
-    Object.assign(found.comment, input);
+    Object.assign(found.comment, input, { editedAt: new Date().toISOString() });
     return { commentUpdate: { success: true, comment: found.comment } };
   },
   Labels: (variables) => ({

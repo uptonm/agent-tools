@@ -40,7 +40,11 @@ import {
   WORKER_RULES,
 } from "../apps/mcp/queue/text";
 import {
+  ADD_COMMENT,
   APPROVAL_RESULT_TOOL,
+  EDIT_COMMENT,
+  LIST_COMMENTS,
+  TASK_COMMENT_TOOLS,
   WORKER_RUN_TOOLS,
   WORKER_SPEC_TOOLS,
 } from "../apps/mcp/queue/tool-names";
@@ -68,6 +72,7 @@ import { FAKE_KEY } from "./fake-linear";
 import {
   issues,
   labels,
+  makeComment,
   makeIssue,
   people,
   projects,
@@ -472,6 +477,7 @@ async function asMuse(tool: string, input: object = {}) {
   // A read takes no confirm.
   const isRead =
     tool === LIST ||
+    tool === LIST_COMMENTS ||
     tool.startsWith("approvals_") ||
     WORKER_SPEC_TOOLS.includes(tool);
   const confirm = isRead ? {} : YES;
@@ -515,6 +521,7 @@ async function machineSignIn() {
     async call(tool: string, input: object): Promise<ToolResult> {
       const hasNoConfirm =
         ["call_tool", "find_tools", ANSWER_TOOL.name].includes(tool) ||
+        tool === LIST_COMMENTS ||
         WORKER_SPEC_TOOLS.includes(tool);
       const request = new Request(`http://localhost/api/tools/${tool}`, {
         method: "POST",
@@ -635,6 +642,7 @@ test("the queue's tools never answer an owner decision", () => {
     REPORT,
     ADD,
     RAISE,
+    ...TASK_COMMENT_TOOLS,
   ]);
   expect(tools.find(({ name }) => name === RAISE)?.description).toContain(
     "Keep working unless the answer says to stop for a new builder.",
@@ -670,9 +678,188 @@ test("whichever file of the queue loads first, in a process of its own, the list
       return [file, (await child.exited) === 0 ? stdout.trim() : stderr.trim()];
     }),
   );
-  const all = [LIST, ASK, PAUSE, REPORT, ADD, RAISE, true].join();
+  const all = [
+    LIST,
+    ASK,
+    PAUSE,
+    REPORT,
+    ADD,
+    RAISE,
+    ...TASK_COMMENT_TOOLS,
+    true,
+  ].join();
   expect(loaded).toEqual(first.map((file) => [file, all]));
 }, 60_000);
+
+test("task comments round-trip through Linear, tools and the task thread", async () => {
+  const task = issue("Prepare the release");
+  const other = issue("Review another release");
+  const native = makeComment(task.url, {
+    body: "A **native Linear comment**.",
+  });
+  task.comments.nodes.push(native);
+  const target = { task: task.identifier };
+  const post = {
+    ...target,
+    body: "A reply from **Agent Tools**.",
+    replyTo: native.id,
+  };
+  expect(errorOf(await asMuse(ADD_COMMENT, post))).toBe("not_allowed");
+  expect(errorOf(await asMuse(LIST_COMMENTS, target))).toBe("not_allowed");
+  await app.changePermissions(
+    OWNER,
+    muse,
+    { tool: ADD_COMMENT, setting: "allow" },
+    { tool: LIST_COMMENTS, setting: "allow" },
+    {
+      tool: EDIT_COMMENT,
+      setting: "allow",
+    },
+  );
+  const agent = await app.findAgent(OWNER, muse);
+  if (!agent) throw new Error("Missing agent");
+  expect(errorOf(await app.callTool(agent, "mcp", ADD_COMMENT, post))).toBe(
+    "confirmation_required",
+  );
+  expect(
+    errorOf(await asMuse(ADD_COMMENT, { ...post, task: other.identifier })),
+  ).toBe("not_found");
+  const { comment } = ok(await asMuse(ADD_COMMENT, post)) as {
+    comment: { id: string };
+  };
+  expect(task.comments.nodes).toHaveLength(2);
+  expect(task.comments.nodes[1]).toMatchObject({
+    ...comment,
+    body: expect.stringContaining("Muse · on behalf of the owner"),
+    parent: { id: native.id },
+  });
+  const listing = ok(await asMuse(LIST_COMMENTS, target)) as {
+    comments: { id: string; version: string; body: string }[];
+  };
+  expect(listing.comments).toContainEqual(
+    expect.objectContaining({ id: native.id, body: native.body }),
+  );
+  const reply = listing.comments.find(({ id }) => id === comment.id);
+  expect(reply).toMatchObject({
+    body: post.body,
+    attribution: { agentId: muse },
+  });
+
+  const { TaskComments } = await import(
+    "../apps/mcp/app/(modules)/tasks/[id]/task-comments"
+  );
+  const thread = await TaskComments({ userId: OWNER, issue: task.id });
+  const html = renderToStaticMarkup(thread);
+  expect(html).toContain("<strong>native Linear comment</strong>");
+  expect(html).toContain("<strong>Agent Tools</strong>");
+  expect(html).toContain("On behalf of the owner");
+
+  const edit = {
+    ...target,
+    comment: comment.id,
+    version: reply?.version,
+    body: "Updated reply",
+  };
+  const copied = makeComment(task.url, {
+    body: task.comments.nodes[1]?.body ?? "",
+  });
+  task.comments.nodes.push(copied);
+  expect(
+    errorOf(await asMuse(EDIT_COMMENT, { ...edit, comment: copied.id })),
+  ).toBe("not_allowed");
+  ok(await asMuse(EDIT_COMMENT, edit));
+  expect(task.comments.nodes[1]?.body).toEndWith("Updated reply");
+  expect(errorOf(await asMuse(EDIT_COMMENT, edit))).toBe("invalid_input");
+});
+
+test("worker comments require the caller's own run and stay on its task", async () => {
+  const first = issue("Build the first release");
+  const second = issue("Build the second release");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(first);
+  const otherRun = await runOf(second);
+  const { call, agentId } = await unnamed();
+  await app.claimRun(OWNER, run.id, agentId, true);
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    { tool: ADD_COMMENT, setting: "allow" },
+    { tool: LIST_COMMENTS, setting: "allow" },
+  );
+  const post = { task: first.identifier, run: run.id, body: "Worker update" };
+  expect(
+    errorOf(await call(ADD_COMMENT, { ...post, task: second.identifier })),
+  ).toBe("not_allowed");
+  expect(
+    errorOf(
+      await call(ADD_COMMENT, {
+        ...post,
+        task: second.identifier,
+        run: otherRun.id,
+      }),
+    ),
+  ).toBe("not_allowed");
+  expect(errorOf(await call(ADD_COMMENT, { ...post, run: undefined }))).toBe(
+    "not_allowed",
+  );
+  expect(second.comments.nodes).toEqual([]);
+  expect(first.comments.nodes).toEqual([]);
+  ok(await call(ADD_COMMENT, post));
+  expect(first.comments.nodes[0]?.body).toContain("queue worker");
+  expect(first.comments.nodes[0]?.body).not.toContain(run.id);
+  const listing = ok(
+    await call(LIST_COMMENTS, { task: first.id, run: run.id }),
+  );
+  expect(JSON.stringify(listing)).not.toContain(run.id);
+  expect(listing).toMatchObject({
+    comments: [{ body: post.body, attribution: { agentId, role: "worker" } }],
+  });
+});
+
+test("posting a comment on Ask waits for approval of the exact Markdown", async () => {
+  const task = issue("Prepare a release note");
+  await app.changePermissions(OWNER, muse, {
+    tool: ADD_COMMENT,
+    setting: "ask",
+  });
+  const body = "The **release note** is ready.";
+  const result = await asMuse(ADD_COMMENT, { task: task.identifier, body });
+  expect(errorOf(result)).toBe("approval_required");
+  expect(task.comments.nodes).toEqual([]);
+  const [, request = ""] =
+    (result.ok ? "" : result.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.preview).toContain(body);
+  expect(await approveIt(request)).toBe("done");
+  expect(task.comments.nodes).toHaveLength(1);
+  expect(task.comments.nodes[0]?.body).toEndWith(body);
+});
+
+test("comment Reads on Ask release only the approved snapshot", async () => {
+  const task = issue("Review the rollout");
+  const native = makeComment(task.url, {
+    body: "The exact comment to review.",
+  });
+  task.comments.nodes.push(native);
+  await app.changePermissions(OWNER, muse, {
+    tool: LIST_COMMENTS,
+    setting: "ask",
+  });
+  const result = await asMuse(LIST_COMMENTS, { task: task.identifier });
+  expect(errorOf(result)).toBe("approval_required");
+  expect(JSON.stringify(result)).not.toContain(native.body);
+  const [, request = ""] =
+    (result.ok ? "" : result.error.message).match(/request "([^"]+)"/) ?? [];
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  expect(shown?.preview).toContain(native.body);
+  native.body = "A different comment appeared.";
+  expect(await app.requests.approve(OWNER, request, shown?.seen ?? "")).toEqual(
+    { status: "changed" },
+  );
+  expect(await approveIt(request)).toBe("done");
+});
 
 test("nothing starts without the owner's yes", async () => {
   const task = issue("Fix the gate");

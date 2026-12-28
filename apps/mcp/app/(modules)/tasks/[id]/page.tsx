@@ -36,6 +36,7 @@ import {
 import { pressNow, stopFromTask } from "./actions";
 import styles from "./page.module.css";
 import { taskApprovals } from "./task-approvals";
+import { TaskComments } from "./task-comments";
 import { TaskText } from "./task-text";
 
 export const metadata = { title: "Task" };
@@ -491,6 +492,7 @@ export default async function TaskPage({
               </ul>
             </section>
           )}
+          <TaskComments userId={userId} issue={task.id} />
         </article>
         <SidePanel title="Details">
           <div className={styles.rail}>

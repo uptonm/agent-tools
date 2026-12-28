@@ -51,7 +51,11 @@ function inPlainSight(value: unknown): unknown {
  * that hands out words that they have approved nowhere.
  */
 const answerToShow = ({ toolbox, tool }: FoundTool) =>
-  isOwn(toolbox) && tool.effect === "read" ? toolbox.answerToShow : undefined;
+  isOwn(toolbox) &&
+  tool.effect === "read" &&
+  (toolbox.showsAnswerFor?.(tool.name) ?? true)
+    ? toolbox.answerToShow
+    : undefined;
 
 /**
  * Whether describing the call looks up what its agent may only have after the
@@ -82,6 +86,8 @@ export async function describeCall(
     const about = {
       userId: caller.userId,
       agentId: caller.kind === "agent" ? caller.agentId : undefined,
+      ...(caller.kind === "agent" &&
+        caller.machine && { onMachine: true as const }),
       request,
       depth,
     };
