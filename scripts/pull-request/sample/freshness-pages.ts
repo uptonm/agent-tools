@@ -150,21 +150,21 @@ export async function checkPages(
       measure(
         widths,
         ["/machines"],
-        "Machine name",
+        "Machine capacity",
         () =>
           database.query(
-            "update queue_machines set name = 'Synthetic live server' where is_primary",
+            "update queue_machines set capacity = 8 where name = 'Build workstation'",
           ),
         (page) =>
           page
-            .getByText("Synthetic live server", { exact: true })
+            .getByText("7 free of 8", { exact: true })
             .filter({ visible: true })
             .first()
             .waitFor(),
         2000,
         (page) =>
           page
-            .getByText("workshop", { exact: true })
+            .getByText("3 free of 4", { exact: true })
             .filter({ visible: true })
             .first()
             .waitFor(),

@@ -368,6 +368,6 @@ export async function look(
     changed,
     closed,
     hasNews,
-    ...(complete && { checkedAt: startedAt }),
+    ...(isLive && complete && { checkedAt: startedAt }),
   };
 }

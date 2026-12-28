@@ -27,6 +27,7 @@ interface View {
   version: string;
   startedAt?: number;
   source?: string;
+  checkGitHub?: () => Promise<number | undefined>;
   checkLinear?: () => Promise<boolean>;
 }
 
@@ -46,12 +47,13 @@ export function PageVersion({
   startedAt,
   source,
   checkLinear,
+  checkGitHub,
 }: View) {
   const show = useContext(Live)?.show;
   useEffect(() => {
-    show?.({ page, version, startedAt, source, checkLinear });
+    show?.({ page, version, startedAt, source, checkLinear, checkGitHub });
     return () => show?.(undefined);
-  }, [show, page, version, startedAt, source, checkLinear]);
+  }, [show, page, version, startedAt, source, checkLinear, checkGitHub]);
   return null;
 }
 
@@ -160,6 +162,8 @@ export function useFreshness() {
     let linearChecked = last;
     let linearDue = last + SOURCE_MS;
     let checking = false;
+    let githubDue = last + SOURCE_MS;
+    let checkingGitHub = false;
     let linearChanged = false;
     let manual = false;
     let changed = false;
@@ -273,6 +277,42 @@ export function useFreshness() {
       }
     }
 
+    async function github(view: View | undefined, immediate = false) {
+      if (
+        !view?.checkGitHub ||
+        checkingGitHub ||
+        (!immediate && performance.now() < githubDue)
+      )
+        return;
+      checkingGitHub = true;
+      githubDue = performance.now() + SOURCE_MS;
+      const timeout = setTimeout(() => {
+        if (!stopped && !document.hidden && current.current?.page === "specs")
+          setExpiredSource("GitHub");
+      }, TIMEOUT_MS);
+      try {
+        const at = await view.checkGitHub();
+        if (
+          !stopped &&
+          !document.hidden &&
+          current.current?.page === "specs" &&
+          at !== undefined
+        ) {
+          if (verified.current?.path !== path || verified.current.at < at) {
+            verified.current = { source: "GitHub", at, path };
+          }
+          setExpiredSource(undefined);
+          void poll();
+        }
+      } catch {
+        if (!stopped && !document.hidden && current.current?.page === "specs")
+          setExpiredSource("GitHub");
+      } finally {
+        clearTimeout(timeout);
+        checkingGitHub = false;
+      }
+    }
+
     function sourceDue(view: View | undefined, now: number) {
       if (view?.source && view.startedAt !== undefined) {
         if (!serverTime) return false;
@@ -296,9 +336,7 @@ export function useFreshness() {
           displayedAge = now - (verifiedAt ?? firstSourceAt);
         }
         setExpiredSource(displayedAge >= STALE_MS ? view.source : undefined);
-        if (view.source === "GitHub" && displayedAge >= SOURCE_MS) {
-          return triedSource === undefined || now - triedAt >= TIMEOUT_MS;
-        }
+        if (view.checkGitHub) return false;
         if (
           age >= SOURCE_MS &&
           (triedSource !== view || now - triedAt >= SOURCE_MS)
@@ -364,7 +402,10 @@ export function useFreshness() {
           triedAt = last;
         }
         apply();
-        if (!rendering.current && shown) void linear(view);
+        if (shown) {
+          void github(view);
+          if (!rendering.current) void linear(view);
+        }
       } catch {
         if (!stopped && !document.hidden) {
           setProblem(true);
@@ -402,6 +443,7 @@ export function useFreshness() {
       if (rendering.current || document.hidden) return;
       manual = true;
       setRequested(true);
+      void github(current.current, true);
       if (!flight) void poll();
     };
     setHeld(undefined);

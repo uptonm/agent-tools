@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { requireOwner } from "../../auth/clerk";
 import { PageVersion } from "../../frame/freshness";
 
+import { checkGitHub } from "./specs/check-source";
 import { type PageName, visibleVersion } from "./version";
 
 /** Capture a version before reading the page, so a concurrent write is seen on
@@ -18,7 +19,10 @@ async function renderLivePage<Props extends unknown[]>(
   return (
     <>
       {await render(...props)}
-      <PageVersion {...{ page, version, startedAt, source }} />
+      <PageVersion
+        {...{ page, version, startedAt, source }}
+        checkGitHub={page === "specs" ? checkGitHub : undefined}
+      />
     </>
   );
 }
