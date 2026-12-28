@@ -1,5 +1,6 @@
 import {
   type GitHubCredential,
+  githubNotificationRefusals,
   NEEDS_GITHUB_PAT,
   REPLACE_GITHUB_PAT,
   type Tool,
@@ -18,17 +19,11 @@ export function personalCredential(
       state: "blocked",
       reason: `The saved token expired. ${REPLACE_GITHUB_PAT}`,
     };
-  if (saved.observation === "rejected")
+  if (saved.observation && saved.observation !== "accepted")
     return {
       route,
       state: "blocked",
-      reason: `GitHub rejected the token (HTTP 401). ${REPLACE_GITHUB_PAT}`,
-    };
-  if (saved.observation === "missing_scope")
-    return {
-      route,
-      state: "blocked",
-      reason: `GitHub reported that the token lacks the notifications scope. ${REPLACE_GITHUB_PAT}`,
+      reason: githubNotificationRefusals[saved.observation].reason,
     };
   return saved.observation === "accepted"
     ? {
@@ -45,7 +40,9 @@ export function personalCredential(
       };
 }
 
-export async function notificationsCredential(userId: string) {
+export async function notificationsCredential(
+  userId: string,
+): Promise<GitHubCredential> {
   const credential = personalCredential(await personalMetadata(userId));
   if (
     credential.state !== "blocked" &&
@@ -55,7 +52,7 @@ export async function notificationsCredential(userId: string) {
       ...credential,
       state: "blocked",
       reason:
-        "No repository is switched on. Open Connectors → GitHub → Repositories and switch on a repository to read its notifications.",
+        "No repository is switched on. Open Connectors → GitHub → Repos and switch on a repository to read its notifications.",
     };
   return credential;
 }

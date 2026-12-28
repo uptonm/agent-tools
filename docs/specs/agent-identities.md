@@ -41,6 +41,8 @@ The site can show a page's title and loading state while the server gets its dat
 - **After sign-in**, open the service under Agents or the agent under Connectors. Both show the same effective settings. On an agent’s page, opening one service closes the previous one, including during search. Choose Off, Ask or Allow on one tool to save immediately. **Reset** restores its inherited setting. Neither editor changes a whole column or group in one press.
 - **Effective access** counts tools on Allow, Ask and Off. Smaller bars give the same breakdown for each service and category. An all-Off section opens like any other. Search reveals matching tools across the catalog, including tools that are off.
 
+GitHub tool listings show the agent’s effective access and the credential state separately. GitHub App tools use the installation. The repository notifications read uses an optional classic personal access token on repositories switched on in Agent Tools. Saving the token leaves the agent’s settings as they were. A saved token stays unchecked until the read succeeds, and a refusal shows what GitHub or Agent Tools blocked. Connectors shows partial availability when the installation works and the notifications route is blocked or unchecked.
+
 ### An agent's own profile and access
 
 Under **Agent Tools → Agents**, each of these tools starts Off. Each acts only for the signed-in agent. An owner's machine sign-in cannot use them.

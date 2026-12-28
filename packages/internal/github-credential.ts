@@ -18,5 +18,50 @@ export const githubTokenObservation = z.enum([
   "accepted",
   "rejected",
   "missing_scope",
+  "target_missing",
+  "forbidden",
+  "sso",
+  "rate_limit_403",
+  "rate_limit_429",
 ]);
 export type GitHubTokenObservation = z.output<typeof githubTokenObservation>;
+
+/** Fixed messages for credential-relevant outcomes. Never save GitHub bodies or headers. */
+export const githubNotificationRefusals = {
+  rejected: {
+    code: "unauthorized",
+    reason: `GitHub rejected the token (HTTP 401). ${REPLACE_GITHUB_PAT}`,
+  },
+  missing_scope: {
+    code: "unauthorized",
+    reason: `GitHub reported that the token lacks the notifications scope (HTTP 403). ${REPLACE_GITHUB_PAT}`,
+  },
+  target_missing: {
+    code: "not_found",
+    reason:
+      "GitHub could not find the repository for this token (HTTP 404). Check the repository name and whether the account that created the token can open it on GitHub.",
+  },
+  forbidden: {
+    code: "not_allowed",
+    reason:
+      "GitHub refused the notifications read (HTTP 403). Check the token’s notifications scope, the token owner’s access to this repository, and whether the organization allows classic tokens.",
+  },
+  sso: {
+    code: "not_allowed",
+    reason:
+      "GitHub requested organization SSO authorization for the notifications read (HTTP 403). Check Configure SSO for this token in GitHub Settings → Developer settings → Personal access tokens → Tokens (classic).",
+  },
+  rate_limit_403: {
+    code: "rate_limited",
+    reason:
+      "GitHub rate-limited the notifications read (HTTP 403). Wait for the GitHub rate limit to reset, then try again.",
+  },
+  rate_limit_429: {
+    code: "rate_limited",
+    reason:
+      "GitHub rate-limited the notifications read (HTTP 429). Wait for the GitHub rate limit to reset, then try again.",
+  },
+} as const satisfies Record<
+  Exclude<GitHubTokenObservation, "accepted">,
+  { code: string; reason: string }
+>;

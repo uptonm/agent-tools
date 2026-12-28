@@ -75,6 +75,7 @@ export {
 export {
   type GitHubCredential,
   type GitHubTokenObservation,
+  githubNotificationRefusals,
   githubTokenObservation,
   NEEDS_GITHUB_PAT,
   REPLACE_GITHUB_PAT,

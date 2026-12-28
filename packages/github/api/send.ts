@@ -1,5 +1,5 @@
 import {
-  REPLACE_GITHUB_PAT,
+  githubNotificationRefusals,
   readFields,
   type ToolContext,
   ToolError,
@@ -107,6 +107,24 @@ const rateLimited = (response: Response) =>
   (response.status === 403 &&
     (response.headers.get("x-ratelimit-remaining") === "0" ||
       response.headers.has("retry-after")));
+
+function notificationsRefusal(
+  response: Response,
+): keyof typeof githubNotificationRefusals | undefined {
+  if (rateLimited(response))
+    return response.status === 429 ? "rate_limit_429" : "rate_limit_403";
+  if (response.status === 401) return "rejected";
+  if (response.status === 404) return "target_missing";
+  if (response.status !== 403) return;
+  if (response.headers.has("x-github-sso")) return "sso";
+  const scopes = response.headers.get("x-oauth-scopes");
+  if (
+    scopes !== null &&
+    !scopes.split(",").some((scope) => scope.trim() === "notifications")
+  )
+    return "missing_scope";
+  return "forbidden";
+}
 
 const unconfirmedChange = () =>
   new ToolError(
@@ -251,49 +269,15 @@ async function dispatch(
     });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      const http = `HTTP ${response.status}`;
-      if (rateLimited(response))
-        throw new ToolError(
-          "rate_limited",
-          `GitHub rate-limited the notifications read (${http}). Wait for the GitHub rate limit to reset, then try again.`,
-        );
-      if (response.status === 401) {
-        await context.observeGitHubNotifications?.("rejected");
-        throw new ToolError(
-          "unauthorized",
-          `GitHub rejected the token (${http}). ${REPLACE_GITHUB_PAT}`,
-        );
+      const refusal = notificationsRefusal(response);
+      if (refusal) {
+        await context.observeGitHubNotifications?.(refusal);
+        const { code, reason } = githubNotificationRefusals[refusal];
+        throw new ToolError(code, reason);
       }
-      if (response.headers.has("x-github-sso"))
-        throw new ToolError(
-          "not_allowed",
-          `GitHub requested organization SSO authorization (${http}). Check Configure SSO for this token in GitHub Settings → Developer settings → Personal access tokens → Tokens (classic).`,
-        );
-      const scopes = response.headers.get("x-oauth-scopes");
-      if (
-        response.status === 403 &&
-        scopes !== null &&
-        !scopes.split(",").some((scope) => scope.trim() === "notifications")
-      ) {
-        await context.observeGitHubNotifications?.("missing_scope");
-        throw new ToolError(
-          "unauthorized",
-          `GitHub reported that the token lacks the notifications scope (${http}). ${REPLACE_GITHUB_PAT}`,
-        );
-      }
-      if (response.status === 404)
-        throw new ToolError(
-          "not_found",
-          `GitHub could not find the repository for this token (${http}). Check the repository name and whether the account that created the token can open it on GitHub.`,
-        );
-      if (response.status === 403)
-        throw new ToolError(
-          "not_allowed",
-          `GitHub refused the notifications read (${http}). Check the token’s notifications scope, the token owner’s access to this repository, and whether the organization allows classic tokens.`,
-        );
       throw new ToolError(
         "upstream",
-        `GitHub did not return notifications (${http}). Check GitHub Status and try the read again on a switched-on repository.`,
+        `GitHub did not return notifications (HTTP ${response.status}). Check GitHub Status and try the read again on a switched-on repository.`,
       );
     }
     await context.observeGitHubNotifications?.("accepted");

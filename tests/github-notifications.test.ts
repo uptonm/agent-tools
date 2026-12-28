@@ -1,4 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { github } from "@agent-tools/github";
 import { foundToolsSchema, type ToolContext } from "@agent-tools/internal";
 import type { ApiCall } from "@agent-tools/internal/api";
@@ -7,6 +10,7 @@ import { loadApi } from "../apps/mcp/access/api-catalog";
 import { bindSend, send } from "../packages/github/api/send";
 import { createAppClient } from "../packages/github/client";
 import { startInProcess } from "./app-in-process";
+import { buildCli } from "./cli-binary";
 import { addAgent, requestIn } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
@@ -324,8 +328,9 @@ test("permission gates, credential isolation and rotation during an approved not
           `https://api.github.com /repos/${REPO}/${tool === notifications ? "notifications GET manual personal" : "languages GET manual app"}`,
         ]);
       }
+      if (status === 401) await discover("allow", "blocked", "Replace token");
     }
-    await discover("allow", "blocked", "Replace token");
+    await discover("allow", "blocked", "HTTP 403");
     expect(await connectorState()).toContain("Partially available");
 
     for (const [http, headers, code, reason] of [
@@ -360,6 +365,80 @@ test("permission gates, credential isolation and rotation during an approved not
     scan(await call());
     expect(sends.splice(0)).toHaveLength(1);
     await discover("allow", "usable", "GitHub accepted");
+    const mcp = await connectAs(await findCaller());
+    try {
+      const reply = await mcp.callTool({
+        name: "call_tool",
+        arguments: {
+          name: notifications.name,
+          input,
+        },
+      });
+      expect(reply.isError).toBeFalsy();
+      expect(JSON.stringify(reply)).toContain("Thread");
+      scan(reply);
+      expect(sends.splice(0)).toHaveLength(1);
+    } finally {
+      await mcp.close();
+    }
+
+    const folder = await mkdtemp(join(tmpdir(), "github-notifications-cli-"));
+    const site = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const name = new URL(request.url).pathname.split("/").at(-1);
+        if (name !== "find_tools" && name !== "call_tool")
+          return new Response(null, { status: 404 });
+        return Response.json(
+          await dispatchTool(
+            await findCaller(),
+            "cli",
+            name,
+            await request.json(),
+          ),
+        );
+      },
+    });
+    try {
+      const config = join(folder, ".config", "agent-tools");
+      await mkdir(config, { recursive: true });
+      await Bun.write(
+        join(config, "login.json"),
+        JSON.stringify({
+          app: site.url.origin,
+          token: "atm_test_github_discovery",
+        }),
+      );
+      const cli = join(folder, "agent-tools");
+      await buildCli(cli);
+      for (const [args, expected] of [
+        [["find-tools", notifications.name], "GitHub accepted"],
+        [
+          ["call-tool", notifications.name, "--input", JSON.stringify(input)],
+          "Thread",
+        ],
+      ] as const) {
+        const command = Bun.spawn([cli, ...args], {
+          cwd: folder,
+          env: { HOME: folder },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [out, err, code] = await Promise.all([
+          new Response(command.stdout).text(),
+          new Response(command.stderr).text(),
+          command.exited,
+        ]);
+        expect(code).toBe(0);
+        expect(out).toContain(expected);
+        scan([out, err]);
+      }
+      expect(sends.splice(0)).toHaveLength(1);
+    } finally {
+      await site.stop(true);
+      await rm(folder, { recursive: true, force: true });
+    }
 
     await changePermissions(OWNER, agentId, {
       tool: stargazers.name,
