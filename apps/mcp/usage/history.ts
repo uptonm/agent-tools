@@ -5,8 +5,8 @@ import {
   type UsageHistory,
   usageHistoryResult,
 } from "@agent-tools/t3-code/usage-history";
-import { settingsOf } from "../../../connect/saved";
-import { runOnHomeBox } from "../../../home-box/call";
+import { settingsOf } from "../connect/saved";
+import { runOnHomeBox } from "../home-box/call";
 
 export type PageUsageHistory =
   | UsageHistory
@@ -19,7 +19,7 @@ export type PageUsageHistory =
         | "home-connection-needs-update";
     };
 
-/** The Usage page reads this on the server. It isn't a CLI or MCP tool. */
+/** The cached, projected history used by the Usage page and tool. */
 export async function readPageUsageHistory(
   userId: string,
   days: UsageDays,
@@ -33,7 +33,12 @@ export async function readPageUsageHistory(
       { name: "T3 Code usage history", isRead: true },
     );
     const parsed = usageHistoryResult.safeParse(report);
-    if (parsed.success) return parsed.data;
+    if (
+      parsed.success &&
+      (parsed.data.status === "unavailable" ||
+        parsed.data.snapshot.days === days)
+    )
+      return parsed.data;
   } catch (error) {
     if (error instanceof ToolError) {
       if (error.code === "home_box_outdated") {

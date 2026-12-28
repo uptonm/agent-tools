@@ -1,6 +1,4 @@
 import { headers } from "next/headers";
-import { delegatedActivity } from "../../../db/approval-answers";
-import type { Call } from "./ledger";
 
 export async function activityTimeZone() {
   const timeZone = (await headers()).get("x-vercel-ip-timezone") ?? "UTC";
@@ -11,11 +9,3 @@ export async function activityTimeZone() {
     return "UTC";
   }
 }
-
-export const answersFor = (userId: string, calls: Call[]) =>
-  delegatedActivity(
-    userId,
-    calls.flatMap(({ id, delegatedActivityId }) =>
-      delegatedActivityId ? [id, delegatedActivityId] : [id],
-    ),
-  );

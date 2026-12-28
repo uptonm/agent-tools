@@ -4,8 +4,8 @@ import {
   groupDay,
   totalsOf,
   viewCounts,
-} from "../apps/mcp/app/(modules)/activity/ledger";
-import { views } from "../apps/mcp/app/(modules)/activity/selection";
+} from "../apps/mcp/activity/ledger";
+import { views } from "../apps/mcp/activity/selection";
 
 let made = 0;
 function entry(

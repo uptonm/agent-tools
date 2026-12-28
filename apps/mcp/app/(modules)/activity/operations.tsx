@@ -1,38 +1,30 @@
 import { EmptyState } from "@agent-tools/design-kit";
+import {
+  breakdown,
+  type Entry,
+  matchesView,
+  totalsOf,
+  viewCounts,
+} from "../../../activity/ledger";
+import { readChosen, views } from "../../../activity/selection";
+import { ACTIVITY_WINDOW, activityWindow } from "../../../activity/window";
 import { requireOwner } from "../../../auth/clerk";
-import { listCalls } from "../../../db/activity";
 import { drainActivity, progressOf } from "../../../db/drains";
 import { SidePanel } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
 import { shortDayOf } from "../../../server/time";
 import { spelledOut } from "../../../texts/hidden";
-import { toolboxes } from "../../../toolboxes";
 import { Name } from "../../untrusted";
 import { SearchShortcut } from "../guided-search";
 import { DrainReport } from "../machines/drain-report";
 import { Filter } from "./filter";
-import {
-  breakdown,
-  type Entry,
-  ledgerOf,
-  matchesView,
-  searchEntries,
-  totalsOf,
-  viewCounts,
-} from "./ledger";
 import { approvalWords, Ledger, Rail, Summary } from "./ledger-view";
-import { activityTimeZone, answersFor } from "./load";
+import { activityTimeZone } from "./load";
 import styles from "./page.module.css";
 import { activityUpdates, RecordedUpdates } from "./recorded-updates";
-import { readChosen, views } from "./selection";
 
 const SOURCE = { cli: "over the CLI", mcp: "over MCP" };
-
-const READS = toolboxes
-  .flatMap(({ tools }) => tools)
-  .filter(({ effect }) => effect === "read")
-  .map(({ name }) => name);
 
 function options(
   entries: Entry[],
@@ -78,28 +70,13 @@ export async function Operations({
       connector ||
       (view && view !== "all"),
   );
-  const [calls, drains, updates, timeZone] = await Promise.all([
-    listCalls(userId, { via, notOf: show && READS }),
-    via || notVia ? [] : drainActivity(userId),
-    wasFiltered ? [] : activityUpdates(userId),
-    activityTimeZone(),
-  ]);
-  const now = Date.now();
-  const entries = await ledgerOf(calls, await answersFor(userId, calls), now);
-  const searchable =
-    show === "changes"
-      ? entries.filter(({ read, outcome }) => !read && outcome !== "preview")
-      : entries;
-  const searched = searchEntries(searchable, q).filter(
-    (entry) => !notVia || entry.call.via !== notVia,
-  );
-  const filtered = searched.filter(
-    (entry) =>
-      (!actor || actor === entry.actor) &&
-      (!connector || connector === entry.connector) &&
-      entry.actor !== notActor &&
-      entry.connector !== notConnector,
-  );
+  const [{ now, searched, filtered, windowSize }, drains, updates, timeZone] =
+    await Promise.all([
+      activityWindow(userId, chosen),
+      via || notVia ? [] : drainActivity(userId),
+      wasFiltered ? [] : activityUpdates(userId),
+      activityTimeZone(),
+    ]);
   const matching = filtered.filter((entry) => matchesView(entry, view));
   const totals = totalsOf(matching);
   const counts = viewCounts(filtered);
@@ -184,9 +161,10 @@ export async function Operations({
                 : "What agents and machines do with your tools is listed here."}
             </EmptyState>
           )}
-          {calls.length > 0 && (
+          {windowSize > 0 && (
             <p className={styles.note}>
-              The last 100 {show ?? "calls"}. Calls are kept for 30 days.
+              The last {ACTIVITY_WINDOW} {show ?? "calls"}. Calls are kept for
+              30 days.
             </p>
           )}
         </section>

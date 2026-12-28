@@ -1,5 +1,5 @@
 import type { UsageHistory } from "@agent-tools/t3-code/usage-history";
-import { providerOf } from "../../../design/worker-provider";
+import { providerOf } from "../design/worker-provider";
 
 export type Snapshot = Extract<UsageHistory, { snapshot: unknown }>["snapshot"];
 export type Bucket = Snapshot["rows"][number];

@@ -179,6 +179,14 @@ One of your agents can look after the others for you, such as Akira, which check
 - **An agent that signed in from a machine has no proven address.** For it, the list has what it says about itself, and says so, as your pages do.
 - A sign-in on a machine that counts as you has both Reads tools. Delegated answers require an agent sign-in.
 
+## An agent that reads Activity or Usage
+
+Activity and Usage are separate Reads permissions. Every tool starts Off for every agent and in every built-in preset. Set each tool individually on the agent’s page. On Ask, you see the whole answer before the agent can read it. On Allow, the agent gets the answer at once.
+
+- `activity_list` reads the call ledger for your agents and machines. It shows the actor, tool, connector, outcome, elapsed time when known, and the linked approval. The recent counts use the same latest 100 call window as Activity. The cursor goes through the retained ledger with the selected filters. Keep using the next cursor until it is null, including when a page is empty.
+- `activity_get` reads the same metadata for one call by its Activity ID. These reads exclude recorded inputs, error messages and approval contents.
+- `usage_get` reads the provider plan limits and the Usage page's API-equivalent estimates for seven or thirty days, with optional provider and model filters. It reports stale and unavailable data and shows gaps where costs or token counts are unknown.
+
 ## Letting an agent in
 
 1. The agent signs in, and you approve it. That only says who it is.
@@ -189,7 +197,7 @@ One of your agents can look after the others for you, such as Akira, which check
 ## Rules that always hold
 
 - **Only you grant permissions.** An agent can answer for you only with the [approval answer tool](#an-agent-that-reads-approvals). A lasting grant still needs your approval of that exact answer. **An agent that may merge on GitHub can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
-- **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. On Allow for Reads in Approvals, an agent reads all that waits for you: see [below](#an-agent-that-reads-approvals). No preset comes with either.
+- **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. On Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. On Allow for Reads in [Approvals](#an-agent-that-reads-approvals), an agent reads all that waits for you. On Allow for Reads in [Activity or Usage](#an-agent-that-reads-activity-or-usage), an agent can read other actors’ names or reported models, respectively, with the rest of that report. No preset comes with these permissions.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
 - A new tool follows its column unless it starts Off or has a stricter limit.

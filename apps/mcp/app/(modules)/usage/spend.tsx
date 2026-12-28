@@ -1,27 +1,21 @@
 import { EmptyState, Icon } from "@agent-tools/design-kit";
 import { ProviderMark, providerOf } from "../../../design/worker-provider";
-import { Breakdown, type BreakdownRow } from "./breakdown";
-import { DailyCost } from "./daily-cost";
-import type { PageUsageHistory } from "./history";
-import styles from "./page.module.css";
-
-import { type UsageSelection, usageHref } from "./selection";
+import type { PageUsageHistory } from "../../../usage/history";
+import { spendOf } from "../../../usage/report";
+import { type UsageSelection, usageHref } from "../../../usage/selection";
 import {
-  type Bucket,
-  daysOf,
   dollars,
-  grouped,
   period,
   processed,
-  providerTotals,
   type Snapshot,
   share,
-  shortDay,
-  sum,
   type Totals,
   tokens,
   uncached,
-} from "./totals";
+} from "../../../usage/totals";
+import { Breakdown } from "./breakdown";
+import { DailyCost } from "./daily-cost";
+import styles from "./page.module.css";
 
 const checked = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
@@ -168,36 +162,6 @@ function TokenTotals({
   );
 }
 
-function modelRows(rows: Bucket[]): BreakdownRow[] {
-  return [
-    ...grouped(rows, ({ provider, model }) =>
-      JSON.stringify([provider, model]),
-    ),
-  ]
-    .flatMap(([id, group]) => {
-      const first = group[0];
-      if (!first) return [];
-      const total = sum(group);
-      return [
-        {
-          id,
-          name: first.model ?? "Unknown model",
-          provider: first.provider,
-          model: first.model ?? undefined,
-          cost: costOf(total),
-          tokens: processed(total),
-        },
-      ];
-    })
-    .sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1));
-}
-
-function costOf(total: Totals) {
-  return total.records > 0 && total.unpricedRecords === total.records
-    ? null
-    : total.costUsd;
-}
-
 export function Spend({
   snapshot,
   selection,
@@ -207,36 +171,24 @@ export function Spend({
   selection: UsageSelection;
   stale: boolean;
 }) {
-  const overview = !selection.provider;
+  const {
+    overview,
+    rows,
+    chartSeries,
+    dates,
+    total,
+    sessions,
+    noRecords,
+    cost,
+    noScopeData,
+    models,
+    days,
+  } = spendOf(snapshot, selection, stale);
   const scope = selection.provider ? providerOf(selection.provider) : undefined;
-  const rows = overview
-    ? snapshot.rows
-    : snapshot.rows.filter(
-        (row) =>
-          row.provider === selection.provider &&
-          (selection.model === undefined || row.model === selection.model),
-      );
-  const byProvider = providerTotals(snapshot);
-  const chartSeries = overview
-    ? byProvider
-    : byProvider.filter((entry) => entry.provider.id === selection.provider);
-  const dates = daysOf(snapshot);
-  const total = sum(rows);
-  const sessionCounts = overview
-    ? snapshot.providers
-    : snapshot.providers.filter(
-        (entry) => entry.provider === selection.provider,
-      );
   const sessionText =
-    !selection.model &&
-    sessionCounts.length > 0 &&
-    `${sessionCounts.reduce((count, row) => count + row.sessions, 0).toLocaleString("en-US")} sessions`;
-  const byDay = grouped(rows, (row) => row.day);
-  const partial =
-    snapshot.incompleteSources > 0 || snapshot.pendingAccess > 0 || stale;
-  const noRecords = rows.length === 0 && partial;
-  const cost = noRecords ? null : costOf(total);
-  const noScopeData = !overview && rows.length === 0 && !sessionText;
+    sessions === null
+      ? undefined
+      : `${sessions.toLocaleString("en-US")} sessions`;
 
   return (
     <>
@@ -301,18 +253,8 @@ export function Spend({
           key={usageHref(selection)}
           selection={selection}
           totalCost={total.costUsd}
-          models={modelRows(rows)}
-          days={dates.toReversed().map((day) => {
-            const entries = byDay.get(day);
-            const total = sum(entries ?? []);
-            const unreported = !entries && partial;
-            return {
-              id: day,
-              name: shortDay(day),
-              cost: unreported ? null : costOf(total),
-              tokens: unreported ? null : processed(total),
-            };
-          })}
+          models={models}
+          days={days}
         />
       )}
     </>
