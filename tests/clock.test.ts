@@ -1182,6 +1182,7 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
     "tidy-suggestions",
     "tidy-messages",
     "look-at-repos",
+    "look-at-rules",
     "settle-specs",
     "decisions",
     "queue",
@@ -1212,6 +1213,7 @@ test("the site's jobs include artifact recovery, which only runs when due", asyn
   );
   expect(rows.map(({ name }) => name)).toEqual([
     "look-at-repos",
+    "look-at-rules",
     "queue-daily",
     "renew-sign-ins",
     "tidy-approval-answers",

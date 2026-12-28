@@ -13,6 +13,7 @@ import { tidyOwnerMessages } from "./messages/send";
 import { dailyLook, queueJob } from "./queue/look";
 import { lookAtAll } from "./repo-texts/daily";
 import { settleSpecs } from "./repo-texts/leftovers";
+import { lookAtAllRules } from "./rules/rules";
 
 /** Our own clean-up, once a day. Nobody asked for it, so it can wait. */
 const cleanUp = (name: string, run: () => Promise<unknown>): Job => ({
@@ -40,6 +41,7 @@ export const jobs: readonly Job[] = [
   cleanUp("tidy-suggestions", tidySuggestions),
   cleanUp("tidy-messages", tidyOwnerMessages),
   daily("look-at-repos", lookAtAll),
+  daily("look-at-rules", lookAtAllRules),
   settleSpecs,
   { name: "decisions", due: nextTime, run: runDue },
   // Looks how each worker is doing, and starts the next task.

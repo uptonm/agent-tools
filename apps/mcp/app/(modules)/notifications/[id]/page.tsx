@@ -198,7 +198,7 @@ async function NotificationDetail({
   }).format(entry.createdAt);
   const source = entry.requestId
     ? `/approvals/${entry.requestId}`
-    : entry.path === "/tasks"
+    : entry.path === "/tasks" || entry.path === "/rules"
       ? entry.path
       : undefined;
 
@@ -257,7 +257,11 @@ async function NotificationDetail({
                   {answered && <p>Answered</p>}
                   {!answered && waiting && <p>Waiting for you</p>}
                   <Button href={source} size="sm">
-                    {source === "/tasks" ? "Open Tasks" : "Open request"}
+                    {source === "/rules"
+                      ? "Open Rules and skills"
+                      : source === "/tasks"
+                        ? "Open Tasks"
+                        : "Open request"}
                   </Button>
                 </>
               ) : (
