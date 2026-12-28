@@ -45,6 +45,7 @@ import impactStyles from "./impact.module.css";
 import { JustConnected } from "./just-connected";
 import styles from "./page.module.css";
 import { PendingSignIn } from "./pending-sign-in";
+import { PersonalToken } from "./personal-token";
 import { Picks } from "./picks";
 import { SignInCard } from "./sign-in";
 import { Again, Problem, State } from "./state";
@@ -339,6 +340,9 @@ async function Connected({
             />
           </div>
         </SidePanel>
+        {service === "github" && connectedAt && (
+          <PersonalToken userId={userId} />
+        )}
         <WhoMayUseIt connector={connector} userId={userId} open={open} />
         <Suspense>
           <ConnectorImpact connector={connector} userId={userId} />

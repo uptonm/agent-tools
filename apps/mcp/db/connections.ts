@@ -1,8 +1,13 @@
 import { type Service, ToolError, type Values } from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
+import { cancelPersonalRequests } from "./github-personal";
 import { forgetRepoTexts, SPECS } from "./repo-texts";
-import { connectionPicks, connections } from "./schema/connections";
+import {
+  connectionPicks,
+  connections,
+  githubPersonalTokens,
+} from "./schema/connections";
 import { openValues, sealValues } from "./sealed-values";
 import { endSuggestionsFor, type OneRequest } from "./suggestions";
 
@@ -63,6 +68,12 @@ export async function saveConnection(
       );
     }
     if (row && !isSame(label, row.encryptedValues, connection)) {
+      if (service === "github") {
+        await transaction
+          .delete(githubPersonalTokens)
+          .where(eq(githubPersonalTokens.userId, userId));
+        await cancelPersonalRequests(transaction, userId);
+      }
       await transaction
         .delete(connectionPicks)
         .where(
@@ -110,6 +121,8 @@ export async function changeConnection(
     const changed = await change(current);
     if (!changed) {
       await transaction.delete(connections).where(rowOf(userId, service));
+      if (service === "github")
+        await cancelPersonalRequests(transaction, userId);
     } else if (changed !== current) {
       await transaction
         .update(connections)
@@ -128,6 +141,7 @@ export async function removeConnection(
   return db().transaction(async (transaction) => {
     await transaction.delete(connections).where(rowOf(userId, service));
     if (service !== "github") return [];
+    await cancelPersonalRequests(transaction, userId);
     await forgetRepoTexts(transaction, userId);
     return endSuggestionsFor(transaction, userId, SPECS.kind);
   });

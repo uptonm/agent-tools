@@ -215,6 +215,7 @@ async function checkEverythingWorks() {
   expect(names).toContain("agent_sign_ins");
   expect(names).toContain("said_separate");
   expect(names).toContain("connection_picks");
+  expect(names).toContain("github_personal_tokens");
   expect(names).toContain("approval_answers");
   expect(names).toContain("artifact_provisioning");
   expect(names).toContain("machine_cordons");
@@ -224,7 +225,7 @@ async function checkEverythingWorks() {
   expect(names).toContain("notification_sounds");
   expect(names).toContain("agent_access_events");
   expect(names).toContain("sign_in_pauses");
-  expect(tables).toHaveLength(37);
+  expect(tables).toHaveLength(38);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );
