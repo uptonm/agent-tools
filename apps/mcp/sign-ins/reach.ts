@@ -65,6 +65,8 @@ const row = <
 
 // The columns: owner, Home Connection, waiting, paused, allowed, removed, helper.
 export const REACH = {
+  "POST /api/daemons": row("all", "no", "no", "no", "no", "out"),
+  "POST /api/daemons/heartbeat": row("out", "same", "out", "out", "out", "out"),
   /** The tools that the CLI makes its commands of. An agent gets the ones that it may call. */
   "GET /api/tools": row("all", "no", "own", "own", "own", "out"),
   /** One call. An agent's goes the way of an agent's over MCP: refused, asked or run, and logged as its own. Also how it gets the answer to a call that its owner had to approve, as `get_approval_result` over MCP. */

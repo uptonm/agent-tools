@@ -119,13 +119,17 @@ export function atEnvironment(
 }
 
 /** Make one for each thing to do. */
-export function createT3CodeClient({
-  address,
-  accessToken,
-}: {
-  address: string;
-  accessToken: string;
-}): T3CodeClient {
+export type Relay = (tool: string, input: Input) => Promise<void>;
+export function createT3CodeClient(
+  {
+    address,
+    accessToken,
+  }: {
+    address: string;
+    accessToken: string;
+  },
+  relay?: Relay,
+): T3CodeClient {
   let isSure = false;
 
   async function check(signal: AbortSignal) {
@@ -139,6 +143,7 @@ export function createT3CodeClient({
     signal: AbortSignal,
     modeLimit?: string,
   ) {
+    await relay?.(tool, input);
     const { status, body } = await ask(tokenAddress(address, "/mcp"), {
       headers: {
         authorization: `Bearer ${accessToken}`,

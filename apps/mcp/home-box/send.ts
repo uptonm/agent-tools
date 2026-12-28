@@ -6,6 +6,7 @@ import {
   homeBoxRefusalSchema,
   sealRequest,
 } from "@agent-tools/internal";
+import { permits } from "../db/daemons";
 import type { HomeBox } from "../db/home-box";
 import type { Problem } from "./problems";
 
@@ -31,6 +32,11 @@ async function send(
   ask: HomeBoxAsk,
   signal: AbortSignal,
 ): Promise<Sent> {
+  const allowed = () =>
+    box.identity
+      ? permits(box.identity.userId, box.identity.id, ask)
+      : ask.kind !== "relay";
+  if (!(await allowed())) return { problem: "revoked" };
   const { body, openReply } = sealRequest(box.token, ask);
   let response: Response;
   let text: string;
@@ -54,6 +60,7 @@ async function send(
 
   const { status } = response;
   if (status === 200) {
+    if (!(await allowed())) return { problem: "revoked" };
     const reply = openReply(text);
     return reply ? { reply } : { problem: "stranger" };
   }

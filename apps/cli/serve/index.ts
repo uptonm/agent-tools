@@ -1,9 +1,11 @@
 import { networkInterfaces } from "node:os";
 import {
+  daemonCapabilities,
   HOME_BOX_PATHS,
   HOME_BOX_PORT,
   type HomeBoxAsk,
   type HomeBoxRefusal,
+  needs,
   sealReply,
   ToolError,
   type ToolResult,
@@ -12,6 +14,7 @@ import { readFlags } from "../args";
 import { pageOf } from "../home-connection/names";
 import { getHomeBoxTokens } from "../hosted-app";
 import { readLogin, signedOut } from "../saved-login";
+import { release } from "../version";
 import { answer } from "./answer";
 import { codeId } from "./code-id";
 import { createLock, MAX_AHEAD_MS } from "./lock";
@@ -25,6 +28,8 @@ const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
 
 function nameOf(ask: HomeBoxAsk): string {
   switch (ask.kind) {
+    case "relay":
+      return "T3 relay";
     case "hello":
       return "hello";
     case "t3-usage-history":
@@ -58,16 +63,35 @@ function refuse(refused: HomeBoxRefusal, status: number): Response {
 
 /** Runs home lab tools for the hosted app until it's stopped. */
 export async function serve(argv: string[]): Promise<void> {
-  const flags = readFlags(argv, { port: { type: "string" } });
+  const flags = readFlags(argv, {
+    port: { type: "string" },
+    capabilities: { type: "string" },
+  });
   const port = Number(flags.port ?? HOME_BOX_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new ToolError("invalid_input", "--port must be a port number.");
   }
   const login = await readLogin();
   if (!login) throw new ToolError("signed_out", signedOut());
-  const lock = createLock(
-    async () => (await getHomeBoxTokens(login)).token ?? undefined,
+  const parsed = daemonCapabilities.safeParse(
+    flags.capabilities?.split(",") ?? [],
   );
+  if (!parsed.success)
+    throw new ToolError(
+      "invalid_input",
+      "Unknown or duplicate daemon capability.",
+    );
+  const report = flags.capabilities
+    ? { capabilities: parsed.data, code: codeId, release: release ?? null }
+    : undefined;
+  const fetchTokens = () => getHomeBoxTokens(login, report);
+  if (report) {
+    await fetchTokens();
+    setInterval(() => {
+      void fetchTokens().catch(() => console.log("Daemon heartbeat failed."));
+    }, 60_000).unref();
+  }
+  const lock = createLock(async () => (await fetchTokens()).token ?? undefined);
   // The lock would refuse everything until then.
   await Bun.sleep(MAX_AHEAD_MS);
 
@@ -88,6 +112,14 @@ export async function serve(argv: string[]): Promise<void> {
 
       const startedAt = performance.now();
       const { ask, id } = opened.request;
+      const required = needs(ask);
+      if (!report && ask.kind === "relay") return refuse("version", 404);
+      if (
+        report &&
+        ((required && !report.capabilities.includes(required)) ||
+          (await fetchTokens()).token !== opened.token)
+      )
+        return refuse("token", 401);
       const { known, result } = await answer(
         ask,
         searchOwnNetwork,
@@ -116,5 +148,5 @@ export async function serve(argv: string[]): Promise<void> {
       `Home Connection doesn't run on this machine yet. Choose it on ${pageOf(login.app)}`,
     );
   }
-  await keepTunnelOpen(() => getHomeBoxTokens(login));
+  await keepTunnelOpen(fetchTokens);
 }

@@ -372,6 +372,13 @@
       "when": 1798430341222,
       "tag": "0052_harsh_gwen_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798434059049,
+      "tag": "0053_gifted_shiver_man",
+      "breakpoints": true
     }
   ]
 }

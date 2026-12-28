@@ -62,6 +62,10 @@ export async function answer(
   search: Search,
   ownAddresses: readonly string[],
 ): Promise<{ known: boolean; result: ToolResult }> {
+  if (ask.kind === "relay") {
+    // Confirm exactly this queued call. Only the hosted app holds T3 OAuth.
+    return { known: true, result: { ok: true, output: ask.digest } };
+  }
   if (ask.kind === "hello") {
     return { known: true, result: { ok: true, output: null } };
   }
