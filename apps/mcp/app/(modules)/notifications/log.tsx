@@ -17,8 +17,6 @@ import {
   ProviderMark,
   taskModelProvider,
 } from "../../../design/worker-provider";
-import { AgentPortrait } from "../../agent-portrait";
-import { Name } from "../../untrusted";
 import {
   deliveryOf,
   type Filters,
@@ -28,7 +26,9 @@ import {
   reasons,
   requestOf,
   titleOf,
-} from "./entries";
+} from "../../../notify/log-entries";
+import { AgentPortrait } from "../../agent-portrait";
+import { Name } from "../../untrusted";
 import styles from "./log.module.css";
 
 export function Reason({ reason }: { reason: NotificationEntry["reason"] }) {

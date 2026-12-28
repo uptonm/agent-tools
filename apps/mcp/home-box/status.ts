@@ -13,19 +13,21 @@ type Status = HomeBoxStatus extends infer Each
     : never
   : never;
 
+export async function homeBoxSetupStatus(userId: string) {
+  const waiting = waitingIn(await readSetup(userId));
+  const machine =
+    waiting && (await findUsableMachine(userId, waiting.machineId));
+  if (!machine) return { state: "not-set-up" } as const;
+  return {
+    state: "unlocked",
+    machine: { id: machine.id, name: machine.name },
+  } as const;
+}
+
 /** Asks the machine at home whether it's there. */
 export async function homeBoxStatus(userId: string): Promise<Status> {
   const box = await findHomeBox(userId);
-  if (!box) {
-    const waiting = waitingIn(await readSetup(userId));
-    const machine =
-      waiting && (await findUsableMachine(userId, waiting.machineId));
-    if (!machine) return { state: "not-set-up" };
-    return {
-      state: "unlocked",
-      machine: { id: machine.id, name: machine.name },
-    };
-  }
+  if (!box) return homeBoxSetupStatus(userId);
   const { id, name, revokedAt } = box.machine;
   const machine = { id, name };
   const offline = (problem: Problem): Status => ({

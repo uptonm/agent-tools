@@ -132,6 +132,7 @@
   "drizzle.config": [],
   "frame": ["db/pause", "design", "inbox/count", "packages/design-kit"],
   "home-box": [
+    "connectors/entries",
     "calls/check-connector",
     "calls/own-hosts",
     "calls/tool-context",
@@ -215,10 +216,12 @@
     "texts/owner-update"
   ],
   "next.config": [],
-  "notify": ["db", "server"],
+  "notify": ["db", "decisions/look", "inbox/terminal", "server"],
   "proxy": ["auth/clerk"],
   "public": [],
   "queue": [
+    "design/worker-provider",
+    "machines/worker-machines",
     "approvals/asked",
     "approvals/as-lines",
     "calls/tool-context",
@@ -235,7 +238,6 @@
     "db/repos-on",
     "decisions/ask",
     "decisions/kind",
-    "machines/worker-machines",
     "notify/notify",
     "notify/quoted",
     "packages/github",
@@ -277,6 +279,9 @@
   ],
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
+    "home-box/tools",
+    "notify/tools",
+    "queue/read",
     "activity/tools",
     "agent-tools/catalog",
     "agent-tools/profile",
