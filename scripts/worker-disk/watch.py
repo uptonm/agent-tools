@@ -18,6 +18,8 @@ CLI = HOME / ".local/bin/agent-tools"
 STATE = HOME / ".local/state/agent-tools-disk/sample.json"
 OUTPUTS = ("node_modules", "apps/mcp/.next/cache")
 GIB = 1024**3
+REPORT_HISTORY = 15 * 24 * 3600
+REPORT_BUCKET = 15 * 60
 
 
 def command(*args):
@@ -69,7 +71,12 @@ def measure(apply):
         finally:
             # Keep measuring even when notification delivery needs a retry.
             temp = STATE.with_suffix(".new")
-            temp.write_text(json.dumps(dict(samples=history, sent=previous)))
+            pressure = {at // REPORT_BUCKET: (at, warning_level)
+                        for at, warning_level in saved.get("pressure", [])
+                        if now - REPORT_HISTORY < at <= now}
+            pressure[now // REPORT_BUCKET] = (now, level)
+            temp.write_text(json.dumps(dict(samples=history, sent=previous,
+                                            pressure=list(pressure.values()))))
             temp.replace(STATE)
 
 

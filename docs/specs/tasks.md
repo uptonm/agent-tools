@@ -213,6 +213,12 @@ The worker merges its own pull request once the required checks are green. The q
 - **The queue reads GitHub to confirm the merge.** Closed pull requests can't be reported as done.
 - **Taking a project out ends a run at the latest when its worker reports.** Until then, that worker goes on. After it, nothing of that run is read or merged, also when you pick the project again.
 
+## Where work waits
+
+The repository's [throughput report](../../CONTRIBUTING.md#measure-queue-throughput) shows one day or one week beside the preceding period. It counts approvals separately from delivered tasks. A delivery needs a GitHub merge and a successful production deploy job on that merge's commit. The report shows stage counts, median and 90th-percentile elapsed times, open waits and missing evidence.
+
+The queue records the approval and entry in dispatch order in the same transaction. It records pickup when the worker's identity comes back from the runner. Scheduler observations count tasks held up by machine places or model availability. Questions and approvals use the timestamps of their existing records. The report joins this with GitHub's PR and CI history and the worker disk watcher's samples.
+
 ## What an agent can do
 
 | Tool | Who | What |

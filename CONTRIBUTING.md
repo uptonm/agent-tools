@@ -54,6 +54,21 @@ GitHub runs the full suite on the pull request's merge checkout and again on `ma
 4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
+## Measure queue throughput
+
+Run on an operator machine with an existing database connection in `DATABASE_URL`, an existing `gh` sign-in for the repo, and a current `origin/main`. The report opens a read-only database transaction scoped to the owner ID. Use the disk watcher's `sample.json` from the worker machine with `--disk` if it isn't in `~/.local/state/agent-tools-disk/` on this machine.
+
+```sh
+bun run throughput --day --owner "$OWNER_USER_ID"
+bun run throughput --week --owner "$OWNER_USER_ID" --json
+```
+
+Both views use rolling UTC windows and show the preceding period. Each stage reconciles to the number of approvals made in that window. The delivery rate counts distinct tasks by their deploy time, including those approved earlier. Wait percentiles use elapsed time between observed adjacent stages. The open age uses the last measured stage. A blank percentile has no samples. Model and machine counts are the latest scheduler sample in each quarter-hour across the owner's queue. Disk samples show the existing watcher's warning level. The owner wait section covers queue-related questions, owner-only merges and tool approvals across plans.
+
+Use `--json` for timestamps and each CI attempt. The CI queue statistic uses initial workflow attempts. Failure causes are GitHub job and step conclusions. A merge-main-in count uses main's first-parent history and the PR commits' timestamps. Conflict counts cover PRs seen with a GitHub conflict. If both exact commits are available locally, the report classifies the conflicting paths. Work completed before the new queue records started, resolved conflicts between observations and first pushes outside GitHub's recent event history may have gaps. The report marks known gaps, and `--strict` exits with status 2 when it finds one.
+
+Save observations with `--snapshot` and feed the last one back with `--prior FILE` to keep first-push and conflict observations across collections. Keep the snapshots with the owner's other operational data. To replay a snapshot without network reads, use `--fixture FILE --until 2026-12-28T00:00:00Z`. The tests use made-up queue and GitHub records and deliberately remove stages to check the report's failure status.
+
 ## What every pull request has
 
 Mike reviews by these texts, often several in a row and weeks later. So half a minute has to be enough to see what changed, what it looks like and how well it's tested. Each text has these parts, in this order. [The template](.github/pull_request_template.md) has them too, and says what goes in each.
