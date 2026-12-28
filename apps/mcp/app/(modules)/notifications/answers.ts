@@ -14,7 +14,10 @@ export async function withDecisionAnswers(
   ]);
   return entries.map((entry) => ({
     ...entry,
-    withdrawn: entry.requestId !== null && withdrawn.has(entry.requestId),
+    withdrawn:
+      entry.requestId !== null && withdrawn.get(entry.requestId) === false,
+    superseded:
+      entry.requestId !== null && withdrawn.get(entry.requestId) === true,
     answered:
       entry.answered ||
       (entry.requestId !== null && replied.has(entry.requestId)),

@@ -10697,6 +10697,24 @@ test("a delegated agent starts exactly the plan it read and cannot answer its ow
   const [replacement] = await waiting(START_PLAN);
   if (!replacement) throw new Error("Missing replacement");
   expect(old.ending?.withdrawal?.supersededBy).toBe(replacement.id);
+  const { notificationDecisionState } = await import(
+    "../apps/mcp/decisions/look"
+  );
+  expect(await notificationDecisionState(OWNER, id)).toMatchObject({
+    superseded: true,
+    waiting: false,
+    answered: false,
+    withdrawn: false,
+  });
+  await app.changePermissions(OWNER, muse, {
+    tool: "approvals_withdraw",
+    setting: "allow",
+  });
+  expect((await asMuse("approvals_withdraw", input)).ok).toBeFalse();
+  expect(await press(delegate, input.seen)).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("changed"),
+  });
   expect((await decisionOf(replacement.id)).shown.details).toMatchObject({
     supersedes: id,
   });
@@ -12152,4 +12170,115 @@ test("plan withdrawal and an answer contend for one waiting row", async () => {
     expect(outcomes).not.toContain("withdrawn");
     expect(row.ending?.withdrawal).toBeUndefined();
   }
+});
+
+test("a replacement keeps the brief, rejects foreign callers and races a denial for one revision", async () => {
+  issue("Original task");
+  ok(await asMuse(ASK, { plan: "Launch", reason: "Check the gate" }));
+  const [pending] = await waiting(START_PLAN);
+  if (!pending) throw new Error("Missing plan");
+  const { id } = pending;
+  const tool = "approvals_update";
+  await app.changePermissions(OWNER, muse, { tool, setting: "allow" });
+  const input = {
+    id,
+    seen: (await toldOf(id)).seen,
+    reason: "Include the latch",
+    confirm: true,
+  };
+  expect((await asMuse(tool, input)).ok).toBeFalse();
+  issue("New latch");
+  const old = await decisionOf(id);
+  expect((old.shown.details as PlanToStart).tasks).toHaveLength(1);
+  expect(old.can.yes).toBeFalse();
+  input.seen = (await toldOf(id)).seen;
+  const other = await addAgent(database, "Other");
+  await app.changePermissions(OWNER, other, { tool, setting: "allow" });
+  const agent = await app.findAgent(OWNER, other);
+  if (!agent) throw new Error("Missing agent");
+  expect((await app.callTool(agent, "mcp", tool, input)).ok).toBeFalse();
+  const lock = await database.connect();
+  await lock.query("begin");
+  await lock.query("select id from decisions where id=$1 for update", [id]);
+  const both = Promise.all([
+    asMuse(tool, input),
+    app.answer(OWNER, id, old.seen ?? "", { answer: "no" }),
+  ]);
+  try {
+    await locked(2);
+  } finally {
+    await lock.query("commit");
+    lock.release();
+  }
+  const [update, answer] = await both;
+  await settle();
+  const remaining = await waiting(START_PLAN);
+  const original = await decisionOf(id);
+  expect((await asMuse(tool, input)).ok).toBeFalse();
+  expect(titles.filter((t) => t === "Replacement plan to start")).toHaveLength(
+    update.ok ? 1 : 0,
+  );
+  if (update.ok) {
+    expect(answer).toBe("withdrawn");
+    expect(original.saved).toBeUndefined();
+    expect(remaining).toHaveLength(1);
+    const next = await decisionOf(remaining[0]?.id);
+    expect(next.shown.details).toMatchObject({
+      brief: { reason: "Check the gate" },
+      supersedes: id,
+    });
+    expect((next.shown.details as PlanToStart).tasks).toHaveLength(2);
+  } else {
+    expect(original.saved?.answer).toBe("no");
+    expect(remaining).toHaveLength(0);
+  }
+  expect((await app.approvals(OWNER)).size).toBe(0);
+});
+
+test("Ask for a replacement binds both reviews and starts neither plan", async () => {
+  const gate = issue("Original gate", {
+    description: "Keep the original hinges.",
+  });
+  ok(await asMuse(ASK, { plan: "Launch", evidence: "Inspection notes" }));
+  const [pending] = await waiting(START_PLAN);
+  if (!pending) throw new Error("Missing plan");
+  const { id } = pending;
+  const tool = "approvals_update";
+  await app.changePermissions(OWNER, muse, { tool, setting: "ask" });
+  const request = async () => {
+    const input = {
+      id,
+      seen: (await toldOf(id)).seen,
+      reason: "Correct the gate",
+      confirm: true,
+    };
+    const call = requestIn(await asMuse(tool, input));
+    const saved = await app.readRequest(OWNER, call);
+    const shown = saved && (await app.requests.describeRequest(saved));
+    expect(shown?.preview).toContain("Keep the original hinges.");
+    expect(shown?.preview).toContain(gate.description ?? "");
+    return () => app.requests.approve(OWNER, call, shown?.seen ?? "");
+  };
+  gate.description = "Replace both hinges.";
+  const stale = await request();
+  gate.description = "Replace the bottom hinge.";
+  await expect(stale()).rejects.toThrow("changed");
+  expect((await decisionOf(id)).status).toBe("waiting");
+  const current = await request();
+  await current();
+  await settle();
+  const old = await decisionOf(id);
+  const next = await decisionOf(old.ending?.withdrawal?.supersededBy);
+  expect(next.shown.details).toMatchObject({
+    supersedes: id,
+    brief: { evidence: "Inspection notes" },
+    tasks: [expect.objectContaining({ text: gate.description })],
+  });
+  expect((old.shown.details as PlanToStart).tasks[0]?.text).toBe(
+    "Keep the original hinges.",
+  );
+  expect(titles.filter((t) => t === "Replacement plan to start")).toHaveLength(
+    1,
+  );
+  expect((await app.approvals(OWNER)).size).toBe(0);
 });

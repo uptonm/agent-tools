@@ -39,9 +39,9 @@ import { suggestions } from "./schema/suggestions";
 const DAYS_LISTED = 30;
 
 export async function withdrawnIds(userId: string, ids: string[]) {
-  if (!ids.length) return new Set<string>();
+  if (!ids.length) return new Map<string, boolean>();
   const rows = await db()
-    .select({ id: decisions.id })
+    .select({ id: decisions.id, successor: decisions.supersededBy })
     .from(decisions)
     .where(
       and(
@@ -50,7 +50,7 @@ export async function withdrawnIds(userId: string, ids: string[]) {
         eq(decisions.status, "withdrawn"),
       ),
     );
-  return new Set(rows.map((row) => row.id));
+  return new Map(rows.map((row) => [row.id, row.successor !== null]));
 }
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -78,6 +78,7 @@ export async function readDecisionState(userId: string, id: string) {
   const [row] = await db()
     .select({
       status: decisions.status,
+      successor: decisions.supersededBy,
       endsAt: decisions.endsAt,
       answer: decisions.answer,
     })
@@ -370,6 +371,7 @@ interface ToSave {
   readonly endsAt?: Date | undefined;
   readonly askedBy?: AskedBy | undefined;
   readonly context?: unknown;
+  readonly supersedes?: string;
 }
 
 /**
@@ -391,7 +393,7 @@ export const saveDecision = (
 export async function saveDecisionIn(
   transaction: Transaction,
   userId: string,
-  { kind, about, title, endsAt, askedBy, context }: ToSave,
+  { kind, about, title, endsAt, askedBy, context, supersedes }: ToSave,
   id = randomUUID(),
 ): Promise<{ id: string; isNew: boolean }> {
   const row = { id, userId, kind, about };
@@ -420,6 +422,7 @@ export async function saveDecisionIn(
           ...row,
           encryptedTitle,
           encryptedContext,
+          supersedes: supersedes ?? null,
           askedBy: askedBy ?? null,
         },
         endsAt: endsAt ?? null,
@@ -776,6 +779,7 @@ export async function withdrawPlan(
       "waiting",
       {
         status: "withdrawn",
+        supersededBy: replacement?.id ?? null,
         encryptedContext: seal(
           key(),
           labelOf(decision, "context"),
@@ -812,6 +816,7 @@ export async function withdrawPlan(
           title: decision.title,
           askedBy: decision.askedBy,
           context: replacement.context,
+          supersedes: decision.id,
         },
         replacement.id,
       );
@@ -1087,7 +1092,7 @@ export async function tidyDecisions(): Promise<void> {
     .delete(decisions)
     .where(
       and(
-        sql`${decisions.kind} <> 'start-plan'`,
+        isNull(decisions.supersedes),
         inArray(decisions.status, [
           "done",
           "dropped",

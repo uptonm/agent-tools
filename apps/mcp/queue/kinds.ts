@@ -311,6 +311,9 @@ export const startPlan: DecisionKind<PlanToStart> = {
     const brief = context?.brief ?? context?.details?.brief;
     const details = {
       ...(brief && { brief }),
+      ...(context?.details?.supersedes && {
+        supersedes: context.details.supersedes,
+      }),
       ...{ plan: picked.name, repo: picked.repo, adds },
       ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },

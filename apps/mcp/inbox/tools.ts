@@ -3,12 +3,15 @@ import { z } from "zod";
 import {
   DELEGATED_ANSWER_TOOL,
   GET_APPROVAL_TOOL,
+  UPDATE,
+  WITHDRAW,
+  WITHDRAW_FOR_OWNER,
 } from "../approvals/delegation";
 import { LONGEST_SENTENCE } from "../decisions/kind";
 import { answerForOwner, previewAnswer } from "./answer";
 import { getApproval, listPending } from "./for-agents";
 import { PLACE } from "./place";
-import { withdrawalTool } from "./withdraw";
+import { planTool } from "./withdraw";
 
 const DELEGATION =
   "Only the owner or an agent they explicitly let answer may decide.";
@@ -135,7 +138,7 @@ export const approvalTools: readonly Tool[] = [
   listPendingTool,
   getApprovalTool,
   answerTool,
-  withdrawalTool(false),
-  withdrawalTool(true),
-  withdrawalTool(false, true),
+  planTool(WITHDRAW),
+  planTool(WITHDRAW_FOR_OWNER),
+  planTool(UPDATE),
 ];

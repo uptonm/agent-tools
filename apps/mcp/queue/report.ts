@@ -606,6 +606,17 @@ async function projectNamed(
 /** Longer than most names. */
 const NAME_CHARACTERS = 60;
 
+/** A replacement for a project outside the queue needs fresh GitHub validation, just like the first press. */
+export async function validatePlanRepo(
+  userId: string,
+  { repo, adds }: { repo: string; adds: boolean },
+) {
+  if (!adds) return refuseOff(userId, repo);
+  const name = await repoNamed(userId, repo.replace("github.com/", ""));
+  if (repo !== `github.com/${name}`)
+    throw refuse("The repo changed. Reopen the plan.");
+}
+
 /**
  * What the notification says: which plan, where, how many tasks, and what one
  * press does. The name is Linear's, and an agent can have written it, so it's

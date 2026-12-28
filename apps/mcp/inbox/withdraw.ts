@@ -3,7 +3,11 @@ import { defineTool, type ToolContext, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { isStopped, mayCall } from "../access/may-call";
 import { asLines } from "../approvals/as-lines";
-import { UPDATE, WITHDRAW, WITHDRAW_FOR_OWNER } from "../approvals/delegation";
+import {
+  UPDATE,
+  type WITHDRAW,
+  WITHDRAW_FOR_OWNER,
+} from "../approvals/delegation";
 import { findShownTool } from "../calls/run-tool";
 import {
   findAgentToCarryOut,
@@ -15,7 +19,7 @@ import { tell } from "../decisions/ask";
 import { LONGEST_SENTENCE } from "../decisions/kind";
 import { planRequest, withdrawPlan } from "../decisions/withdraw";
 import { type PlanToStart, startPlan } from "../queue/kinds";
-import { noticeOf } from "../queue/report";
+import { noticeOf, validatePlanRepo } from "../queue/report";
 import { approvalToAnswer } from "./for-agents";
 
 function schema() {
@@ -27,7 +31,7 @@ function schema() {
 }
 type Input = z.infer<ReturnType<typeof schema>>;
 function refused(): never {
-  throw new ToolError("not_allowed", "You can't withdraw this plan request.");
+  throw new ToolError("not_allowed", "You can't change this plan request.");
 }
 
 async function target(
@@ -90,6 +94,7 @@ async function successor({ decision }: Awaited<ReturnType<typeof target>>) {
     (decision.context as { pinned?: unknown } | undefined)?.pinned
   )
     throw new ToolError("invalid_input", "The plan hasn't changed.");
+  await validatePlanRepo(userId, next.details);
   const details = { ...next.details, supersedes: id };
   return {
     id: randomUUID(),
@@ -98,9 +103,12 @@ async function successor({ decision }: Awaited<ReturnType<typeof target>>) {
   };
 }
 
-export function withdrawalTool(delegated: boolean, replace = false) {
+export function planTool(
+  name: typeof UPDATE | typeof WITHDRAW | typeof WITHDRAW_FOR_OWNER,
+) {
   const input = schema();
-  const name = replace ? UPDATE : delegated ? WITHDRAW_FOR_OWNER : WITHDRAW;
+  const replace = name === UPDATE;
+  const delegated = name === WITHDRAW_FOR_OWNER;
   return defineTool({
     name,
     startsOff: true,
