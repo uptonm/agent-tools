@@ -11989,11 +11989,11 @@ test("A marked Clerk session cannot press Build now or change queue settings", a
     expect(
       errorOf(
         await asMuse("tasks_build_now", {
-          id: task.id,
+          task: task.identifier,
           snapshot: action.snapshot,
         }),
       ),
-    ).toBe("invalid_input");
+    ).toBe("not_allowed");
   } finally {
     await mock.module(clerkPath, () => clerk);
     await mock.module(navigationPath, () => navigation);
@@ -12513,4 +12513,44 @@ test("proxy controls on Ask show the exact task and reject edits before the owne
     "has changed",
   );
   expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+});
+
+test("proxy controls on Ask cannot be granted by a delegated approver", async () => {
+  await app.changePermissions(OWNER, muse, {
+    tool: "queue_update_settings",
+    setting: "ask",
+  });
+  const request = requestIn(
+    await asMuse("queue_update_settings", { workers: 3 }),
+  );
+  const other = await addAgent(database, "Proxy");
+  await app.changePermissions(
+    OWNER,
+    other,
+    { tool: "approvals_answer", setting: "allow" },
+    { tool: "approvals_list_pending", setting: "allow" },
+    { tool: "approvals_get_approval", setting: "allow" },
+  );
+  const actor = await app.findAgent(OWNER, other);
+  if (!actor) throw new Error("Missing agent");
+  const { approvalToAnswer } = await import("../apps/mcp/inbox/for-agents");
+  const shown = await approvalToAnswer(OWNER, request);
+  if (!shown?.seen) throw new Error("Missing settings preview");
+  expect(
+    await callAs(actor, "approvals_answer", {
+      id: request,
+      seen: shown.seen,
+      decision: "always-allow",
+      confirm: true,
+    }),
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("Only the owner"),
+  });
+  expect((await settings()).workers).toBe(2);
+  expect(await approveIt(request)).toBe("done");
+  expect((await settings()).workers).toBe(3);
+  expect(errorOf(await asMuse("queue_update_settings", { workers: 4 }))).toBe(
+    "approval_required",
+  );
 });
