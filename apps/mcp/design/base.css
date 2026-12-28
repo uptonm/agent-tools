@@ -1,8 +1,7 @@
 /* What the design kit leaves to the app. Its own tokens and styles are in @agent-tools/design-kit/kit.css. */
 
 html {
-  /* The only theme for now. */
-  color-scheme: dark;
+  color-scheme: light dark;
   /* Phones enlarge text by themselves otherwise. */
   text-size-adjust: 100%;
 }
@@ -13,8 +12,9 @@ html {
   box-sizing: border-box;
 }
 
+html,
 body {
-  background: var(--bg-sidebar);
+  background: var(--bg-base);
 }
 
 /* The kit's own styles go first: these don't count as a selector. */
@@ -46,8 +46,10 @@ body {
 }
 
 /* The logos are black shapes, and the kit's tile can't color them. */
-[data-theme="dark"] .ls-apptile img {
-  filter: invert(1);
+@media (prefers-color-scheme: dark) {
+  .ls-apptile img {
+    filter: invert(1);
+  }
 }
 
 /* Joined, the slashes of an address look as if there were a space before them. */

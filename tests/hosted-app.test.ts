@@ -903,7 +903,7 @@ test.each([
   expect(() => actionsIn(code)).toThrow("can't read");
 });
 
-test("the icons and what a shared link shows load without signing in", async () => {
+test("the install metadata, icons and link preview are served without signing in", async () => {
   const page = await (await createBrowser().open("/not-allowed")).text();
   const tags = page.match(/<(?:link|meta)[^>]*>/g) ?? [];
   /** The address in the first tag with these words. */
@@ -933,7 +933,28 @@ test("the icons and what a shared link shows load without signing in", async () 
     "One set of tools for every agent.",
   );
   const manifest = await (await open(addressIn('rel="manifest"'))).json();
-  expect(manifest.icons).toHaveLength(3);
+  expect(manifest).toMatchObject({
+    start_url: "/",
+    display: "standalone",
+    background_color: "#121213",
+    theme_color: "#121213",
+    icons: [
+      { sizes: "192x192", type: "image/png" },
+      { sizes: "512x512", type: "image/png" },
+      { sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  });
+  expect(tags.filter((tag) => tag.includes('name="viewport"'))).toEqual([
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>',
+  ]);
+  expect(tags.filter((tag) => tag.includes('name="theme-color"'))).toEqual([
+    '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9fa"/>',
+    '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121213"/>',
+  ]);
+  expect(addressIn('name="apple-mobile-web-app-capable"')).toBe("yes");
+  expect(addressIn('name="apple-mobile-web-app-status-bar-style"')).toBe(
+    "black-translucent",
+  );
   for (const { src, type } of manifest.icons) {
     expect((await open(src)).headers.get("content-type")).toBe(type);
   }

@@ -6,6 +6,8 @@ Every connector can read and change things. Agent Tools stands between your agen
 
 The sidebar stays the same width as you move between pages. On a phone, **Menu** opens the same grouped destinations, marks the current page and shows the Approvals count. Back closes the menu. Notifications and account actions are there too.
 
+On iPhone, Safari and the installed app follow the system appearance and extend their surfaces to the screen edges. The installed app uses a dark header behind the white system status icons in both appearances. The header, navigation and other controls leave room for the notch, the Home indicator and the side insets when the phone is turned.
+
 Page titles and actions share one header. Related views use a short underline for the active choice. A second pane, when needed, sits beside the main workspace. On lists with guided search, scroll to the top on a phone or use the search button to reveal the field. Saved filters belong to this browser and list. A link with explicit filters takes precedence.
 
 ## Who is calling

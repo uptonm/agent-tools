@@ -22,19 +22,26 @@ export const metadata: Metadata = {
     email: false,
     url: false,
   },
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent" },
+  // Next emits the unprefixed capability tag. Also send Safari's legacy tag.
+  other: { "apple-mobile-web-app-capable": "yes" },
   openGraph: { type: "website", siteName: NAME, title: NAME, description },
 };
 
 export const viewport: Viewport = {
   // A browser can't read --bg-base here.
-  themeColor: "#121213",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f9f9fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#121213" },
+  ],
+  colorScheme: "light dark",
   // The tab bar and the header leave room for the notch themselves.
   viewportFit: "cover",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-theme="dark">
+    <html lang="en" data-theme="system">
       <body>
         <ClerkProvider>{children}</ClerkProvider>
       </body>

@@ -1,3 +1,24 @@
+.page :global(.ls-authpage > .frame) {
+  padding-bottom: var(--safe-area-bottom);
+}
+
+.page :global(.ls-authpage header) {
+  height: calc(56px + var(--safe-area-top));
+  padding: var(--safe-area-top) calc(var(--space-20) + var(--safe-area-right))
+    0 calc(var(--space-20) + var(--safe-area-left));
+  background: var(--bg-base);
+}
+
+.page :global(.ls-authpage main) {
+  margin-left: var(--safe-area-left);
+  margin-right: var(--safe-area-right);
+}
+
+/* The frame already extends the footer surface to the bottom of the display. */
+.page :global(.ls-authcard) {
+  --safe-area-bottom: 0px;
+}
+
 /* The kit's links at the foot are as high as their text. A thumb needs more. */
 .page :global(.foot > .ls-link) {
   position: relative;

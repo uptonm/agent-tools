@@ -2,18 +2,34 @@
   display: grid;
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   height: 100dvh;
+  background: var(--bg-base);
 }
 
 /* The page scrolls in here, and its header stays on top of it. */
 .shell :global(.ls-shell) :global(.scroll) {
-  scroll-padding-top: var(--bar);
+  scroll-padding-top: calc(var(--bar) + var(--safe-area-top));
   overscroll-behavior: none;
 }
 
 .content {
   min-height: 100%;
+  padding: 0 var(--safe-area-right) 0 var(--safe-area-left);
   display: flex;
   flex-direction: column;
+}
+
+.content:not(:has([data-status-bar="page"])) {
+  padding-top: var(--safe-area-top);
+}
+
+@media (width > 768px) {
+  .shell {
+    padding-bottom: var(--safe-area-bottom);
+  }
+
+  .shell :global(.ls-sidebar) {
+    padding-left: calc(var(--space-12) + var(--safe-area-left));
+  }
 }
 
 .page:not([hidden]) {
@@ -36,8 +52,8 @@
 
 .skip {
   position: fixed;
-  top: var(--space-8);
-  left: var(--space-8);
+  top: calc(var(--space-8) + var(--safe-area-top));
+  left: calc(var(--space-8) + var(--safe-area-left));
   z-index: var(--layer-toast);
   padding: var(--space-12) var(--space-16);
   border-radius: var(--radius-full);
@@ -48,21 +64,23 @@
 }
 
 .skip:not(:focus-visible) {
-  transform: translateY(-200%);
+  transform: translateY(calc(-200% - var(--safe-area-top)));
 }
 
 .live {
   position: fixed;
-  bottom: calc(var(--space-16) + env(safe-area-inset-bottom));
+  bottom: calc(var(--space-16) + var(--safe-area-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
-  max-width: calc(100% - var(--space-24));
+  max-width: calc(
+    100% - var(--space-24) - var(--safe-area-left) - var(--safe-area-right)
+  );
   z-index: var(--layer-toast);
 }
 
 @media (width <= 768px) {
   .live {
-    bottom: calc(var(--bar) + var(--space-16) + env(safe-area-inset-bottom));
+    bottom: calc(var(--bar) + var(--space-16) + var(--safe-area-bottom));
   }
 }

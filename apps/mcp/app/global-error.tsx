@@ -8,7 +8,7 @@ import { LonePage } from "../design/lone-page";
 /** For when even the layout broke, so this brings its own. */
 export default function GlobalError({ reset }: { reset: () => void }) {
   return (
-    <html lang="en" data-theme="dark">
+    <html lang="en" data-theme="system">
       <body>
         <title>Something went wrong · Agent Tools</title>
         <LonePage
