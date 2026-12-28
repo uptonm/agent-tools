@@ -106,6 +106,14 @@ beforeAll(async () => {
     "insert into worker_task_origins (user_id, issue_id, run_id) values ($1, $2, $3)",
     [OWNER, "example-issue", "636de54c-9df2-4d04-bb7f-9321628cbeda"],
   );
+  await database.query(
+    "insert into queue_admissions (user_id, issue_id, version, repo, approved_at, queued_at) values ($1, 'example-issue', 'v1', 'github.com/octo/widgets', now(), now())",
+    [OWNER],
+  );
+  await database.query(
+    "insert into queue_pressure (user_id, bucket, at, machine, model) values ($1, now(), now(), 1, 0)",
+    [OWNER],
+  );
   await clients.connectLinear(browser);
   await clients.saveSettings(browser, "vercel", {
     token: FAKE_VERCEL_TOKEN,
@@ -231,7 +239,9 @@ async function checkEverythingWorks() {
   expect(names).toContain("sign_in_pauses");
   expect(names).toContain("worker_task_origins");
   expect(names).toContain("daemons");
-  expect(tables).toHaveLength(40);
+  expect(names).toContain("queue_admissions");
+  expect(names).toContain("queue_pressure");
+  expect(tables).toHaveLength(42);
   const { rows: cordons } = await database.query(
     "select user_id, environment from machine_cordons",
   );
