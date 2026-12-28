@@ -144,10 +144,12 @@ async function session(
     colorScheme = "light",
     blockPolling = true,
     touchScreen = width === 390,
+    signedIn = true,
   }: {
     colorScheme?: "light" | "dark";
     blockPolling?: boolean;
     touchScreen?: boolean;
+    signedIn?: boolean;
   } = {},
 ) {
   const page = await browser.newPage({
@@ -158,16 +160,17 @@ async function session(
   });
   try {
     page.setDefaultTimeout(LIMIT);
-    await page.context().addCookies(
-      sample.cookies.map((pair) => {
-        const i = pair.indexOf("=");
-        return {
-          name: pair.slice(0, i),
-          value: pair.slice(i + 1),
-          url: sample.app,
-        };
-      }),
-    );
+    if (signedIn)
+      await page.context().addCookies(
+        sample.cookies.map((pair) => {
+          const i = pair.indexOf("=");
+          return {
+            name: pair.slice(0, i),
+            value: pair.slice(i + 1),
+            url: sample.app,
+          };
+        }),
+      );
     if (blockPolling) await page.route(POLL, (route) => route.abort());
     await page.goto(sample.app + path, {
       waitUntil: "domcontentloaded",
@@ -196,10 +199,14 @@ async function session(
   }
 }
 
-function refreshResponse(page: Page, expectedStatus = 200) {
+function refreshResponse(
+  page: Page,
+  expectedStatus = 200,
+  matches: (request: Request) => boolean = isRefresh,
+) {
   return page.waitForResponse(
     (response) =>
-      isRefresh(response.request()) &&
+      matches(response.request()) &&
       (response.ok() || response.status() === expectedStatus),
     { timeout: 25000 },
   );
@@ -210,12 +217,13 @@ async function checkPage(
   sample: Sample,
   width: number,
   path: string,
-  isNotFound = false,
+  { isNotFound = false, signedIn = true } = {},
 ) {
-  const page = await session(browser, sample, width, path);
+  const page = await session(browser, sample, width, path, { signedIn });
   try {
     const scroller = page.locator(SCROLLER);
-    if (await scroller.count()) {
+    const framed = (await scroller.count()) > 0;
+    if (framed) {
       await page.getByText(/Reconnecting/).waitFor();
     }
     assert(
@@ -230,16 +238,23 @@ async function checkPage(
     );
     let reloaded = false;
     const responses: number[] = [];
+    const matches = framed
+      ? isRefresh
+      : (request: Request) =>
+          request.headers().rsc === "1" &&
+          !request.headers()["next-router-prefetch"] &&
+          new URL(request.url()).pathname ===
+            new URL(path, sample.app).pathname;
     page.on("request", (request) => {
       if (request.resourceType() === "document") reloaded = true;
     });
     page.on("response", (response) => {
-      if (isRefresh(response.request())) responses.push(response.status());
+      if (matches(response.request())) responses.push(response.status());
     });
     const started = performance.now();
     try {
       await Promise.all([
-        refreshResponse(page, isNotFound ? 404 : 200),
+        refreshResponse(page, isNotFound ? 404 : 200, matches),
         width === 390
           ? pull(page)
           : page
@@ -720,8 +735,8 @@ export async function checkRefreshInteractions(
     checkScroll(browser, sample),
     checkAwayFromTop(browser, sample),
     checkDesktopPanel(browser, sample),
-    checkPage(browser, sample, 390, "/not-allowed"),
-    checkPage(browser, sample, 1440, "/nothing/here", true),
+    checkPage(browser, sample, 390, "/not-allowed", { signedIn: false }),
+    checkPage(browser, sample, 1440, "/nothing/here", { isNotFound: true }),
     checkRecovery(browser, sample),
   ]);
   const failures = results.flatMap((result) =>
@@ -745,7 +760,9 @@ export async function checkRefresh(sample: Sample, browser: Browser) {
       const results = await Promise.allSettled(
         [390, 1440].map(async (width) => {
           try {
-            await checkPage(browser, sample, width, path, plan.isNotFound);
+            await checkPage(browser, sample, width, path, {
+              isNotFound: plan.isNotFound,
+            });
           } catch (error) {
             // A streamed page can replace the hit target during a native touch.
             if (!(error instanceof Error) || error.name !== "TimeoutError")
@@ -755,7 +772,9 @@ export async function checkRefresh(sample: Sample, browser: Browser) {
               width,
               plan.name,
             );
-            await checkPage(browser, sample, width, path, plan.isNotFound);
+            await checkPage(browser, sample, width, path, {
+              isNotFound: plan.isNotFound,
+            });
           }
         }),
       );

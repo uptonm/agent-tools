@@ -290,7 +290,9 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         start(async () => {
           let succeeded = !sourceFailed;
           try {
-            await refreshPage();
+            // Standalone routes can also be opened without an owner session.
+            if (pollPage) await refreshPage();
+            else router.refresh();
           } catch {
             succeeded = false;
           }

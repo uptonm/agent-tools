@@ -149,7 +149,13 @@
   ],
   "design": ["packages/design-kit", "frame/freshness"],
   "drizzle.config": [],
-  "frame": ["db/pause", "design", "inbox/count", "packages/design-kit"],
+  "frame": [
+    "auth/clerk",
+    "db/pause",
+    "design",
+    "inbox/count",
+    "packages/design-kit"
+  ],
   "home-box": [
     "connectors/entries",
     "calls/check-connector",
