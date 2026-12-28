@@ -11827,11 +11827,34 @@ test("plan withdrawal binds the requester and version, retains the snapshot and 
     setting: "allow",
   });
   expect((await worker.call(tool, input)).ok).toBeFalse();
+  const delegated = "approvals_withdraw_for_owner";
+  await app.changePermissions(OWNER, worker.agentId, {
+    tool: delegated,
+    setting: "ask",
+  });
+  const attempt = await worker.call(delegated, input);
+  expect(errorOf(attempt)).not.toBe("approval_required");
+  expect(attempt.ok).toBeFalse();
   task.title = "Repair the gate";
-  expect((await asMuse(tool, input)).ok).toBeFalse();
+  expect(await asMuse(tool, input)).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("changed") },
+  });
   const page = await decisionOf(id);
   input.seen = (await toldOf(id)).seen;
   ok(await asMuse(tool, input));
+  expect(await asMuse(tool, input)).toMatchObject({
+    ok: false,
+    error: { message: "Already withdrawn." },
+  });
+  const { notificationDecisionState } = await import(
+    "../apps/mcp/decisions/look"
+  );
+  expect(await notificationDecisionState(OWNER, id)).toEqual({
+    waiting: false,
+    answered: false,
+    withdrawn: true,
+  });
   expect(await waiting(START_PLAN)).toEqual([]);
   expect(await app.answer(OWNER, id, page.seen ?? "", { answer: "yes" })).toBe(
     "withdrawn",
@@ -11865,7 +11888,17 @@ test("plan withdrawal binds the requester and version, retains the snapshot and 
   await tidyDecisions();
   expect((await decisionOf(id)).status).toBe("withdrawn");
   ok(await asMuse(ASK, { plan: "Launch" }));
-  expect((await waiting(START_PLAN))[0]?.id).not.toBe(id);
+  const [again] = await waiting(START_PLAN);
+  if (!again) throw new Error("Missing fresh plan request");
+  expect(again.id).not.toBe(id);
+  const fresh = { ...input, id: again.id, seen: (await toldOf(again.id)).seen };
+  await app.answer(OWNER, again.id, (await decisionOf(again.id)).seen ?? "", {
+    answer: "no",
+  });
+  expect(await asMuse(tool, fresh)).toMatchObject({
+    ok: false,
+    error: { message: "Already answered." },
+  });
 });
 
 test("plan withdrawal for another agent needs the owner's exact Ask", async () => {

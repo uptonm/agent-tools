@@ -733,6 +733,9 @@ export async function withdrawPlan(
       and(
         eq(decisions.kind, "start-plan"),
         eq(decisions.about, decision.about),
+        withdrawal.actor && decision.askedBy && "agentId" in decision.askedBy
+          ? sql`${decisions.askedBy}->>'agentId' = ${decision.askedBy.agentId}`
+          : undefined,
         isNull(decisions.answer),
         isNull(decisions.endsAt),
         sql`date_trunc('milliseconds', ${decisions.changedAt}) = ${decision.changedAt.toISOString()}::timestamptz`,
@@ -1001,7 +1004,7 @@ export async function nextDue(kinds: string[]): Promise<Date | null> {
   return row?.at ?? null;
 }
 
-/** Deletes what was over a month ago. */
+/** Withdrawn plans retain the encrypted review and reason beyond routine cleanup. */
 export async function tidyDecisions(): Promise<void> {
   await db()
     .delete(decisions)
