@@ -48,7 +48,11 @@ const VERBS: Record<string, string> = {
 };
 
 /** Both issues, and what already links them. */
-async function readPair(client: LinearClient, ref: string, relatedRef: string) {
+export async function readPair(
+  client: LinearClient,
+  ref: string,
+  relatedRef: string,
+) {
   const [issue, related] = await Promise.all([
     readIssueNow(client, ref),
     readIssueNow(client, relatedRef),
@@ -74,10 +78,10 @@ async function readPair(client: LinearClient, ref: string, relatedRef: string) {
         text: say(related.identifier, type, issue.identifier),
       })),
   ];
-  return { issue, related, links, say };
+  return { issue, related, links, say, relations, inverseRelations };
 }
 
-const CREATE_LINK = `
+export const CREATE_LINK = `
   mutation LinkIssues($input: IssueRelationCreateInput!) {
     issueRelationCreate(input: $input) {
       success
@@ -138,7 +142,7 @@ export async function planLink(
   };
 }
 
-const DELETE_LINK = `
+export const DELETE_LINK = `
   mutation UnlinkIssues($id: String!) {
     issueRelationDelete(id: $id) { success }
   }

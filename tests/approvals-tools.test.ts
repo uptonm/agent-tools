@@ -915,6 +915,7 @@ test("whoever knows a run can report for it, so an agent never gets one to know"
     ...TASK_COMMENT_TOOLS,
     GET_TASK,
     CREATE_TASK,
+    "tasks_update_task",
   ]);
   for (const tool of withRun) {
     const raises = tool.name === "tasks_raise_labels";

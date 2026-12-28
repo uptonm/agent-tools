@@ -1,5 +1,5 @@
 {
-  "id": "40e7bfc9-9239-4ae3-87bc-62e8d64fe208",
+  "id": "242c2579-9e5e-4add-ac02-bd9235425585",
   "prevId": "5d7ecb7f-fa9c-4273-9a51-392b79c5e590",
   "version": "7",
   "dialect": "postgresql",
@@ -2614,6 +2614,12 @@
           "primaryKey": true,
           "notNull": true
         },
+        "task_edit": {
+          "name": "task_edit",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
         "workers": {
           "name": "workers",
           "type": "integer",
@@ -2644,18 +2650,6 @@
           "type": "json",
           "primaryKey": false,
           "notNull": true
-        },
-        "dispatch_order": {
-          "name": "dispatch_order",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "skipped": {
-          "name": "skipped",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "told_low_at": {
           "name": "told_low_at",
