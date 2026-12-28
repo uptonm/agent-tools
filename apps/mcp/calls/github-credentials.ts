@@ -89,7 +89,7 @@ export function credentialFor(
   personal: GitHubCredential,
 ): GitHubCredential {
   if (tool.apiDetails?.authentication === "Retired")
-    return { ...app, state: "blocked", reason: retiredImport };
+    return { route: "Retired", state: "blocked", reason: retiredImport };
   const entry = personalRoute(tool.name);
   const credential = entry
     ? app.state === "blocked" && personal.state !== "blocked"

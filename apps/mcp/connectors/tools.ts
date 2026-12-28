@@ -52,7 +52,7 @@ async function connectorRecord(
         resources.some(
           ({ availability }) => availability === "unavailable_at_last_sync",
         )));
-  let state = "Working";
+  let state = service === "github" ? "App connected" : "Working";
   if (!result || errorCode === "missing_key") state = "Not connected";
   else if (
     missingPermissions.length ||

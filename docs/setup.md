@@ -451,6 +451,20 @@ If one is missing, the tools that need it say which, and the others go on workin
 
 **Tasks** use Contents, Pull requests and Actions too. Workers merge their own pull requests once the required checks pass. The queue watches main and may take back a merge if its main branch checks fail twice. You merge pull requests that touch `.github` or come from a worker-added task or a standing security plan. If a merge that touched `.github` needs taking back, you do that too: see [Tasks](specs/tasks.md#from-a-pull-request-to-the-main-branch).
 
+#### GitHub installation permission review
+
+Agent Tools no longer requests these account permissions when it creates an installation token. The three named-user reads keep their App route and request only Metadata (read). GitHub allows public results without the corresponding user permission. A private profile can limit results.
+
+| Account permission to omit | Public read                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Starring                   | [GET /users/{username}/starred](https://docs.github.com/en/rest/activity/starring#list-repositories-starred-by-a-user)       |
+| Watching                   | [GET /users/{username}/subscriptions](https://docs.github.com/en/rest/activity/watching#list-repositories-watched-by-a-user) |
+| Git SSH keys               | [GET /users/{username}/keys](https://docs.github.com/en/rest/users/keys#list-public-keys-for-a-user)                         |
+
+Keep Administration for listing repository invitations. That route already uses it instead of Private repository invitations. Keep Contents and Codespaces metadata. [GitHub’s permission table](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) lists installation token support for repository contents and the Codespaces devcontainers and machines reads. Moving calls to a personal token alone does not establish that the App cannot use a permission. The request changes above do not edit the App registration. Review any pending change on GitHub before accepting it.
+
+To verify enrollment, use an authorized agent and check Activity for the credential used. On a switched-on repository read notifications, stargazers, subscribers, Codespaces and languages (the App check). For the installation account list user Projects, read user billing usage and list Packages. Organization Packages requires an organization installation. Enrollment compares the token user ID with the installation owner ID, so a personal account cannot verify organization access. Report that mismatch as blocked. Record a refused or unavailable target separately. A successful read does not verify a write, and a retired tool cannot be tested by adding scopes.
+
 **Specs** uses the GitHub App’s Contents and Pull requests permissions. Under **Agent Tools → Specs**, the agent tools for publishing a draft and checking its status start Off. Set `specs_propose_change` to **Ask** to let an agent propose a change. Your first approval publishes one draft per proposal on GitHub, where people with repo access can read it and checks can run. Review the exact diff in **Specs → Changes**. **Request changes** posts your inline comments together and leaves the proposal open. **Approve** marks the reviewed draft ready. Check the latest revision before merging separately on GitHub. See [how drafts work](specs/specs-and-artifacts.md#until-its-built).
 
 The GitHub tools have their own permissions. An agent allowed to write files can change a spec outside this workflow. **Specs → Accepted** keeps the last text you accepted. Review changes on the default branch before accepting them or putting the previous version back. At first connection, review the starting specs too.
