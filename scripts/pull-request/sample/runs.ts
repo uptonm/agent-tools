@@ -11,7 +11,7 @@ import {
 import { foundByEach, stamp } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import { ENVIRONMENT } from "../../../tests/fake-t3-code-data";
-import { ago, insert, type Place, id as sampleId } from "./data";
+import { ASSISTANT, ago, insert, type Place, id as sampleId } from "./data";
 
 /** An invented commit. */
 const COMMIT = "4be1d0c27f6a95e83b21c04d7a9f5e6832d1b0ca";
@@ -286,6 +286,7 @@ export async function addRuns(
     await add({
       ...watched,
       state: "works",
+      agent_id: ASSISTANT,
       worker_run: `${ENVIRONMENT}/three`,
       model: GROK_OPUS,
       text: `${watched.task} Check onboarding links`,

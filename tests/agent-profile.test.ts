@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { ToolContext } from "@agent-tools/internal";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   MAX_PICTURE,
   pictureAddress,
@@ -8,10 +10,13 @@ import {
 } from "../apps/mcp/agent-tools/picture";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
+import { callAs } from "./mcp-caller";
 
 const file =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAD0lEQVQImWMInbkqdOYqAAqFAzFkl0HzAAAAAElFTkSuQmCC";
 const pictureUrl = "https://images.example.org/user.png?size=128";
+const replacement =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWP4H+DyP8CFAUIBAC8OBk0gNDMdAAAAAElFTkSuQmCC";
 
 let stack: Awaited<ReturnType<typeof startInProcess>>;
 let app: Awaited<ReturnType<typeof load>>;
@@ -127,6 +132,209 @@ test("MCP gates updates with Off, Ask and Allow, and logs no profile data", asyn
   for (const value of [name, file, pictureUrl])
     expect(JSON.stringify(log.rows)).not.toContain(value);
 });
+
+test("old calls, approvals, messages and notification senders use both parts of the current profile", async () => {
+  const { AgentPortrait, FromAgent } = await import(
+    "../apps/mcp/app/agent-place"
+  );
+  const { ledgerOf } = await import(
+    "../apps/mcp/app/(modules)/activity/ledger"
+  );
+  const { connectionVersion } = await import(
+    "../apps/mcp/approvals/connection-version"
+  );
+  const { listCalls } = await import("../apps/mcp/db/activity");
+  const { agentIdentity, pictureLink } = await import(
+    "../apps/mcp/db/agent-profiles"
+  );
+  const { changePermissions, findAgent } = await import(
+    "../apps/mcp/db/agents"
+  );
+  const { delegatedAnswer, recordDelegation } = await import(
+    "../apps/mcp/db/approval-answers"
+  );
+  const { listRequests, readRequest, saveRequest } = await import(
+    "../apps/mcp/db/approvals"
+  );
+  const {
+    finishNotification,
+    listNotifications,
+    readNotification,
+    startNotification,
+  } = await import("../apps/mcp/db/notifications");
+  const { answer } = await import("../apps/mcp/decisions/decide");
+  const { findDecision, listOver, listRecorded } = await import(
+    "../apps/mcp/decisions/look"
+  );
+  const { askOwner, sentBy } = await import("../apps/mcp/messages/send");
+  const requester = await add("fixture-sign-in");
+  const approver = await add("fixture-reviewer");
+  const name = "Earlier profile";
+  const updated = "Current profile";
+  const returnsTo = "https://original.example/callback";
+  await run(requester, { name, file });
+  await run(approver, { name: "Earlier reviewer", file });
+  const firstPicture = await pictureData(Buffer.from(file, "base64"));
+  const nextPicture = await pictureData(Buffer.from(replacement, "base64"));
+  const firstUrl = pictureLink(requester, firstPicture);
+  const nextUrl = pictureLink(requester, nextPicture);
+  expect(nextUrl).not.toBe(firstUrl);
+  const sender = { userId: OWNER, agentId: requester };
+  const request = await saveRequest({
+    ...sender,
+    service: "messages",
+    tool: "messages_ask_owner",
+    input: { text: "Check the fixture alarm.", confirm: true },
+    connection: await connectionVersion(OWNER, "messages"),
+  });
+  if (!request) throw new Error("Missing test request");
+  const call = await stack.database.query(
+    "insert into activity (user_id, agent_id, tool, duration_ms) values ($1, $2, 'messages_list_sent', 10) returning id",
+    [OWNER, requester],
+  );
+  const callId: string = call.rows[0].id;
+  const message = await askOwner(sender, {
+    text: "What time should the fixture run?",
+    answers: "Now\nLater",
+  });
+  const notice = await askOwner(sender, { text: "The checks are running." });
+  if (!message.id || !notice.id) throw new Error("Missing message records");
+  const decision = await findDecision(OWNER, message.id);
+  if (!decision || decision.isUnreadable || !decision.seen)
+    throw new Error("Missing message decision");
+  const receipt = {
+    agentId: approver,
+    userId: OWNER,
+    itemId: message.id,
+    activityId: crypto.randomUUID(),
+  };
+  const exactContext = JSON.stringify({
+    askedBy: [{ name, address: returnsTo }],
+  });
+  await answer(
+    OWNER,
+    message.id,
+    decision.seen,
+    { answer: "no", why: "Tomorrow." },
+    (transaction) =>
+      recordDelegation(transaction, receipt, {
+        agentName: "Earlier reviewer",
+        agentPlace: returnsTo,
+        answer: "Tomorrow.",
+        context: exactContext,
+      }),
+  );
+  const notification = { userId: OWNER, id: crypto.randomUUID() };
+  // A pre-change log entry can recover its sender from the request ID.
+  await startNotification(notification, "approval", {
+    title: "Approval: fixture",
+    from: name,
+    text: "asks to check the fixture.",
+    path: `/approvals/${request.id}`,
+  });
+  await finishNotification(notification, [], []);
+  await changePermissions(OWNER, requester, {
+    tool: "messages_ask_owner",
+    setting: "ask",
+  });
+  for (const tool of ["approvals_list_pending", "approvals_get_approval"]) {
+    await changePermissions(OWNER, approver, { tool, setting: "allow" });
+  }
+  const reader = await findAgent(OWNER, approver);
+  if (!reader) throw new Error("Missing MCP reader");
+  const current = { name: updated, returnsTo, picture: nextPicture };
+  expect(await readRequest(OWNER, request.id)).toMatchObject({
+    agentName: name,
+    agentPicture: firstPicture,
+  });
+  expect(
+    (await callAs(reader, "approvals_get_approval", { id: request.id })).text,
+  ).toContain(firstUrl ?? "missing");
+
+  await run(requester, { name: updated, file: replacement });
+  await run(approver, { name: "Current reviewer", file: replacement });
+
+  expect(await agentIdentity(OWNER, requester)).toEqual(current);
+  expect(await agentIdentity("fixture-other-owner", requester)).toBeUndefined();
+  const html = renderToStaticMarkup(createElement(FromAgent, current));
+  expect(html).toContain(updated);
+  expect(html).toContain(nextPicture);
+  expect(html).not.toContain(firstPicture);
+  expect(
+    renderToStaticMarkup(createElement(AgentPortrait, { name: updated })),
+  ).not.toContain("<img");
+  for (const saved of [
+    await readRequest(OWNER, request.id),
+    (await listRequests(OWNER, ["waiting"])).find(
+      ({ id }) => id === request.id,
+    ),
+  ]) {
+    expect(saved).toMatchObject({
+      agentId: requester,
+      agentName: updated,
+      agentPicture: nextPicture,
+    });
+  }
+  const calls = await listCalls(OWNER, { id: callId });
+  expect(calls[0]).toMatchObject({
+    agentId: requester,
+    agent: updated,
+    agentPicture: nextPicture,
+  });
+  expect((await ledgerOf(calls, new Map(), Date.now()))[0]).toMatchObject({
+    actor: requester,
+    actorName: updated,
+  });
+  const decided = (await listOver(OWNER)).find(({ id }) => id === message.id);
+  expect(decided).toMatchObject({
+    requester: current,
+    context: { from: current },
+  });
+  expect(decided?.title).not.toContain(name);
+  expect(await findDecision(OWNER, message.id)).toMatchObject({
+    shown: { from: current },
+  });
+  expect(
+    (await listRecorded(OWNER, ["message-update"], 10)).find(
+      ({ id }) => id === notice.id,
+    ),
+  ).toMatchObject({ context: { from: current } });
+  expect(await delegatedAnswer(OWNER, receipt.activityId)).toMatchObject({
+    agentId: approver,
+    agentName: "Current reviewer",
+    agentPicture: nextPicture,
+    context: exactContext,
+  });
+  expect(
+    (await sentBy(sender)).find(({ id }) => id === message.id),
+  ).toMatchObject({
+    answeredForOwner: {
+      by: "Current reviewer",
+      pictureUrl: pictureLink(approver, nextPicture),
+    },
+  });
+  for (const notificationEntry of [
+    await readNotification(notification),
+    (await listNotifications(OWNER)).find(({ id }) => id === notification.id),
+  ]) {
+    expect(notificationEntry).toMatchObject({
+      from: updated,
+      fromPicture: nextPicture,
+      sentFrom: name,
+    });
+  }
+  for (const [tool, inputs] of [
+    ["approvals_list_pending", {}],
+    ["approvals_get_approval", { id: request.id }],
+  ] as const) {
+    const got = await callAs(reader, tool, inputs);
+    expect(got.isError).not.toBe(true);
+    expect(got.text).toContain(updated);
+    expect(got.text).toContain(nextUrl ?? "missing");
+    expect(got.text).not.toContain(firstUrl ?? "missing");
+    expect(got.text).not.toContain(name);
+  }
+}, 30_000);
 
 test("neither a machine nor an unnamed, paused, disconnected, waiting or other owner's agent can write", async () => {
   const id = await add("paused");

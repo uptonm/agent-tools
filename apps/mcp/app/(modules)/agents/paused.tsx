@@ -14,7 +14,7 @@ import { SubmitButton } from "../../../design/submit-button";
 import { agoAfter } from "../../../server/time";
 import { titleOf } from "../../../services/words";
 import { toolboxes } from "../../../toolboxes";
-import { AgentPlace } from "../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../agent-place";
 import { Name } from "../../untrusted";
 import { resume } from "./actions";
 import styles from "./paused.module.css";
@@ -78,13 +78,20 @@ export async function Paused({
                 </TextLink>{" "}
                 shows how {running.length === 1 ? "it ends" : "they end"}.
                 <ul>
-                  {running.map(({ id, tool, agent, agentReturnsTo }) => (
-                    <li key={id}>
-                      <span>{describeTool(tool)}, by</span>{" "}
-                      <Name text={agent} />{" "}
-                      <AgentPlace text={agentReturnsTo} isAfterName />
-                    </li>
-                  ))}
+                  {running.map(
+                    ({ id, tool, agent, agentReturnsTo, agentPicture }) => (
+                      <li key={id}>
+                        <span>{describeTool(tool)}, by</span>{" "}
+                        <AgentPortrait
+                          name={agent}
+                          origin={agentReturnsTo}
+                          picture={agentPicture}
+                        />
+                        <Name text={agent} />{" "}
+                        <AgentPlace text={agentReturnsTo} isAfterName />
+                      </li>
+                    ),
+                  )}
                 </ul>
               </dd>
             </div>

@@ -1264,7 +1264,7 @@ test("the words about it are its own: the list, the title, the note on the phone
   const told = (id: string, title: string) => ({
     userId: OWNER,
     notice: {
-      ...{ title, from: "Muse", text: "asks, in Notebook." },
+      ...{ title, from: "Muse", agentId: agent.id, text: "asks, in Notebook." },
       ...{ reason: "approval", context: "Notebook", model: undefined },
       ...{ path: `/approvals/${id}`, endsAt: expect.any(Date) },
     },

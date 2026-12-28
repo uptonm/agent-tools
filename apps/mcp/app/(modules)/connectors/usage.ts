@@ -3,28 +3,37 @@ import { cache } from "react";
 import { hasApiSetting, loadApi } from "../../../access/api-catalog";
 import { mayCall } from "../../../access/may-call";
 import { countCallsToday, listLastCalls } from "../../../db/activity";
+import {
+  type AgentIdentity,
+  listAgentProfiles,
+  profileName,
+} from "../../../db/agent-profiles";
 import { listAgents } from "../../../db/agents";
 import { isIn } from "../agents/permissions";
 
-export interface ConnectorAgent {
+export interface ConnectorAgent extends AgentIdentity {
   id: string;
-  name: string;
-  returnsTo: string;
 }
 
 export const prefixOf = ({ service }: Connector) =>
   `${service.replaceAll("-", "_")}_`;
 
 export const readUsage = cache(async (userId: string) => {
-  const [agents, lastCalls, today] = await Promise.all([
+  const [agents, lastCalls, today, profiles] = await Promise.all([
     listAgents(userId),
     listLastCalls(userId),
     countCallsToday(userId),
+    listAgentProfiles(userId),
   ]);
   const callers = agents
     .filter(isIn)
     .map(({ id, name, returnsTo, permissions }) => ({
-      agent: { id, name, returnsTo },
+      agent: {
+        id,
+        name: profileName(name, profiles.get(id)),
+        returnsTo,
+        picture: profiles.get(id)?.picture,
+      },
       access: { kind: "agent" as const, isWaiting: false, permissions },
     }));
   const counts = new Map<string, number>();

@@ -1,3 +1,4 @@
+import { listAgentProfiles, profileName } from "../../../db/agent-profiles";
 import { listAgents } from "../../../db/agents";
 import { listMachines } from "../../../db/machines";
 import { listSaidSeparate } from "../../../db/separate";
@@ -22,6 +23,7 @@ export type OwnSignIn = Awaited<ReturnType<typeof listMachines>>[number];
 export interface AgentOn extends Looked {
   readonly id: string;
   readonly name: string;
+  readonly picture?: string | null | undefined;
   /** What it says about where it runs: see `AgentPlace`. */
   readonly returnsTo: string;
   readonly lastSeenAt: Date | null;
@@ -88,12 +90,13 @@ export async function listOnMachines(userId: string): Promise<{
   /** Sign-ins of the owner's that no longer work for anybody. One that counts as Unnamed isn't among them: it works, as an agent's. */
   revoked: OwnSignIn[];
 }> {
-  const [own, agents, signIns, said, places] = await Promise.all([
+  const [own, agents, signIns, said, places, profiles] = await Promise.all([
     listMachines(userId),
     listAgents(userId),
     listSignIns(userId),
     listSaidSeparate(userId),
     workerPlaces(userId),
+    listAgentProfiles(userId),
   ]);
   const working = own.filter(({ revokedAt }) => !revokedAt);
   // One that's out has no sign-in. A row that's left from the version before doesn't count.
@@ -131,7 +134,8 @@ export async function listOnMachines(userId: string): Promise<{
         {
           on: signIn.machineName,
           id: agent.id,
-          name: agent.name,
+          name: profileName(agent.name, profiles.get(agent.id)),
+          picture: profiles.get(agent.id)?.picture,
           returnsTo: agent.returnsTo,
           lastSeenAt: agent.lastSeenAt,
           checkedAt,

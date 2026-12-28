@@ -1,20 +1,27 @@
-import { AgentIcon } from "../../../design/worker-provider";
 import { count } from "../../../texts/hidden";
+import { AgentPortrait } from "../../agent-place";
 import styles from "./connected.module.css";
 import type { ConnectorAgent } from "./usage";
 
 export function AgentMark({
   model,
+  name,
+  picture,
   address,
   decorative,
 }: {
   decorative?: boolean;
+  name?: string | null | undefined;
+  picture?: string | null | undefined;
   model?: string | null;
   address?: string | null;
 }) {
   return (
     <span className={styles.mark} aria-hidden={decorative}>
-      <AgentIcon
+      <AgentPortrait
+        name={name}
+        picture={picture}
+        decorative={decorative ?? false}
         origin={address}
         model={model}
         fallback={address ? "bot" : "terminal"}
@@ -28,8 +35,8 @@ export function AgentMarks({ agents }: { agents: readonly ConnectorAgent[] }) {
   return agents.length === 0 ? null : (
     <span className={styles.marks}>
       <span className="ls-sr">{count(agents.length, "agent")}</span>
-      {shown.map(({ id, returnsTo }) => (
-        <AgentMark key={id} address={returnsTo} />
+      {shown.map(({ id, name, picture, returnsTo }) => (
+        <AgentMark key={id} name={name} picture={picture} address={returnsTo} />
       ))}
       {agents.length > shown.length && (
         <span className={styles.moreMarks} aria-hidden="true">

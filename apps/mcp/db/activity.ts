@@ -14,9 +14,11 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { displayName, profileJoin } from "./agent-profiles";
 import { statusNow } from "./approvals";
 import { db } from "./client";
 import { activity, type Via } from "./schema/activity";
+import { agentProfiles } from "./schema/agent-profiles";
 import { agents } from "./schema/agents";
 import { approvals } from "./schema/approvals";
 import { machines } from "./schema/machines";
@@ -158,7 +160,8 @@ export function listCalls(
       machineId: activity.machineId,
       machine: machines.name,
       agentId: activity.agentId,
-      agent: agents.name,
+      agent: sql<string | null>`${displayName}`,
+      agentPicture: agentProfiles.picture,
       agentReturnsTo: agents.returnsTo,
       via: activity.via,
       tool: activity.tool,
@@ -179,6 +182,7 @@ export function listCalls(
     .from(activity)
     .leftJoin(machines, eq(machines.id, activity.machineId))
     .leftJoin(agents, eq(agents.id, activity.agentId))
+    .leftJoin(agentProfiles, profileJoin)
     .leftJoin(
       approvals,
       and(eq(approvals.id, activity.approvalId), eq(approvals.userId, userId)),
@@ -232,11 +236,13 @@ export const listRunningChanges = (userId: string) =>
     .select({
       id: activity.id,
       tool: activity.tool,
-      agent: agents.name,
+      agent: displayName,
+      agentPicture: agentProfiles.picture,
       agentReturnsTo: agents.returnsTo,
     })
     .from(activity)
     .innerJoin(agents, eq(agents.id, activity.agentId))
+    .leftJoin(agentProfiles, profileJoin)
     .where(
       and(
         eq(activity.userId, userId),

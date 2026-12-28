@@ -1,4 +1,4 @@
-import { delegatedDecisions } from "../db/approval-answers";
+import { delegatedDecisions, delegatedIdentity } from "../db/approval-answers";
 import { decisionIdAbout } from "../db/decisions";
 
 /** Who decided a part's own request. The saved approval contents stay in Approvals. */
@@ -12,7 +12,7 @@ export async function delegationAbout(
   const delegated = (await delegatedDecisions(userId, [id])).get(id);
   return (
     delegated && {
-      by: delegated.agentName,
+      ...delegatedIdentity(delegated),
       at: delegated.answeredAt.toISOString(),
     }
   );
