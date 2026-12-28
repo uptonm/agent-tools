@@ -372,6 +372,13 @@
       "when": 1798430341222,
       "tag": "0052_harsh_gwen_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798433968959,
+      "tag": "0053_empty_lethal_legion",
+      "breakpoints": true
     }
   ]
 }

@@ -57,7 +57,6 @@ const EMPTY: Overview = {
     ...{ toldLowAt: null, restsSince: null },
   },
   isPaused: false,
-  pickupHasMore: false,
   finishedUnavailable: false,
   heldPlans: new Set(),
   cordonedMachines: [],

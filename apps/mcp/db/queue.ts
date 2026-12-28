@@ -53,6 +53,8 @@ export type {
 };
 
 export interface Settings {
+  readonly dispatchOrder?: readonly string[] | null;
+  readonly skipped?: Record<string, string> | null;
   readonly taskEdit?: typeof queueSettings.$inferSelect.taskEdit;
   readonly workers: number;
   readonly models: readonly string[];
@@ -117,6 +119,95 @@ export async function changeSettings(
       .set(next)
       .where(eq(queueSettings.userId, userId));
   });
+}
+
+/** A complete Linear read seeds old installations once. Later reads only
+ * remove closed issues and append discoveries. Never overwrite a concurrent
+ * approval, change of projects or move with an older Linear snapshot. */
+export async function reconcileOrder(
+  userId: string,
+  settings: Settings,
+  ids: readonly string[],
+) {
+  const present = new Set(ids);
+  const order = [
+    ...new Set([
+      ...(settings.dispatchOrder ?? []).filter((id) => present.has(id)),
+      ...ids,
+    ]),
+  ];
+  if (JSON.stringify(order) === JSON.stringify(settings.dispatchOrder ?? []))
+    return order;
+  const [saved] = await db()
+    .update(queueSettings)
+    .set({ dispatchOrder: order })
+    .where(
+      and(
+        eq(queueSettings.userId, userId),
+        sameOrder(settings.dispatchOrder),
+        sql`${queueSettings.projects}::jsonb = ${JSON.stringify(settings.projects)}::jsonb`,
+      ),
+    )
+    .returning({ userId: queueSettings.userId });
+  return saved ? order : undefined;
+}
+
+const sameOrder = (order: Settings["dispatchOrder"]) =>
+  sql`${queueSettings.dispatchOrder} is not distinct from ${order ? JSON.stringify(order) : null}::jsonb`;
+
+/** Move before another issue, or to the end. A reservation that wins the
+ * settings lock first makes the move fail. Moving never writes an approval. */
+export async function moveInQueue(
+  userId: string,
+  issueId: string,
+  before: string | null,
+) {
+  return db().transaction(async (transaction) => {
+    const [saved] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    const order = saved?.dispatchOrder;
+    if (
+      !order?.includes(issueId) ||
+      before === issueId ||
+      (before !== null && !order.includes(before))
+    )
+      return false;
+    if (
+      (
+        await openBuilders(
+          userId,
+          before === null ? [issueId] : [issueId, before],
+          transaction,
+        )
+      ).size
+    )
+      return false;
+    const next = order.filter((id) => id !== issueId);
+    next.splice(
+      before === null ? next.length : next.indexOf(before),
+      0,
+      issueId,
+    );
+    await transaction
+      .update(queueSettings)
+      .set({ dispatchOrder: next, restsSince: null })
+      .where(eq(queueSettings.userId, userId));
+    return true;
+  });
+}
+
+export async function recordSkips(
+  userId: string,
+  order: readonly string[],
+  skipped: Record<string, string>,
+) {
+  await db()
+    .update(queueSettings)
+    .set({ skipped })
+    .where(and(eq(queueSettings.userId, userId), sameOrder(order)));
 }
 
 /** The owner's yes for one task. */
@@ -233,8 +324,37 @@ export async function approve(
   texts: readonly Text[],
   approvedAt: Date,
   addedByRunId: string | null = null,
-  within: Pick<ReturnType<typeof db>, "insert"> = db(),
+  within?: Transaction,
+  priority: readonly string[] = texts
+    .filter((t) => t.nowAt)
+    .map((t) => t.issueId),
 ): Promise<void> {
+  if (!within) {
+    return db().transaction((transaction) =>
+      approve(userId, texts, approvedAt, addedByRunId, transaction, priority),
+    );
+  }
+  await within
+    .insert(queueSettings)
+    .values({ ...START, userId })
+    .onConflictDoNothing();
+  const [saved] = await within
+    .select()
+    .from(queueSettings)
+    .where(eq(queueSettings.userId, userId))
+    .for("update");
+  const added = new Set([...priority, ...texts.map((t) => t.issueId)]);
+  const dispatchOrder = [
+    ...new Set([
+      ...priority,
+      ...(saved?.dispatchOrder ?? []).filter((id) => !added.has(id)),
+      ...texts.map((t) => t.issueId),
+    ]),
+  ];
+  await within
+    .update(queueSettings)
+    .set({ dispatchOrder, restsSince: null })
+    .where(eq(queueSettings.userId, userId));
   if (texts.length === 0) return;
   const said = { approvedAt, addedByRunId };
   await within
@@ -311,6 +431,7 @@ export async function startPlan(
   approvedAt: Date,
   promote: readonly Approved[] = [],
   observedEdit?: string,
+  priority?: readonly string[],
 ): Promise<boolean> {
   const picked: Picked = { id, name, repo };
   return db().transaction(async (transaction) => {
@@ -368,7 +489,15 @@ export async function startPlan(
         .set({ projects: [...saved.projects, picked] })
         .where(eq(queueSettings.userId, userId));
     }
-    await approve(userId, texts, approvedAt, null, transaction);
+    await approve(
+      userId,
+      texts,
+      approvedAt,
+      null,
+      transaction,
+      priority ??
+        [...promote, ...texts.filter((t) => t.nowAt)].map((t) => t.issueId),
+    );
     return true;
   });
 }
@@ -668,9 +797,16 @@ export async function addTaskRun(
   yes: Approved,
   labels: TaskLabelState,
   run: NewRun,
+  order: readonly string[],
   paused: (transaction: Transaction) => Promise<boolean>,
-): Promise<"reserved" | "changed" | "passed"> {
+): Promise<"reserved" | "changed" | "passed" | "reordered"> {
   return db().transaction(async (transaction) => {
+    const [current] = await transaction
+      .select({ id: queueSettings.userId })
+      .from(queueSettings)
+      .where(and(eq(queueSettings.userId, userId), sameOrder(order)))
+      .for("no key update");
+    if (!current) return "reordered";
     const [saved] = await transaction
       .select({
         same: sql<boolean>`${tasks.labels}::jsonb is not distinct from ${JSON.stringify({ version: yes.version, state: labels })}::jsonb`,
