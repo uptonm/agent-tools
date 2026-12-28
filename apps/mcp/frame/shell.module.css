@@ -50,3 +50,19 @@
 .skip:not(:focus-visible) {
   transform: translateY(-200%);
 }
+
+.live {
+  position: fixed;
+  bottom: calc(var(--space-16) + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - var(--space-24));
+  z-index: var(--layer-toast);
+}
+
+@media (width <= 768px) {
+  .live {
+    bottom: calc(var(--bar) + var(--space-16) + env(safe-area-inset-bottom));
+  }
+}

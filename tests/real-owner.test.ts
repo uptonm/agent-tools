@@ -352,3 +352,60 @@ test.each(PASSED_ON)(
     expect(await ask({})).toBe(200);
   },
 );
+
+test("only an owner session can check the live badge and page versions", async () => {
+  for (const page of ["tasks", "approvals", "other"]) {
+    const path = `/freshness?page=${page}&userId=somebody-else`;
+    for (const visitor of [
+      clients.createBrowser(),
+      clients.createBrowser("user_stranger"),
+      visitAs({ claims: { exp: 1 } }),
+      ...Object.values(POSERS).map((session) =>
+        clients.createBrowser(OWNER, undefined, session),
+      ),
+    ]) {
+      const response = await visitor.open(path);
+      expect(response.ok).toBe(false);
+      expect(await response.text()).not.toContain('"waiting":');
+    }
+    const read = async () => {
+      const response = await owner().open(path);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      const snapshot = await response.json();
+      expect(snapshot).toEqual({
+        waiting: expect.any(Number),
+        version:
+          page === "other" ? null : expect.stringMatching(/^[a-f0-9]{32}$/),
+      });
+      return snapshot;
+    };
+    const before = await read();
+    expect(await read()).toEqual(before);
+    if (page === "approvals") {
+      const agent = await addAgent(["linear"]);
+      const id = await agent.ask("linear_comment_on_issue", {
+        issue: "ENG-18",
+        body: "Synthetic pending comment",
+      });
+      const waiting = await read();
+      expect(waiting.waiting).toBe(before.waiting + 1);
+      expect(waiting.version).not.toBe(before.version);
+      await press(owner(), `/approvals/${id}`, [">Deny<", id]);
+      const decided = await read();
+      expect(decided.waiting).toBe(before.waiting);
+      expect(decided.version).not.toBe(before.version);
+    }
+    if (page === "tasks") {
+      await database.query("insert into pauses (user_id) values ($1)", [
+        "somebody-else",
+      ]);
+      expect(await read()).toEqual(before);
+      await database.query("insert into pauses (user_id) values ($1)", [OWNER]);
+      expect((await read()).version).not.toBe(before.version);
+      await database.query("delete from pauses where user_id = any($1)", [
+        [OWNER, "somebody-else"],
+      ]);
+      expect(await read()).toEqual(before);
+    }
+  }
+});

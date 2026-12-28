@@ -11,6 +11,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, use } from "react";
 import { LoadingPage } from "../design/page-skeleton";
 import { AccountMenu } from "./account-actions";
+import { Live, useFreshness } from "./freshness";
 import { AGENTS, COUNTED, MODULES, NOTIFICATIONS, SECTIONS } from "./modules";
 import styles from "./shell.module.css";
 import { TabBar } from "./tab-bar";
@@ -35,12 +36,19 @@ export function Shell({
 }) {
   const { navigate, opening } = useFastLinks();
   const path = usePathname();
+  const live = useFreshness();
   const open = [...MODULES, NOTIFICATIONS].find(
     (module) => path === module.path || path.startsWith(`${module.path}/`),
   );
   const count = (tone?: "accent") => (
     <Suspense>
-      <Count waiting={waiting} tone={tone} />
+      {live.count === undefined ? (
+        <Count waiting={waiting} tone={tone} />
+      ) : (
+        live.count > 0 && (
+          <CountBadge count={live.count} tone={tone} label="waiting" />
+        )
+      )}
     </Suspense>
   );
   return (
@@ -81,10 +89,11 @@ export function Shell({
           )}
           {opening && <LoadingPage title={opening.label} />}
           <div className={styles.page} hidden={opening !== undefined}>
-            {children}
+            <Live value={live.controls}>{children}</Live>
           </div>
         </div>
       </AppShell>
+      {live.banner}
       <TabBar
         open={open}
         count={count("accent")}
