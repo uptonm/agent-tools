@@ -1,31 +1,65 @@
-/** Run against a fresh "bun run sample" with its printed local sign-in URL. */
+/** bun scripts/pull-request/sample/freshness.ts builds HEAD in the same offline sandbox as the PR pictures. */
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import type { Page } from "playwright-core";
-import { launchBrowser } from "../pictures/browser";
+import { findBrowser, launchBrowser } from "../pictures/browser";
+import { git } from "../repo";
+import { findQueue, runHeavy } from "../runs";
+import { checkOut, newWork, skipTypes } from "../versions";
 
-const sign = new URL(process.argv[2] ?? "");
-assert.equal(sign.hostname, "localhost");
-assert.equal(sign.protocol, "http:");
-assert.equal(sign.pathname, "/sample/sign-in");
-const browser = await launchBrowser();
+const [, , repo, executable] = process.argv;
+if (!repo) {
+  const work = await newWork();
+  const folder = join(work, "version");
+  await checkOut(await git("rev-parse", "HEAD"), folder);
+  await skipTypes(folder);
+  const log = join(work, "log");
+  const code = await runHeavy(
+    ["bun", import.meta.path, folder, findBrowser()],
+    { work, queue: findQueue(work), log },
+  );
+  console.log(await Bun.file(log).text());
+  process.exit(code);
+}
+
+const { startSample } = await import("./start");
+const sample = await startSample(repo);
+const browser = await launchBrowser(executable);
 try {
+  await sample.states.new();
+  await sample.states["home only"]();
+  await sample.states["in use"]();
+  const machine = await sample.signInMachine();
   async function session(width: number, path: string) {
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const page = await browser.newPage({
+      viewport: { width, height: 844 },
+      ignoreHTTPSErrors: true,
+    });
     page.setDefaultTimeout(6000);
-    await page.route("**/*", (route) =>
-      new URL(route.request().url()).origin === sign.origin
-        ? route.continue()
-        : route.abort(),
+    await page.context().addCookies(
+      sample.cookies.map((pair) => {
+        const i = pair.indexOf("=");
+        return {
+          name: pair.slice(0, i),
+          value: pair.slice(i + 1),
+          url: sample.app,
+        };
+      }),
     );
     const ready = page.waitForResponse(
       (r) => r.url().includes("/freshness") && r.ok(),
     );
-    await page.goto(`${sign.href}?to=${encodeURIComponent(path)}`);
+    await page.goto(sample.app + path);
     await ready;
     return page;
   }
   const phone = await session(390, "/approvals");
   const tasks = await session(1440, "/tasks?view=now");
+  const editing = await session(1440, "/tasks");
+  const draft = editing.getByRole("combobox", {
+    name: "Find a task or add a filter",
+  });
+  await draft.fill("unsaved");
   const writer = await session(1440, "/approvals");
   const first = phone
     .locator('a[href^="/approvals/"]:not([href="/approvals/bulk"]) .t')
@@ -77,7 +111,36 @@ try {
       assert.notEqual(await menu.innerText(), before);
     },
   );
-  await writer.goto(`${sign.origin}/agents`);
+  await tasks
+    .locator("[data-project-header]")
+    .filter({ hasText: "Launch" })
+    .click();
+  await tasks
+    .getByText("Get the release ready", { exact: true })
+    .first()
+    .waitFor();
+  const external = performance.now();
+  const created = await machine.run(
+    "linear",
+    "create-issue",
+    "--team=ENG",
+    "--title=Check freshness from Linear",
+    "--project=Launch",
+    "--state=Todo",
+    "--confirm",
+  );
+  assert(
+    created.stdout.includes("Check freshness from Linear"),
+    created.stderr,
+  );
+  await tasks
+    .getByText("Check freshness from Linear", { exact: true })
+    .first()
+    .waitFor({ timeout: 25000 });
+  const elapsed = Math.round(performance.now() - external);
+  console.log("Linear", elapsed, "ms");
+  assert(elapsed <= 25000);
+  await writer.goto(`${sample.app}/agents`);
   await measure(
     tasks,
     "Queue",
@@ -92,6 +155,27 @@ try {
         .waitFor();
     },
   );
+  await editing.getByText(/Changes available/).waitFor();
+  assert.equal(await draft.inputValue(), "unsaved");
+  await editing.close();
+  const visibility = (hidden: boolean) =>
+    phone.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await next(phone);
+  await visibility(true);
+  let polls = 0;
+  phone.on("request", (r) => {
+    if (r.url().includes("/freshness")) polls++;
+  });
+  await phone.waitForTimeout(2200);
+  assert.equal(polls, 0);
+  const back = next(phone);
+  const returned = performance.now();
+  await visibility(false);
+  await back;
+  assert(performance.now() - returned < 1000);
   for (const page of [phone, tasks]) {
     assert(
       await page.evaluate(
@@ -111,4 +195,5 @@ try {
   }
 } finally {
   await browser.close();
+  await sample.stop();
 }
