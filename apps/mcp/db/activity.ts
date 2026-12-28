@@ -54,10 +54,19 @@ export async function recordStart(
 /** Logs how a call ended, and drops this user's calls that are past the limit. */
 export async function recordCall(call: NewCall): Promise<void> {
   const { errorCode, errorMessage, durationMs, approvalId } = call;
-  await db().insert(activity).values(call).onConflictDoUpdate({
-    target: activity.id,
-    set: { errorCode, errorMessage, durationMs, approvalId },
-  });
+  await db()
+    .insert(activity)
+    .values(call)
+    .onConflictDoUpdate({
+      target: activity.id,
+      set: {
+        errorCode,
+        errorMessage,
+        durationMs,
+        approvalId,
+        input: call.input,
+      },
+    });
   await db()
     .delete(activity)
     .where(
