@@ -375,12 +375,12 @@ GitHub shows every change as the GitHub App’s. One optional read uses your per
 
 **For repository notifications**, keep the GitHub App installation and add an optional personal token. Only `github_api_activity_list_repo_notifications_for_authenticated_user` uses the token, and only for repositories switched on in Agent Tools. All other GitHub tools keep their existing routes. Agent Tools access for each agent is still Off, Ask or Allow.
 
-1. In GitHub, open **Settings → Developer settings → Personal access tokens → Tokens (classic)**. Choose **Generate new token (classic)**. Set an expiry of 30 days or less and select only `notifications`. GitHub has no fine-grained equivalent for this scope.
-2. In Agent Tools, open **Connectors → GitHub → Personal access token**. Enter the token name and expiry, paste the token into this owner-only form, and press **Add token**.
+1. In GitHub, open **Settings → Developer settings → Personal access tokens → Tokens (classic)**. Choose **Generate new token (classic)**. For a token dedicated to repository notifications, select only `notifications`. GitHub has no fine-grained equivalent for this scope.
+2. In Agent Tools, open **Connectors → GitHub → Personal access token**. Enter the token name, paste the token into this owner-only form, and press **Add token**. You can leave **Expiry date** blank or enter a date within the next 30 days. The page shows the date you entered or **No expiry date saved**.
 3. Under **Who may use it**, give the agent Ask or Allow for the repository notifications read. Test the read on a switched-on repository. An unchecked token becomes usable after GitHub accepts it for that read. GitHub may still limit access to a particular target.
-4. For an expired or rejected token, create a new one with the same scope and expiry limit and use **Replace token**. To stop personal-token calls, press **Disconnect personal token**. Replacement and disconnection cancel pending notifications requests. To revoke the old token itself, open **Tokens (classic)** on GitHub and delete it there.
+4. For an expired or rejected token, create a new one with the `notifications` scope and use **Replace token**. To stop personal-token calls, press **Disconnect personal token**. Replacement and disconnection cancel pending notifications requests. To revoke the old token itself, open **Tokens (classic)** on GitHub and delete it there.
 
-Projects, Packages, Billing, Codespaces, marking notifications read and subscriptions await separate decisions. GitHub retired Source Imports.
+The [dual-auth expansion](specs/all-api-tools.md#github-repository-notifications) tracks the remaining personal-token routes. GitHub retired Source Imports.
 
 **Turn on the repos that you want.** The same page then lists every repo that the App can see, with a switch for each, and all of them are off. Agent Tools only gets to the ones that are on: the tools, Specs and Tasks alike. A repo that's new on GitHub starts off too. Up to 500 can be on, because GitHub makes no key for more. See [which repos they reach](specs/agent-identities.md#which-repos-they-reach).
 

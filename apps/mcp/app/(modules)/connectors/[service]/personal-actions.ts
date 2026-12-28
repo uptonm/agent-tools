@@ -13,7 +13,7 @@ export async function savePersonal(
   const saved = await changePersonalToken(userId, version, {
     name: form.get("name"),
     token: form.get("token"),
-    expiry: form.get("expiry"),
+    expiry: form.get("expiry") || null,
   }).catch(() => false);
   redirect(
     noticePath(
@@ -23,7 +23,7 @@ export async function savePersonal(
         ? { text: "Personal token saved. Agent permissions are unchanged." }
         : {
             tone: "danger",
-            text: "Token not saved. Check the current connection, token name, classic token and expiry date, then try again.",
+            text: "Token not saved. Check the current connection, token name and classic token. If you entered an expiry date, it must be within the next 30 days.",
           },
     ),
   );

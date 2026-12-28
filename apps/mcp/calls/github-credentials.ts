@@ -5,7 +5,11 @@ import {
   REPLACE_GITHUB_PAT,
   type Tool,
 } from "@agent-tools/internal";
-import { NOTIFICATIONS, personalMetadata } from "../db/github-personal";
+import {
+  NOTIFICATIONS,
+  personalMetadata,
+  personalTokenExpired,
+} from "../db/github-personal";
 import { listPicks } from "../db/picks";
 
 export function personalCredential(
@@ -13,7 +17,7 @@ export function personalCredential(
 ): GitHubCredential {
   const route = "Personal access token";
   if (!saved) return { route, state: "blocked", reason: NEEDS_GITHUB_PAT };
-  if (!saved.expiry || !(Date.parse(saved.expiry) > Date.now()))
+  if (personalTokenExpired(saved.expiry))
     return {
       route,
       state: "blocked",
