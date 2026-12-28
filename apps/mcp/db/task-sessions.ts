@@ -70,10 +70,10 @@ export async function taskSessions(userId: string, issueId: string) {
       ...identity,
       issueId,
       task: row.task,
-      provider: row.model.slice(0, slash),
+      provider: slash < 0 ? null : row.model.slice(0, slash),
       model: row.model.slice(slash + 1),
     };
-    const role = row.reads
+    const role: "builder" | "reviewer" | "spike" = row.reads
       ? "reviewer"
       : row.version.startsWith("research:")
         ? "spike"
@@ -83,13 +83,11 @@ export async function taskSessions(userId: string, issueId: string) {
       startedAt: row.pickup ?? row.started ?? row.created,
       endedAt: row.endedAt,
       outcome: row.endedAt ? row.state : null,
-      active:
-        !row.endedAt &&
-        ["works", "asks", "checkpoint", "waits"].includes(row.state),
+      active: row.endedAt === null,
     };
     return row.fixingAt
       ? [
-          { ...latest, role: "fixer", startedAt: row.fixingAt },
+          { ...latest, role: "fixer" as const, startedAt: row.fixingAt },
           {
             ...latest,
             role,

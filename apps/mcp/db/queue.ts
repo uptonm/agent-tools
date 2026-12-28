@@ -1113,7 +1113,34 @@ export async function confirmDispatch(
   });
 }
 
-export async function recordConflict({ userId, id }: Run) {
+/** Steering and resuming reuse the launch. Older workers predate session
+ * snapshots, so keep their original environment as the machine label. */
+export async function ensureWorkerSession(
+  { userId, id, workerRun }: Pick<Run, "userId" | "id" | "workerRun">,
+  within: Pick<Transaction, "select" | "update"> = db(),
+) {
+  if (!workerRun) throw new Error("Missing task worker.");
+  const where = and(
+    eq(runs.userId, userId),
+    eq(runs.id, id),
+    eq(runs.workerRun, workerRun),
+  );
+  const [row] = await within
+    .select({ session: runs.session })
+    .from(runs)
+    .where(where);
+  if (!row) throw new Error("The worker does not belong to this task run.");
+  if (row.session) checkedSession(row.session, workerRun);
+  else
+    await within
+      .update(runs)
+      .set({ session: sessionOf(workerRun) })
+      .where(and(where, isNull(runs.session)));
+}
+
+export async function recordConflict(run: Run) {
+  const { userId, id } = run;
+  await ensureWorkerSession(run);
   await db()
     .update(runs)
     .set({ fixingAt: sql`coalesce(${runs.fixingAt},clock_timestamp())` })
@@ -1870,7 +1897,10 @@ export async function withWorkingRun<Result>(
         ),
       )
       .for("update");
-    if (current) return use(workerRun);
+    if (current) {
+      await ensureWorkerSession({ userId, id, workerRun }, transaction);
+      return use(workerRun);
+    }
   });
 }
 

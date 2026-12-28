@@ -8387,6 +8387,32 @@ async function legacyReader(author: Awaited<ReturnType<typeof runOf>>) {
   return reader;
 }
 
+test("a recovered reader keeps its thread after retirement alongside the builder", async () => {
+  const { author, task } = await submitted();
+  const reader = await legacyReader(author);
+  await app.changeRun({ userId: OWNER, id: reader.id }, ["works"], {
+    state: "waits",
+    pendingLaunches: 1,
+    startAdmittedAt: new Date(),
+  });
+  await pretend.workers.start({
+    requestId: reader.id,
+    model: reader.model,
+    text: reader.text,
+  });
+  await look();
+  const sessions = await app.taskSessions(OWNER, task.id);
+  expect(sessions.history).toHaveLength(2);
+  expect(sessions.current?.role).toBe("builder");
+  expect(sessions.history).toContainEqual(
+    expect.objectContaining({
+      role: "reviewer",
+      threadId: `run-${reader.id}`,
+      outcome: "stopped",
+    }),
+  );
+});
+
 test("a legacy reader reservation waits for a lost launch before freeing its place", async () => {
   const { author } = await submitted();
   const reader = await legacyReader(author);
@@ -10169,6 +10195,9 @@ test("a green PR goes back to its builder, and the queue waits for the builder's
   expect((await runOf(task)).state).toBe("works");
   await noteMerge(report, author.id);
   expect((await runOf(task)).state).toBe("merged");
+  expect((await app.taskSessions(OWNER, task.id)).current?.url).toBe(
+    fixing.current?.url,
+  );
   expect(stateOf(task)).toBe("started");
   commits[MERGED] = PASSED;
   await look();
