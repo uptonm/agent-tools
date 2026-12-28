@@ -22,11 +22,11 @@ import { messageTools } from "./messages/tools";
 import { updateNotifications } from "./notify/preferences";
 import { notificationsAnswer, notificationTools } from "./notify/tools";
 import { taskCommentsAnswer } from "./queue/comments";
-import { dispatchTools } from "./queue/dispatch-tools";
 import { queueAnswer, queueGet, queueList } from "./queue/read";
 import { DISPATCH, LIST_COMMENTS } from "./queue/tool-names";
 import {
   dispatchAnswer,
+  dispatchTools,
   isTaskCatalogRead,
   queueTools,
   taskCatalogAnswer,
