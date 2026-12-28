@@ -388,15 +388,27 @@ test.each([
   ["activity", "activity", "activity_list,activity_get"],
   ["usage", "usage", "usage_get"],
   ["home-box", "home", "home_connection_status"],
-  ["notify", "notifications", "notifications_list,notifications_get"],
+  [
+    "notify",
+    "notifications",
+    "notifications_list,notifications_get,notifications_update",
+  ],
   ["queue", "queue", "queue_get_settings,queue_update_settings,queue_get"],
   [
     "machines",
     "machines",
     "machines_list,machines_get,machines_set_cordon,machines_drain_machine",
   ],
-  ["connectors", "connectors", "connectors_list,connectors_get"],
-  ["agent-tools", "agents", "agents_list,agents_get"],
+  [
+    "connectors",
+    "connectors",
+    "connectors_list,connectors_get,connectors_update_settings",
+  ],
+  [
+    "agent-tools",
+    "agents",
+    "agents_list,agents_get,agents_pause,agents_resume",
+  ],
   [
     "agent-tools",
     "self",
@@ -1877,5 +1889,227 @@ test("Home Connection reports a revoked tunnel and stale saved history without r
   } finally {
     await database.query("delete from home_boxes where user_id = $1", [OWNER]);
     await database.query("delete from machines where id = $1", [id]);
+  }
+});
+
+async function approveChange(result: ToolResult) {
+  expect(codeOf(result)).toBe("approval_required");
+  const id = requestIn(result);
+  const saved = await app.readRequest(OWNER, id);
+  if (!saved) throw new Error("Missing request.");
+  const shown = await app.describeRequest(saved);
+  expect(shown?.preview).toBeTruthy();
+  expect(await app.approve(OWNER, id, shown?.seen ?? "")).toMatchObject({
+    status: "done",
+  });
+}
+
+test("only the owner can approve an MCP proxy changing another agent's individual pause", async () => {
+  const target = await agentWith("allow", "ask");
+  const proxy = await agentWith("off", "off", {
+    part: "agents",
+    column: "writes",
+    setting: "allow",
+  });
+  const original = (await target.caller()).permissions;
+  const input = { id: target.id, confirm: true };
+  for (const tool of ["agents_pause", "agents_resume"]) {
+    expect(codeOf(await proxy.call(tool, input))).toBe("not_allowed");
+    await proxy.set(
+      "off",
+      "off",
+      { tool, setting: "allow" },
+      { tool: "agents_list", setting: "allow" },
+      { tool: "agents_get", setting: "allow" },
+    );
+    expect(codeOf(await proxy.call(tool, { id: target.id }))).toBe(
+      "confirmation_required",
+    );
+    expect(
+      codeOf(await proxy.call(tool, { ...input, id: proxy.id.toUpperCase() })),
+    ).toBe("not_allowed");
+    expect(
+      codeOf(await proxy.call(tool, { ...input, permissions: "allow" })),
+    ).toBe("invalid_input");
+    const worker = {
+      ...(await proxy.caller()),
+      machine: {
+        name: "lab",
+        agentName: "builder",
+        runsAs: "worker",
+        isUnnamed: false,
+      },
+    };
+    expect(codeOf(await app.callTool(worker, "cli", tool, input))).toBe(
+      "not_allowed",
+    );
+    expect(
+      codeOf(await app.callTool((await machine()).caller, "cli", tool, input)),
+    ).toBe("not_allowed");
+    const pending = await proxy.call(tool, input);
+    expect((await target.caller()).isPaused).toBe(tool === "agents_resume");
+    await approveChange(pending);
+    expect((await target.caller()).isPaused).toBe(tool === "agents_pause");
+    expect((await target.caller()).permissions).toEqual(original);
+  }
+  expect(real.all.flatMap((box) => box.tools.map((t) => t.name))).not.toContain(
+    "agents_set_permission",
+  );
+});
+
+test("connector changes accept only fixed switches, leave secrets intact and expire after an edit", async () => {
+  const tool = "connectors_update_settings";
+  const proxy = await agentWith(
+    "off",
+    "off",
+    { tool, setting: "ask" },
+    { tool: "connectors_list", setting: "allow" },
+    { tool: "connectors_get", setting: "allow" },
+  );
+  const input = {
+    service: "uptime-kuma",
+    setting: "allowUntestedVersion",
+    enabled: true,
+    confirm: true,
+  };
+  const stored = {
+    address: "https://synthetic.invalid",
+    password: "synthetic-password",
+    accessToken: "synthetic-token",
+  };
+  await app.changeFields(OWNER, "uptime-kuma", () => stored);
+  const { neonKeyStore } = await import("../apps/mcp/db/key-store");
+  const read = () => neonKeyStore.read(OWNER, "uptime-kuma");
+  for (const setting of [
+    "acceptSelfSigned",
+    "address",
+    "password",
+    "apiKey",
+    "accessToken",
+    "installationId",
+    "reposOn",
+    "provisionArtifacts",
+    "permissions",
+    "__proto__",
+  ]) {
+    expect(codeOf(await proxy.call(tool, { ...input, setting }))).toBe(
+      "invalid_input",
+    );
+  }
+  for (const extra of [
+    { apiKey: "replacement" },
+    { service: "cloudflare" },
+    { repo: "org/name" },
+    { setting: "repo" },
+    { oauth: true },
+  ])
+    expect(codeOf(await proxy.call(tool, { ...input, ...extra }))).toBe(
+      "invalid_input",
+    );
+  expect(await read()).toEqual(stored);
+  const id = requestIn(await proxy.call(tool, input));
+  const saved = await app.readRequest(OWNER, id);
+  if (!saved) throw new Error("Missing request");
+  const shown = await app.describeRequest(saved);
+  expect(JSON.stringify(shown)).not.toContain(stored.password);
+  await app.changeFields(OWNER, "uptime-kuma", () => ({ password: "changed" }));
+  await app.approve(OWNER, id, shown?.seen ?? "");
+  await app.getAnswer(await proxy.caller(), { request: id });
+  expect(await read()).toEqual({ ...stored, password: "changed" });
+  await approveChange(await proxy.call(tool, input));
+  expect(await read()).toEqual({
+    ...stored,
+    password: "changed",
+    allowUntestedVersion: "yes",
+  });
+  await approveChange(await proxy.call(tool, { ...input, enabled: false }));
+  expect(await read()).toEqual({ ...stored, password: "changed" });
+});
+
+test("notification changes cannot enroll, remove, transfer or reveal a subscription", async () => {
+  const keys = (await import("./fake-push-server")).makePushKeys();
+  const device = "a".repeat(64);
+  const foreign = "b".repeat(64);
+  const ended = "c".repeat(64);
+  const tool = "notifications_update";
+  const proxy = await agentWith(
+    "off",
+    "off",
+    { tool, setting: "ask" },
+    { tool: "notifications_list", setting: "allow" },
+    { tool: "notifications_get", setting: "allow" },
+  );
+  const input = {
+    device,
+    preference: "delivery",
+    enabled: false,
+    confirm: true,
+  };
+  Object.assign(process.env, keys);
+  try {
+    await database.query(
+      "insert into devices (id,user_id,name,encrypted_subscription) values ($1,$2,'lab','sealed-marker'),($3,'other','foreign','other-marker'),($4,$2,'ended',null)",
+      [device, OWNER, foreign, ended],
+    );
+    const log = messageOf(await proxy.call("notifications_list"));
+    expect(log).toContain(device);
+    for (const hidden of [foreign, ended, "sealed-marker", "other-marker"])
+      expect(log).not.toContain(hidden);
+    for (const extra of [
+      { subscription: "new" },
+      { endpoint: "new" },
+      { auth: "new" },
+      { reason: "test" },
+      { preference: "key" },
+    ])
+      expect(codeOf(await proxy.call(tool, { ...input, ...extra }))).toBe(
+        "invalid_input",
+      );
+    for (const id of [foreign, ended])
+      expect(codeOf(await proxy.call(tool, { ...input, device: id }))).toBe(
+        "not_found",
+      );
+    await approveChange(await proxy.call(tool, input));
+    await approveChange(
+      await proxy.call(tool, { ...input, preference: "sound" }),
+    );
+    await approveChange(
+      await proxy.call(tool, {
+        reason: "approval",
+        preference: "sound",
+        enabled: false,
+        confirm: true,
+      }),
+    );
+    expect(
+      (
+        await database.query(
+          "select is_on,sound_muted,encrypted_subscription from devices where id = $1",
+          [device],
+        )
+      ).rows,
+    ).toEqual([
+      {
+        is_on: false,
+        sound_muted: true,
+        encrypted_subscription: "sealed-marker",
+      },
+    ]);
+    expect(
+      (
+        await database.query("select id from devices where id in ($1,$2)", [
+          foreign,
+          ended,
+        ])
+      ).rows,
+    ).toHaveLength(2);
+    expect(messageOf(await proxy.call("notifications_list"))).toContain(
+      '"mutedReasons":["approval"]',
+    );
+  } finally {
+    for (const key of Object.keys(keys)) delete process.env[key];
+    await database.query(
+      "delete from devices; delete from notification_sounds",
+    );
   }
 });

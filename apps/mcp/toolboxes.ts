@@ -2,10 +2,12 @@ import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { activityAnswer, activityTools } from "./activity/tools";
 import { listTools } from "./agent-tools/catalog";
+import { pauseTools } from "./agent-tools/pause";
 import { updateProfile } from "./agent-tools/profile";
 import { requestAccess } from "./agent-tools/request";
 import { agentsAnswer, agentTools } from "./agent-tools/roster";
 import { artifactTools } from "./artifacts/tools";
+import { updateSettings } from "./connectors/settings";
 import { connectorsAnswer, connectorTools } from "./connectors/tools";
 import { homeConnectionTools, readHomeConnection } from "./home-box/tools";
 import { approvalAnswer, approvalTools } from "./inbox/tools";
@@ -17,6 +19,7 @@ import {
 } from "./machines/read";
 import { machineTools } from "./machines/tools";
 import { messageTools } from "./messages/tools";
+import { updateNotifications } from "./notify/preferences";
 import { notificationsAnswer, notificationTools } from "./notify/tools";
 import { taskCommentsAnswer } from "./queue/comments";
 import { queueGet, readQueue } from "./queue/read";
@@ -134,22 +137,26 @@ const entries: readonly OwnEntry[] = [
   {
     service: "agents",
     label: "Agents",
-    about: "Read agent sign-ins, queue workers and effective tool permissions",
+    about:
+      "Read agent sign-ins, workers and permissions or request a pause or resume",
     icon: "users",
     readsShow:
       "other agents’ names, sign-in states and access, including tools that are off for this agent",
     answerToShow: (...call) => agentsAnswer(...call),
-    tools: () => agentTools,
+    writesChange: "individual pauses for other agents after your approval",
+    tools: () => [...agentTools, ...pauseTools],
   },
   {
     service: "connectors",
     label: "Connectors",
-    about: "Read connection health, missing grants and switched-on resources",
+    about:
+      "Check connection health and grants or request a resource or feature switch",
     icon: "plug",
     readsShow:
       "switched-on resource names and grant state, also for connectors that are off for this agent",
     answerToShow: (...call) => connectorsAnswer(...call),
-    tools: () => connectorTools,
+    writesChange: "repo availability and feature switches after your approval",
+    tools: () => [...connectorTools, updateSettings],
   },
   {
     service: "artifacts",
@@ -185,12 +192,14 @@ const entries: readonly OwnEntry[] = [
   {
     service: "notifications",
     label: "Notifications",
-    about: "Read the recent notification log and browser push delivery",
+    about:
+      "Read the notification log or request changes to browser delivery and sound",
     icon: "bell",
     readsShow:
-      "notification titles, senders and delivery device names across your account",
+      "notification titles, senders, device names and preferences across your account",
     answerToShow: (...call) => notificationsAnswer(...call),
-    tools: () => notificationTools,
+    writesChange: "delivery and sound after your approval",
+    tools: () => [...notificationTools, updateNotifications],
   },
   {
     service: "machines",

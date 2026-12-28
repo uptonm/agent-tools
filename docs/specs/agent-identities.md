@@ -69,7 +69,7 @@ Only you can **Grant access** or **Deny** in [Approvals](#from-a-request). The g
 - **Public repos of other people can be read,** as on GitHub without a sign-in. They can't be changed.
 - **What's off is refused with the name of that page.** It sounds the same for a repo that isn't there, so nobody finds out by asking what else you have.
 - **It counts from the next call.** One that you approved earlier is looked at again when it runs.
-- **Only you change it, on that page.** No agent, no tool and no command can, and nobody can suggest it.
+- **Only you change it.** Press the switch on that page or approve [a request for one repo](#settings-an-agent-can-ask-you-to-change).
 - **GitHub's own list is the outer wall.** A repo that you didn't give the App isn't on the page, and a link there leads to where you add it.
 - **Specs of a repo that you turn off are gone from the list at once,** the approved ones too. Turn it on again, and they're back with what you had approved.
 - **In Tasks, nothing starts and nothing is merged in a repo that's off.** The page says so. It's no failed try, and it goes on by itself once the repo is on. A worker that's on a task there goes on to its end and can still report. Its pull request waits.
@@ -198,6 +198,14 @@ Each read tool starts Off and has its own permission. On Ask, you see the exact 
 - `machines_list` and `machines_get` show machine sign-ins, worker capacity, available slots, cordons, drains and worker tasks.
 
 These reads exclude credential values, raw connection responses, and worker prompts.
+
+## Settings an agent can ask you to change
+
+These four tools start Off. You can put each on Ask. Only an MCP agent signed in separately from the worker CLI can make the request. You approve each change yourself in Approvals. Another agent cannot answer it.
+
+- `agents_pause` and `agents_resume` change another agent’s individual pause. They leave permissions and account-wide pauses alone. An agent cannot target itself.
+- `connectors_update_settings` switches one GitHub repo on or off by ID and full name. To switch it on, both must match what the installed App sees when you approve. The agent gets no list of other repos. The same tool can turn reads of untested Uptime Kuma versions on or off. Sign-ins, credentials, certificate checks and grants stay on the connector page.
+- `notifications_update` changes delivery or sound for an existing browser, or sound for a notification reason. `notifications_list` includes current preferences and device IDs. Register a new browser in that browser.
 
 ## Letting an agent in
 
