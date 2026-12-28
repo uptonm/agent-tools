@@ -373,6 +373,16 @@ function answerRest(
 }
 
 export function startFakeGithub() {
+  const personal = {
+    id: data.OWNER.id,
+    scopes:
+      "notifications, user, codespace, project, read:packages, write:packages, delete:packages, repo",
+    expiry: `${new Date(Date.now() + 10 * 86400000)
+      .toISOString()
+      .slice(0, 19)
+      .replace("T", " ")} UTC`,
+    status: 200,
+  };
   const apps = new Map<number, App>();
   const tokens = new Map<string, Token>();
   /** The newest release of the CLI. */
@@ -451,6 +461,25 @@ export function startFakeGithub() {
     async fetch(request) {
       const { pathname } = new URL(request.url);
       asked.push(pathname);
+      if (
+        pathname === "/user" &&
+        request.method === "GET" &&
+        /^Bearer ghp_(Sentinel[AB]){4}$/.test(
+          request.headers.get("authorization") ?? "",
+        )
+      ) {
+        return Response.json(
+          { id: personal.id, echo: request.headers.get("authorization") },
+          {
+            status: personal.status,
+            headers: {
+              "x-oauth-scopes": personal.scopes,
+              "github-authentication-token-expiration": personal.expiry,
+              location: "https://redirect.invalid",
+            },
+          },
+        );
+      }
       if (pathname.startsWith("/log-storage/")) return answerLog(request);
 
       const slug = pathname.match(/^\/apps\/([\w-]+)$/)?.[1];
@@ -578,6 +607,7 @@ export function startFakeGithub() {
   return {
     url: server.url.origin,
     asked,
+    personal,
     given,
     givenFor,
     givenTo,

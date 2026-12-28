@@ -18,6 +18,12 @@ export function personalCredential(
 ): GitHubCredential {
   const route = "Personal access token";
   if (!saved) return { route, state: "blocked", reason: NEEDS_GITHUB_PAT };
+  if (!saved.scopes)
+    return {
+      route,
+      state: "blocked",
+      reason: `Token verification required. ${REPLACE_GITHUB_PAT}`,
+    };
   if (personalTokenExpired(saved.expiry))
     return {
       route,

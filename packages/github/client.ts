@@ -1,4 +1,9 @@
-import { AppRefused, pathPart, ToolError } from "@agent-tools/internal";
+import {
+  AppRefused,
+  GITHUB_PAT_SCOPES,
+  pathPart,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
 import { atMost } from "./at-most";
@@ -729,3 +734,63 @@ export function createGithubClient(
 }
 
 export type GithubClient = ReturnType<typeof createGithubClient>;
+
+/** Enrollment reads only GitHub's account ID and grant metadata. Never relay upstream text. */
+export async function verifyPersonalToken(
+  app: AppCredential,
+  installationId: string,
+  token: string,
+) {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const installation = await createAppClient(app, signal).getInstallation(
+    installationId,
+  );
+  if (!installation.account || String(installation.id) !== installationId)
+    return false;
+  const response = await send("/user", {
+    method: "GET",
+    headers: { authorization: `Bearer ${token}` },
+    cache: "no-store",
+    redirect: "manual",
+    signal,
+  });
+  if (response.status !== 200) return false;
+  const user = z
+    .object({ id: z.int().positive() })
+    .safeParse(await response.json());
+  if (!user.success || user.data.id !== installation.account.id)
+    return "Use a classic token from the GitHub account that owns this installation.";
+
+  const grants = new Set(
+    response.headers
+      .get("x-oauth-scopes")
+      ?.split(",")
+      .map((scope) => scope.trim()),
+  );
+  const required = GITHUB_PAT_SCOPES.split(", ");
+  const missing = required.filter((scope) => !grants.has(scope));
+  if (missing.length)
+    return `In Tokens (classic), select ${missing.join(", ")}.`;
+  if (grants.size !== required.length)
+    return "Select only the listed scopes in Tokens (classic).";
+
+  const raw = response.headers.get("github-authentication-token-expiration");
+  const timestamp = raw?.replace(
+    /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/,
+    "$1T$2Z",
+  );
+  const expiry = z.iso.datetime().safeParse(timestamp);
+  const now = Date.now();
+  if (
+    !expiry.success ||
+    !(
+      Date.parse(expiry.data) > now &&
+      Date.parse(expiry.data) <= now + 30 * 86400000
+    )
+  )
+    return "Choose a token that expires within the next 30 days.";
+  return {
+    expiry: new Date(expiry.data).toISOString(),
+    scopes: GITHUB_PAT_SCOPES,
+  };
+}

@@ -123,6 +123,7 @@
     "auth",
     "packages/cloudflare/home-box",
     "packages/t3-code",
+    "packages/github/client",
     "packages/github/personal",
     "queue/tool-names",
     "server",

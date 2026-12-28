@@ -11,19 +11,17 @@ export async function savePersonal(
 ) {
   const userId = await requireOwner();
   const saved = await changePersonalToken(userId, version, {
-    name: form.get("name"),
     token: form.get("token"),
-    expiry: form.get("expiry") || null,
   }).catch(() => false);
   redirect(
     noticePath(
       userId,
       "/connectors/github",
-      saved
+      saved === true
         ? { text: "Personal token saved. Agent permissions are unchanged." }
         : {
             tone: "danger",
-            text: "Token not saved. Check the current connection, token name and classic token. If you entered an expiry date, it must be within the next 30 days.",
+            text: `Token not saved. ${typeof saved === "string" ? saved : "Check the GitHub connection and classic token."}`,
           },
     ),
   );

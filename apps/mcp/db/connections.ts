@@ -22,11 +22,20 @@ export async function readConnection(
   userId: string,
   service: Service,
 ): Promise<Values | undefined> {
+  return (await connectionSnapshot(userId, service))?.values;
+}
+
+export async function connectionSnapshot(userId: string, service: Service) {
   const [row] = await db()
     .select({ encryptedValues: connections.encryptedValues })
     .from(connections)
     .where(rowOf(userId, service));
-  return row && openValues(labelOf(userId, service), row.encryptedValues);
+  return (
+    row && {
+      sealed: row.encryptedValues,
+      values: openValues(labelOf(userId, service), row.encryptedValues),
+    }
+  );
 }
 
 /** Whether a saved connection is this one. One that can't be read any more isn't. */

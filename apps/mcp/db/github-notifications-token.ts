@@ -13,7 +13,7 @@ import { openValues } from "./sealed-values";
 export async function readNotificationsToken(userId: string, version: string) {
   const metadata = await personalMetadata(userId);
   if (
-    !metadata ||
+    !metadata?.scopes ||
     metadata.version !== version ||
     personalTokenExpired(metadata.expiry)
   )

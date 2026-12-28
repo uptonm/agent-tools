@@ -1,11 +1,10 @@
 import { GITHUB_PAT_SCOPES } from "@agent-tools/internal";
 import { notificationsCredential } from "../../../../calls/github-credentials";
 import {
-  expiryRange,
   personalMetadata,
   personalTokenExpired,
 } from "../../../../db/github-personal";
-import { PasswordField, TextField } from "../../../../design/field";
+import { PasswordField } from "../../../../design/field";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import styles from "./fields-form.module.css";
@@ -16,7 +15,6 @@ export async function PersonalToken({ userId }: { userId: string }) {
     personalMetadata(userId),
     notificationsCredential(userId),
   ]);
-  const range = expiryRange();
   return (
     <div id="personal-access-token">
       <TitledCard title="Personal access token">
@@ -24,7 +22,7 @@ export async function PersonalToken({ userId }: { userId: string }) {
           <p>
             <strong>Repository notifications · {credential.state}</strong>
           </p>
-          <p>{credential.reason}</p>
+          <p>{saved ? credential.reason : "Needs GitHub PAT."}</p>
           <p className="ls-help">
             Repository notifications, stargazers, subscribers, user Codespaces,
             user Projects, Packages and user billing reports use this token.
@@ -37,10 +35,15 @@ export async function PersonalToken({ userId }: { userId: string }) {
               className={styles.fields}
             >
               <p>
-                {saved.name} · {saved.length} characters ·{" "}
-                {saved.expiry === null
-                  ? "No expiry date saved"
-                  : `${personalTokenExpired(saved.expiry) ? "Expired" : "Expires"} ${saved.expiry} (entered by you)`}
+                {saved.scopes && saved.expiry ? (
+                  <>
+                    Agent Tools dual auth · {saved.length} characters ·{" "}
+                    {personalTokenExpired(saved.expiry) ? "Expired" : "Expires"}{" "}
+                    {saved.expiry} · Verified scopes <code>{saved.scopes}</code>
+                  </>
+                ) : (
+                  "Replace this token to verify its scopes and expiry."
+                )}
               </p>
               <div>
                 <SubmitButton variant="danger" working="Disconnecting…">
@@ -49,14 +52,14 @@ export async function PersonalToken({ userId }: { userId: string }) {
               </div>
             </form>
           )}
-          {saved && (
-            <p>
-              In GitHub Settings → Developer settings → Personal access tokens →
-              Tokens (classic), create a token with these scopes and paste it
-              here. <code>{GITHUB_PAT_SCOPES}</code>. You can enter an expiry
-              date within the next 30 days.
-            </p>
-          )}
+          <p>
+            In GitHub Settings → Developer settings → Personal access tokens →
+            Tokens (classic), choose Generate new token (classic). Enter{" "}
+            <strong>Agent Tools dual auth</strong> in Note, set expiration to 30
+            days or less and select only <code>{GITHUB_PAT_SCOPES}</code>. Paste
+            the token only here. We check the account, scopes and expiry with
+            GitHub.
+          </p>
           <p className="ls-help">
             Replacing a token or disconnecting the token or GitHub only removes
             the saved copy. To revoke the token on GitHub, delete it under
@@ -66,20 +69,6 @@ export async function PersonalToken({ userId }: { userId: string }) {
             className={styles.fields}
             action={savePersonal.bind(null, saved?.version)}
           >
-            <TextField
-              label="Token name"
-              name="name"
-              autoComplete="off"
-              maxLength={80}
-              required
-            />
-            <TextField
-              label="Expiry date"
-              name="expiry"
-              type="date"
-              {...range}
-              optional
-            />
             <PasswordField
               label="Personal access token"
               name="token"
