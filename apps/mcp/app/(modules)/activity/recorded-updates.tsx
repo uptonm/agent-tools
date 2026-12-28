@@ -1,6 +1,7 @@
 import { Badge, Card, TextLink } from "@agent-tools/design-kit";
 import { z } from "zod";
 import { findRun } from "../../../db/queue";
+import { sessionLinks } from "../../../db/task-sessions";
 import {
   findRecorded,
   listRecorded,
@@ -10,6 +11,7 @@ import { MESSAGE_UPDATE } from "../../../messages/kinds";
 import { START_PLAN, WORKER_UPDATE } from "../../../queue/runs";
 import { SPEC_ACCEPTED, type SpecReview } from "../../../repo-texts/review";
 import { AgentPlace, AgentPortrait } from "../../agent-place";
+import { TaskSessionLink } from "../../task-session-link";
 import { Name, Untrusted } from "../../untrusted";
 import { SpecReviewReceipt } from "../specs/spec-review-receipt";
 import { taskAddress } from "../tasks/task-address";
@@ -66,7 +68,7 @@ export const activityUpdate = async (userId: string, id: string) =>
   (await findRecorded(userId, id, [SPEC_ACCEPTED], "done")) ??
   findRecorded(userId, id, [START_PLAN], "withdrawn");
 
-export function RecordedUpdates({
+export async function RecordedUpdates({
   updates,
   now,
   timeZone,
@@ -75,7 +77,16 @@ export function RecordedUpdates({
   now: number;
   timeZone: string;
 }) {
-  if (!updates.length) return null;
+  const owner = updates[0]?.userId;
+  if (!owner) return null;
+  const { byRun } = await sessionLinks(
+    owner,
+    updates.flatMap(({ kind, about }) =>
+      kind === WORKER_UPDATE && z.uuid().safeParse(about).success
+        ? [about]
+        : [],
+    ),
+  );
   return (
     <Card title="Recorded updates" flush>
       <ul className={styles.recent}>
@@ -83,6 +94,7 @@ export function RecordedUpdates({
           ({
             id,
             kind,
+            about,
             context,
             createdAt,
             requester,
@@ -111,6 +123,9 @@ export function RecordedUpdates({
                   )}
                   {ending?.withdrawal && !ending.withdrawal.actor && "You"}
                   {worker?.model && <TaskModel model={worker.model} />}
+                  {byRun.has(about) && kind === WORKER_UPDATE && (
+                    <TaskSessionLink href={byRun.get(about) ?? null} />
+                  )}
                   {from && (
                     <>
                       <AgentPortrait
@@ -205,6 +220,7 @@ export async function RecordedUpdate({
   const detail = saved?.details;
   const worker = detail?.tries.at(-1);
   const run = kind === WORKER_UPDATE ? await findRun(userId, about) : undefined;
+  const sessions = run && (await sessionLinks(userId, [run.id]));
   const from = saved?.from ?? update.requester;
   const words = worker?.words ?? saved?.words;
   return (
@@ -242,6 +258,9 @@ export async function RecordedUpdate({
             <TextLink href={`/approvals/${detail.approvalId}`}>
               Related approval record
             </TextLink>
+          )}
+          {run && (
+            <TaskSessionLink href={sessions?.byRun.get(run.id) ?? null} />
           )}
         </div>
       </section>

@@ -137,7 +137,8 @@
 }
 
 .attribution :is(a, :global(.untrusted)),
-.reference a {
+.reference a,
+.session a {
   position: relative;
   z-index: 1;
 }

@@ -28,6 +28,7 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { shortDayOf } from "../../../server/time";
+import { TaskSessionLink } from "../../task-session-link";
 import { Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import { taskAddress } from "./task-address";
@@ -167,7 +168,7 @@ type RowStatus = Pick<TaskLine, "is" | "after"> &
       | "builder"
       | "reviewer"
     >
-  >;
+  > & { sessionHref?: string | null };
 
 export function MachineNames({ machines }: { machines: readonly string[] }) {
   return machines.map((name, i) => (
@@ -390,6 +391,10 @@ function Row({
           </span>
         )}
         {kind !== "Epic" && <TaskMarks issue={issue} labels={line?.labels} />}
+        {kind !== "Epic" &&
+          (line?.sessionHref !== undefined || issue.state === "started") && (
+            <TaskSessionLink href={line?.sessionHref ?? null} />
+          )}
         {state === "asks" && (
           <Button
             href="/approvals"
@@ -511,7 +516,7 @@ export function TaskList({
 }: {
   list?: TaskListResult;
   plans: readonly PlanLine[];
-  runs: readonly Pick<RunLine, "task" | "state" | "issueId">[];
+  runs: readonly Pick<RunLine, "task" | "state" | "issueId" | "sessionHref">[];
   models: ReadonlyMap<string, TaskModelInfo>;
   filter: Filter;
   find: string;
@@ -557,6 +562,15 @@ export function TaskList({
       if (id) queued.set(id, status);
       queued.set(task, status);
     }
+  }
+  // Runs arrive oldest first. A newer run with a session takes precedence.
+  for (const { issueId, state, sessionHref } of runs) {
+    if (!issueId) continue;
+    const line = queued.get(issueId);
+    queued.set(issueId, {
+      ...(line ?? { is: state, after: [] }),
+      sessionHref: sessionHref ?? line?.sessionHref ?? null,
+    });
   }
   for (const issue of issues) {
     const key = issue.project?.id ?? null;

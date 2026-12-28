@@ -22,6 +22,7 @@ import {
   saveSettings,
   stopTaskRun,
 } from "../db/queue";
+import { sessionLinks } from "../db/task-sessions";
 import { waitingAbout } from "../decisions/ask";
 import { workerPlaces } from "../machines/worker-machines";
 import { traceOf } from "../server/trace";
@@ -310,6 +311,7 @@ export interface RunLine {
   readonly holdsPlace?: boolean;
   readonly update?: string;
   readonly isQuiet?: boolean;
+  readonly sessionHref?: string | null;
 }
 
 /** Where a run stands that isn't over, as the page says it. */
@@ -417,10 +419,16 @@ export async function overview(userId: string) {
     pausedPlans(userId),
     workerPlaces(userId),
   ]);
-  const identities = await agentIdentities(
-    userId,
-    runs.map(({ agentId }) => agentId),
-  );
+  const [identities, sessions] = await Promise.all([
+    agentIdentities(
+      userId,
+      runs.map(({ agentId }) => agentId),
+    ),
+    sessionLinks(
+      userId,
+      runs.map(({ id }) => id),
+    ),
+  ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, issueId, task, model, createdAt: since } = run;
     const agent = identities.get(run.agentId ?? "");
@@ -436,6 +444,7 @@ export async function overview(userId: string) {
         issueId,
         task,
         state,
+        sessionHref: sessions.byRun.get(id) ?? null,
         machine: run.workerRun?.includes("/")
           ? destinationOf(run, "")
           : (run.startEnvironment ?? undefined),

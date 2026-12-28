@@ -25,6 +25,7 @@ import { agents } from "./schema/agents";
 import { approvals } from "./schema/approvals";
 import { machines } from "./schema/machines";
 import { runs } from "./schema/queue";
+import { sessionHref } from "./task-sessions";
 
 const KEPT_DAYS = 30;
 /** Vercel stops a function after that. */
@@ -145,14 +146,23 @@ export interface Wanted {
 
 /** The last 100 calls that are wanted. */
 export function listCalls(userId: string, wanted?: Wanted) {
-  return callsWith(userId, wanted, {});
+  return callsWith(userId, wanted, {}).then((rows) => rows.map(withSession));
 }
 
 export function scanCalls(userId: string, wanted: Wanted) {
   return callsWith(userId, wanted, {
     positionAt: sql<string>`to_char(${activity.createdAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-  });
+  }).then((rows) => rows.map(withSession));
+}
+
+function withSession<
+  Row extends {
+    session: typeof runs.$inferSelect.session;
+    workerRun: string | null;
+  },
+>({ session, workerRun, ...row }: Row) {
+  return { ...row, taskSessionHref: sessionHref(session, workerRun) };
 }
 
 function callsWith<Extra extends Record<string, SQL>>(
@@ -196,6 +206,8 @@ function callsWith<Extra extends Record<string, SQL>>(
       model: runs.model,
       task: runs.task,
       taskIssueId: runs.issueId,
+      session: runs.session,
+      workerRun: runs.workerRun,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,
       ...extra,

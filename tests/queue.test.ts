@@ -297,7 +297,9 @@ async function loadApp() {
   }));
   const agents = await import("../apps/mcp/db/agents");
   const queue = await import("../apps/mcp/db/queue");
-  const { taskSessions } = await import("../apps/mcp/db/task-sessions");
+  const { sessionLinks, taskSessions } = await import(
+    "../apps/mcp/db/task-sessions"
+  );
   const { startPlan: savePlan } = queue;
   const pause = await import("../apps/mcp/db/pause");
   const { changeFields } = await import("../apps/mcp/db/key-store");
@@ -321,6 +323,7 @@ async function loadApp() {
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   const taskDetail = await import("../apps/mcp/queue/task-detail");
   return {
+    sessionLinks,
     taskSessions,
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{
@@ -2373,18 +2376,27 @@ test("dispatch requires a session, reuses a launch and rejects foreign links", a
   const sessions = await app.taskSessions(OWNER, task.id);
   expect(sessions.history).toHaveLength(1);
   expect(sessions.current).toEqual(sessions.history[0] ?? null);
+  const href = "https://app.t3.codes/threads/fake/mcp%3Alaunch%3Aabc";
   expect(sessions.current).toMatchObject({
     issueId: task.id,
     task: task.identifier,
     machine: machine.name,
     environmentId: "fake",
     threadId: "mcp:launch:abc",
-    url: "https://app.t3.codes/threads/fake/mcp%3Alaunch%3Aabc",
+    url: href,
     role: "builder",
   });
   expect(await app.taskSessions("other", task.id)).toEqual({
     current: null,
     history: [],
+  });
+  expect(await app.sessionLinks(OWNER, [run.id], [task.id])).toEqual({
+    byRun: new Map([[run.id, href]]),
+    current: new Map([[task.id, href]]),
+  });
+  expect(await app.sessionLinks("other", [run.id], [task.id])).toEqual({
+    byRun: new Map(),
+    current: new Map(),
   });
   for (const url of [
     "https://app.t3.codes.example.com/threads/fake/abc",
@@ -2395,9 +2407,14 @@ test("dispatch requires a session, reuses a launch and rejects foreign links", a
       "update runs set session=jsonb_set(session,'{url}',to_jsonb($1::text)) where id=$2",
       [url, run.id],
     );
-    await expect(app.taskSessions(OWNER, task.id)).rejects.toThrow(
-      "does not match",
-    );
+    expect(await app.taskSessions(OWNER, task.id)).toEqual({
+      current: null,
+      history: [],
+    });
+    expect(await app.sessionLinks(OWNER, [run.id], [task.id])).toEqual({
+      byRun: new Map([[run.id, null]]),
+      current: new Map(),
+    });
   }
 });
 

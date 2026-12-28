@@ -22,6 +22,7 @@ import {
 import { durationOf, shortDayOf } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
 import { AgentPlace, AgentPortrait } from "../../agent-place";
+import { TaskSessionLink } from "../../task-session-link";
 import { Name, UntrustedLine } from "../../untrusted";
 import { DelegatedBy } from "../approvals/delegation";
 import { taskAddress } from "../tasks/task-address";
@@ -347,6 +348,11 @@ export function LedgerRow({
             </span>
           )}
         </div>
+        {call.taskIssueId && (
+          <div className={styles.session}>
+            <TaskSessionLink href={call.taskSessionHref} />
+          </div>
+        )}
       </div>
     </li>
   );

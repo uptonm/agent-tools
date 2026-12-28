@@ -165,8 +165,13 @@
 }
 
 .more,
-.receipt {
+.receipt,
+.session {
   padding: var(--space-8) var(--space-16);
+}
+
+.rowSession {
+  padding: 0 var(--space-16) var(--space-4);
 }
 
 .none {

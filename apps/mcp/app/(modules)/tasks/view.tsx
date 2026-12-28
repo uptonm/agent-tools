@@ -28,6 +28,7 @@ import type {
 } from "../../../queue/overview";
 import { ago, agoAfter } from "../../../server/time";
 import { AgentPortrait } from "../../agent-place";
+import { TaskSessionLink } from "../../task-session-link";
 import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -120,7 +121,7 @@ const ICONS: Record<Standing, ReactNode> = {
  * waits for a new yes. Not after its merge: that's on the main branch, and
  * the queue watches it to its end.
  */
-function RunRow({
+export function RunRow({
   run,
   press,
   task,
@@ -192,6 +193,9 @@ function RunRow({
               )}
             </span>
           )}
+          <span>
+            <TaskSessionLink href={run.sessionHref ?? null} />
+          </span>
           {update && <Untrusted text={update} />}
         </span>
       }
