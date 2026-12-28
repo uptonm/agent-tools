@@ -13,8 +13,8 @@ import {
   readTwice,
   runAsks,
   startPlan,
+  taskPaused,
 } from "./queue/kinds";
-import { taskPaused } from "./queue/pause-task";
 import {
   FAILED_TWICE,
   MERGE_YOURSELF,

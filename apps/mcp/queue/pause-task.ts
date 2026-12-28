@@ -1,32 +1,10 @@
 import { ToolError } from "@agent-tools/internal";
-import { z } from "zod";
 import { approvals, canPauseTask, readSettings } from "../db/queue";
 import { ask } from "../decisions/ask";
-import type { DecisionKind, NewDecision } from "../decisions/kind";
+import type { NewDecision } from "../decisions/kind";
 import { listIssues } from "./linear";
-import { lookSoon } from "./look";
 import { TASK_PAUSED } from "./runs";
 import { couldStart, hasCurrentYes, stamp } from "./text";
-
-const snapshot = z.object({
-  title: z.string(),
-  words: z.string(),
-  version: z.string(),
-});
-
-// The waiting decision itself holds the task. Only the owner's yes ends it.
-// Keep the original request readable even after Linear edits or a project move.
-export const taskPaused: DecisionKind = {
-  ownerOnly: true,
-  keepHistory: true,
-  async show({ context }) {
-    return snapshot.parse(context);
-  },
-  async yes({ userId }) {
-    lookSoon(userId);
-    return { line: "The task can start when the queue is ready" };
-  },
-};
 
 export async function pauseTask(
   userId: string,
