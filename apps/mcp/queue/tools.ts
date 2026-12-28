@@ -13,6 +13,7 @@ import { ADD_TASK_TOOL, RAISE_LABELS_TOOL, REPORT_TOOL } from "./tool-names";
 
 export { isTaskCatalogRead, taskCatalogAnswer } from "./catalog-tools";
 export { dispatchAnswer, queueTools } from "./controls";
+export { dispatchTools } from "./dispatch-tools";
 
 const text = () => z.string().trim().min(1);
 
