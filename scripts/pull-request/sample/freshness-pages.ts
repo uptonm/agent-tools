@@ -71,153 +71,170 @@ export async function checkPages(sample: Sample, session: Session) {
   const widths = [PHONE, DESKTOP];
   const { database } = sample;
 
-  await verify(() => measure(
-    widths,
-    ["/agents", `/agents/${ASSISTANT}`],
-    "Agent identity",
-    () =>
-      database.query(
-        `insert into agent_profiles (agent_id, display_name) values ($1, 'Synthetic live agent')
+  await verify(() =>
+    measure(
+      widths,
+      ["/agents", `/agents/${ASSISTANT}`],
+      "Agent identity",
+      () =>
+        database.query(
+          `insert into agent_profiles (agent_id, display_name) values ($1, 'Synthetic live agent')
       on conflict (agent_id) do update set display_name = excluded.display_name`,
-        [ASSISTANT],
-      ),
-    (page) =>
-      page
-        .getByText("Synthetic live agent", { exact: true })
-        .filter({ visible: true })
-        .first()
-        .waitFor(),
-  ));
+          [ASSISTANT],
+        ),
+      (page) =>
+        page
+          .getByText("Synthetic live agent", { exact: true })
+          .filter({ visible: true })
+          .first()
+          .waitFor(),
+    ),
+  );
 
   const { rows: calls } = await database.query<{ id: string }>(
     "select id from activity where error_code is distinct from 'unfinished' order by created_at desc limit 1",
-  ));
+  );
   const call = calls[0];
   assert(call);
-  await verify(() => measure(
-    widths,
-    ["/activity", `/activity/${call.id}`],
-    "Activity",
-    () =>
-      database.query("update activity set duration_ms = 47 where id = $1", [
-        call.id,
-      ]),
-    (page) =>
-      page
-        .getByText("47 ms", { exact: true })
-        .filter({ visible: true })
-        .first()
-        .waitFor(),
-  ));
+  await verify(() =>
+    measure(
+      widths,
+      ["/activity", `/activity/${call.id}`],
+      "Activity",
+      () =>
+        database.query("update activity set duration_ms = 47 where id = $1", [
+          call.id,
+        ]),
+      (page) =>
+        page
+          .getByText("47 ms", { exact: true })
+          .filter({ visible: true })
+          .first()
+          .waitFor(),
+    ),
+  );
 
-  await verify(() => measure(
-    widths,
-    ["/machines", "/home-connection"],
-    "Machine name",
-    () =>
-      database.query(
-        "update machines set name = 'Synthetic live server' where id in (select machine_id from home_boxes)",
-      ),
-    (page) =>
-      page
-        .getByText("Synthetic live server", { exact: true })
-        .filter({ visible: true })
-        .first()
-        .waitFor(),
-    2000,
-    (page) =>
-      page
-        .getByText("Studio server", { exact: true })
-        .filter({ visible: true })
-        .first()
-        .waitFor(),
-  ));
+  await verify(() =>
+    measure(
+      widths,
+      ["/machines", "/home-connection"],
+      "Machine name",
+      () =>
+        database.query(
+          "update machines set name = 'Synthetic live server' where id in (select machine_id from home_boxes)",
+        ),
+      (page) =>
+        page
+          .getByText("Synthetic live server", { exact: true })
+          .filter({ visible: true })
+          .first()
+          .waitFor(),
+      2000,
+      (page) =>
+        page
+          .getByText("Studio server", { exact: true })
+          .filter({ visible: true })
+          .first()
+          .waitFor(),
+    ),
+  );
 
   const { rows: notes } = await database.query<{ id: string }>(
     "select id from notifications where opened_at is null order by created_at desc limit 1",
-  ));
+  );
   const note = notes[0];
   assert(note);
-  await verify(() => measure(
-    widths,
-    [`/notifications/${note.id}`],
-    "Notification detail",
-    () =>
-      database.query(
-        "update notifications set opened_at = now() where id = $1",
-        [note.id],
-      ),
-    (page) =>
-      page
-        .getByText(/Opened at/)
-        .filter({ visible: true })
-        .first()
-        .waitFor(),
-  ));
+  await verify(() =>
+    measure(
+      widths,
+      [`/notifications/${note.id}`],
+      "Notification detail",
+      () =>
+        database.query(
+          "update notifications set opened_at = now() where id = $1",
+          [note.id],
+        ),
+      (page) =>
+        page
+          .getByText(/Opened at/)
+          .filter({ visible: true })
+          .first()
+          .waitFor(),
+    ),
+  );
 
-  await verify(() => measure(
-    widths,
-    ["/approvals", "/notifications"],
-    "Message and notification",
-    async () => {
-      const result = await sample.sendMessage(
-        "Is the synthetic freshness check visible?",
-      );
-      assert(!result.isFailure, result.text);
-    },
-    (page) =>
-      page
-        .getByText(/Is the synthetic freshness check visible/)
-        .filter({ visible: true })
-        .first()
-        .waitFor(),
-  ));
+  await verify(() =>
+    measure(
+      widths,
+      ["/approvals", "/notifications"],
+      "Message and notification",
+      async () => {
+        const result = await sample.sendMessage(
+          "Is the synthetic freshness check visible?",
+        );
+        assert(!result.isFailure, result.text);
+      },
+      (page) =>
+        page
+          .getByText(/Is the synthetic freshness check visible/)
+          .filter({ visible: true })
+          .first()
+          .waitFor(),
+    ),
+  );
 
-  await verify(() => measure(
-    widths,
-    ["/specs?view=changes"],
-    "GitHub source",
-    () =>
-      sample.pushSpec(
-        "docs/specs/live-check.md",
-        "# Synthetic GitHub change\n",
-      ),
-    (page) =>
-      page
-        .getByText("Synthetic GitHub change", { exact: true })
-        .filter({ visible: true })
-        .first()
-        .waitFor({ timeout: 30000 }),
-    30000,
-  ));
-  await verify(() => measure(
-    widths,
-    ["/usage"],
-    "Usage socket",
-    () => sample.usagePending(2),
-    (page) =>
-      page
-        .getByText("2 sources are waiting for access in T3 Code.", {
-          exact: true,
-        })
-        .waitFor({ timeout: 30000 }),
-    30000,
-    (page) =>
-      page
-        .getByText("API-equivalent estimate", { exact: false })
-        .filter({ visible: true })
-        .first()
-        .waitFor(),
-  ));
-  await verify(() => measure(
-    widths,
-    ["/home-connection"],
-    "Home Connection source",
-    () => sample.homeOnline(false),
-    (page) => page.locator("[data-state=offline]").waitFor({ timeout: 30000 }),
-    30000,
-    (page) => page.locator("[data-state=online]").waitFor(),
-  ));
+  await verify(() =>
+    measure(
+      widths,
+      ["/specs?view=changes"],
+      "GitHub source",
+      () =>
+        sample.pushSpec(
+          "docs/specs/live-check.md",
+          "# Synthetic GitHub change\n",
+        ),
+      (page) =>
+        page
+          .getByText("Synthetic GitHub change", { exact: true })
+          .filter({ visible: true })
+          .first()
+          .waitFor({ timeout: 30000 }),
+      30000,
+    ),
+  );
+  await verify(() =>
+    measure(
+      widths,
+      ["/usage"],
+      "Usage socket",
+      () => sample.usagePending(2),
+      (page) =>
+        page
+          .getByText("2 sources are waiting for access in T3 Code.", {
+            exact: true,
+          })
+          .waitFor({ timeout: 30000 }),
+      30000,
+      (page) =>
+        page
+          .getByText("API-equivalent estimate", { exact: false })
+          .filter({ visible: true })
+          .first()
+          .waitFor(),
+    ),
+  );
+  await verify(() =>
+    measure(
+      widths,
+      ["/home-connection"],
+      "Home Connection source",
+      () => sample.homeOnline(false),
+      (page) =>
+        page.locator("[data-state=offline]").waitFor({ timeout: 30000 }),
+      30000,
+      (page) => page.locator("[data-state=online]").waitFor(),
+    ),
+  );
   sample.homeOnline(true);
 
   for (const width of widths) {
@@ -289,5 +306,6 @@ export async function checkPages(sample: Sample, session: Session) {
       }
     }
   }
-  if (failures.length) throw new Error(`${failures.length} freshness checks failed`);
+  if (failures.length)
+    throw new Error(`${failures.length} freshness checks failed`);
 }
