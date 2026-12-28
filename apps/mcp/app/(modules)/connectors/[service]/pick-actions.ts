@@ -6,19 +6,16 @@ import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import { findConnector } from "../../../../calls/check-connector";
 import { picksOf, turnOff, turnOn } from "../../../../connect/picks";
+import { afterRepoSwitch } from "../../../../connectors/switched";
 import { listReposOn } from "../../../../db/repos-on";
-import { lookSoon } from "../../../../queue/look";
-import { endRequestsIn } from "../../../../queue/runs";
-import { repoSwitched } from "../../../../repo-texts/specs";
 import { attempt } from "../../../../server/attempt";
-import { note } from "../../../../server/note";
 import { pathOf } from "../draft";
 
 const pressed = z.tuple([z.string(), z.string().min(1).max(100), z.boolean()]);
 
 /**
  * The owner switches one thing on or off, such as a repo, with their own
- * sign-in. This is the only way to change that list. Says what went wrong, and
+ * sign-in. Says what went wrong, and
  * then nothing has changed.
  */
 export async function flipPick(
@@ -40,15 +37,7 @@ export async function flipPick(
     "A switch on a connector's page",
   );
   if (!ok && "error" in rest) return { problem: rest.error.message };
-  if (isRepo) {
-    await repoSwitched(userId, Number(id), isOn);
-    // What waited for this repo goes on.
-    if (isOn) lookSoon(userId);
-    else if (repo) {
-      const what = "that the requests to start a plan in a repo are over";
-      await note(what, () => endRequestsIn(userId, repo.name));
-    }
-  }
+  if (isRepo) await afterRepoSwitch(userId, Number(id), isOn, repo?.name);
   revalidatePath(pathOf(connector.service));
   return {};
 }

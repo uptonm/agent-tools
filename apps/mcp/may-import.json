@@ -17,6 +17,7 @@
     "toolboxes"
   ],
   "agent-tools": [
+    "calls/owner-change",
     "access/requested",
     "calls/run-tool",
     "services/words",
@@ -87,6 +88,13 @@
     "server"
   ],
   "connectors": [
+    "queue/look",
+    "queue/runs",
+    "repo-texts/specs",
+    "server/note",
+    "connect/picks",
+    "approvals/connection-version",
+    "calls/owner-change",
     "access/api-catalog",
     "access/may-call",
     "calls/check-connector",
@@ -216,7 +224,13 @@
     "texts/owner-update"
   ],
   "next.config": [],
-  "notify": ["db", "decisions/look", "inbox/terminal", "server"],
+  "notify": [
+    "calls/owner-change",
+    "db",
+    "decisions/look",
+    "inbox/terminal",
+    "server"
+  ],
   "proxy": ["auth/clerk"],
   "public": [],
   "queue": [
@@ -279,6 +293,9 @@
   ],
   "texts": ["notify/quoted", "server"],
   "toolboxes": [
+    "agent-tools/pause",
+    "connectors/settings",
+    "notify/preferences",
     "home-box/tools",
     "notify/tools",
     "queue/read",

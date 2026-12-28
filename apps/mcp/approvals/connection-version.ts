@@ -57,6 +57,14 @@ export async function notificationsVersion(
   };
 }
 
+export async function settingsVersion(userId: string) {
+  const { connected, versionOf } = await versionParts(userId);
+  return {
+    version: JSON.stringify([versionOf("github"), versionOf("uptime-kuma")]),
+    githubConnectedAt: connected.get("github"),
+  };
+}
+
 /** Changes when the owner reconnects or edits a service the request depends on. */
 export async function connectionVersion(
   userId: string,
@@ -68,6 +76,8 @@ export async function connectionVersion(
     return (await artifactConnectionVersion(userId)).version;
   if (service === "github" && tool === NOTIFICATIONS)
     return (await notificationsVersion(userId, apiVersion)).connection;
+  if (tool === "connectors_update_settings")
+    return (await settingsVersion(userId)).version;
   const { versionOf } = await versionParts(userId);
   const source =
     service === "specs"

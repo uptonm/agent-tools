@@ -431,7 +431,7 @@ async function importersOf(to: string) {
   ].toSorted();
 }
 
-test("nothing but the page can change what's on, or read the list of all repos", async () => {
+test("only the page and the owner-approved settings tool reach repo switches", async () => {
   const page = "app/(modules)/connectors/[service]";
   expect(await importersOf("db/switch-picks")).toEqual([
     expect.stringMatching(/connect\/picks\.ts$/),
@@ -439,7 +439,11 @@ test("nothing but the page can change what's on, or read the list of all repos",
   const files = (await importersOf("connect/picks")).map((file) =>
     file.replace(/^(apps\/)?mcp\//, ""),
   );
-  expect(files).toEqual([`${page}/pick-actions.ts`, `${page}/picks.tsx`]);
+  expect(files).toEqual([
+    `${page}/pick-actions.ts`,
+    `${page}/picks.tsx`,
+    "connectors/settings.ts",
+  ]);
   // By its name, because the client has more than that.
   const root = join(import.meta.dir, "..");
   const uses: string[] = [];
@@ -540,3 +544,50 @@ test("the repos with an approved spec or a project in the queue stay on, and all
     await rm(folder, { recursive: true });
   }
 }, 60_000);
+
+test("a proxy switch needs the owner's approval and GitHub's exact ID and name", async () => {
+  const { addAgent, requestIn } = await import("./discord-agent");
+  const { findAgent, resetPermissions } = await import("../apps/mcp/db/agents");
+  const { change, NOTHING } = await import("../apps/mcp/access/permissions");
+  const { readRequest } = await import("../apps/mcp/db/approvals");
+  const { approve, describeRequest } = await import(
+    "../apps/mcp/approvals/decide"
+  );
+  const agent = await addAgent(database, "Proxy");
+  const tool = "connectors_update_settings";
+  await resetPermissions(
+    OWNER,
+    agent,
+    change(NOTHING, { tool, setting: "allow" }),
+  );
+  const caller = await findAgent(OWNER, agent);
+  if (!caller) throw new Error("Missing proxy");
+  const request = async (repo: string, enabled: boolean) => {
+    const result = await app.callTool(caller, "mcp", tool, {
+      service: "github",
+      setting: "repo",
+      resource: String(widgets.id),
+      repo,
+      enabled,
+      confirm: true,
+    });
+    const id = requestIn(result);
+    const saved = await readRequest(OWNER, id);
+    if (!saved) throw new Error("Missing request");
+    const shown = await describeRequest(saved);
+    expect(shown?.preview).toContain(repo);
+    return () => approve(OWNER, id, shown?.seen ?? "");
+  };
+  const wrong = await request(first.full_name, true);
+  expect(fake.givenForAll).toHaveLength(0);
+  await wrong();
+  expect(await on()).toEqual([]);
+  const yes = await request(REPO, true);
+  expect(await on()).toEqual([]);
+  await yes();
+  expect(await on()).toEqual([REPO]);
+  const off = await request(REPO, false);
+  expect(await on()).toEqual([REPO]);
+  await off();
+  expect(await on()).toEqual([]);
+});
