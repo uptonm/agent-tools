@@ -233,7 +233,7 @@ export function suggestionsFor(home: Home) {
   /** Puts something in front of the owner. It has no end, because waiting does no harm. */
   async function askAbout(
     request: string,
-    { userId, place, change }: NewSuggestion,
+    { userId, agentId, place, change }: NewSuggestion,
     agentName: string,
     save: NonNullable<Parameters<typeof ask>[2]>,
   ): Promise<void> {
@@ -244,7 +244,11 @@ export function suggestionsFor(home: Home) {
       from: agentName,
       text: isNew ? "suggests a new one." : "suggests a change.",
     };
-    await ask(userId, { kind, about: request, notice, named: theirs }, save);
+    await ask(
+      userId,
+      { kind, about: request, notice: { ...notice, agentId }, named: theirs },
+      save,
+    );
   }
 
   /** The first one for its paragraph: saved together with the decision about it, or not at all. */
@@ -539,6 +543,7 @@ export function suggestionsFor(home: Home) {
     const choices = fits.map(({ suggestion }) => ({
       value: suggestion.id,
       from: {
+        agentId: suggestion.agentId,
         name: suggestion.agentName,
         returnsTo: suggestion.agentReturnsTo,
       },

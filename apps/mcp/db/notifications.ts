@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { note } from "../server/note";
+import { agentIdentities } from "./agent-profiles";
 import { statusNow } from "./approvals";
 import { db } from "./client";
 import { approvals } from "./schema/approvals";
+import { messagesToOwner } from "./schema/messages";
 import { type NotificationReason, notifications } from "./schema/notifications";
 import { openValues, sealValues } from "./sealed-values";
 
@@ -12,6 +14,7 @@ const contentSchema = z.object({
   text: z.string(),
   path: z.string(),
   from: z.string().optional(),
+  agentId: z.uuid().optional(),
   model: z.string().optional(),
   context: z.string().optional(),
 });
@@ -55,6 +58,7 @@ export async function startNotification(
         text: content.text,
         path: content.path,
         ...(content.from && { from: content.from }),
+        ...(content.agentId && { agentId: content.agentId }),
         ...(content.context && { context: content.context }),
         ...(content.model && { model: content.model }),
       }),
@@ -106,6 +110,8 @@ const logRows = () =>
       createdAt: notifications.createdAt,
       openedAt: notifications.openedAt,
       approvalStatus: statusNow,
+      approvalAgent: approvals.agentId,
+      messageAgent: messagesToOwner.agentId,
     })
     .from(notifications)
     .leftJoin(
@@ -114,11 +120,20 @@ const logRows = () =>
         eq(approvals.userId, notifications.userId),
         eq(approvals.id, notifications.requestId),
       ),
+    )
+    .leftJoin(
+      messagesToOwner,
+      and(
+        eq(messagesToOwner.userId, notifications.userId),
+        eq(messagesToOwner.id, notifications.requestId),
+      ),
     );
 
 function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
   const label = labelOf(row);
-  const content = contentSchema.parse(openValues(label, row.content));
+  const { agentId, ...content } = contentSchema.parse(
+    openValues(label, row.content),
+  );
   const history = openValues(`${label}/deliveries`, row.deliveries ?? "");
   const deliveries = z
     .array(deliverySchema)
@@ -136,6 +151,7 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
       row.approvalStatus === "done" ||
       row.approvalStatus === "unknown",
     ...content,
+    senderId: agentId ?? row.approvalAgent ?? row.messageAgent,
     deliveries,
     disabledDevices: history.disabled
       ? z.array(disabledDeviceSchema).parse(JSON.parse(history.disabled))
@@ -143,13 +159,49 @@ function entryOf(row: Awaited<ReturnType<typeof logRows>>[number]) {
   };
 }
 
-export type NotificationEntry = ReturnType<typeof entryOf> & {
+type OtherSenders = (
+  userId: string,
+  entries: readonly { requestId: string; from?: string | undefined }[],
+) => Promise<Map<string, string>>;
+
+async function currentSenders(
+  userId: string,
+  rows: Awaited<ReturnType<typeof logRows>>,
+  resolve?: OtherSenders,
+) {
+  const entries = rows.map(entryOf);
+  const fromDecisions = await resolve?.(
+    userId,
+    entries.flatMap(({ senderId, requestId, from }) =>
+      !senderId && requestId ? [{ requestId, from }] : [],
+    ),
+  );
+  const senders = entries.map(
+    ({ senderId, requestId }) =>
+      senderId ?? fromDecisions?.get(requestId ?? ""),
+  );
+  const identities = await agentIdentities(userId, senders);
+  return entries.map(({ senderId: _sender, ...entry }, index) => {
+    const agent = identities.get(senders[index] ?? "");
+    return {
+      ...entry,
+      from: agent?.name ?? entry.from,
+      fromPicture: agent?.picture,
+      sentFrom: entry.from,
+    };
+  });
+}
+
+export type NotificationEntry = Awaited<
+  ReturnType<typeof currentSenders>
+>[number] & {
   withdrawn?: boolean | undefined;
 };
 export const LOG_SIZE = 100;
 
 export async function listNotifications(
   userId: string,
+  resolve?: OtherSenders,
 ): Promise<NotificationEntry[]> {
   const rows = await logRows()
     .where(
@@ -160,16 +212,17 @@ export async function listNotifications(
     )
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(LOG_SIZE);
-  return rows.map(entryOf);
+  return currentSenders(userId, rows, resolve);
 }
 
 export async function readNotification(
   key: Key,
+  resolve?: OtherSenders,
 ): Promise<NotificationEntry | undefined> {
   const [row] = await logRows().where(
     and(one(key), isNotNull(notifications.deliveries)),
   );
-  return row && entryOf(row);
+  return row && (await currentSenders(key.userId, [row], resolve))[0];
 }
 
 export async function nearbyNotifications(userId: string, id: string) {

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
 import { Pool } from "pg";
@@ -991,6 +992,7 @@ test.each(["jwt", "opaque"] as const)(
         "api/cli/install",
         "api/cli/sign-in",
         "api/mcp",
+        "agents/[id]/picture/[version]",
         "approvals/[id]/file/[name]",
         "connectors/[service]/callback",
         "home-box/cloudflare/callback",
@@ -1013,6 +1015,29 @@ test.each(["jwt", "opaque"] as const)(
     const download = await owner().open(`/${file}`);
     expect(await download.text()).toBe("ID3 a sound");
 
+    // A profile link is also for the owner, even if the agent knows its exact version.
+    const webp =
+      "UklGRjgAAABXRUJQVlA4ICwAAACQAQCdASoBAAEAAUAmJaACdLoAA5gA/qTX/1OP/k4/+Tj+vt/V2J8KCwAAAA==";
+    const source = `data:image/webp;base64,${webp}`;
+    const [{ id: agentId }] = (
+      await database.query(
+        "insert into agent_profiles (agent_id, picture) select id, $2 from agents where client_id = $1 returning agent_id as id",
+        [id, source],
+      )
+    ).rows;
+    const version = createHash("sha256").update(source).digest("base64url");
+    const portrait = `agents/${agentId}/picture/${version}`;
+    const image = await owner().open(`/${portrait}`);
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/webp");
+    expect(image.headers.get("cache-control")).toBe("private, no-store");
+    expect(Buffer.from(await image.arrayBuffer())).toEqual(
+      Buffer.from(webp, "base64"),
+    );
+    expect(
+      (await owner().open(`/agents/${agentId}/picture/stale`)).status,
+    ).toBe(404);
+
     // Pages, and the forms on them: here, one that would let an agent do more.
     const pages = [
       "connectors",
@@ -1021,6 +1046,7 @@ test.each(["jwt", "opaque"] as const)(
       "machines",
       "agents",
       (await agentPage(id)).slice(1),
+      portrait,
       "activity",
       "approvals",
       file,
@@ -1036,6 +1062,9 @@ test.each(["jwt", "opaque"] as const)(
       const text = await response.text();
       expect(text).not.toContain("<h1");
       expect(text).not.toContain("a sound");
+      if (path === `/${portrait}`) {
+        expect(response.headers.get("content-type")).not.toBe("image/webp");
+      }
     }
     const { body } = await choose(id, both("linear", "off"));
     body.set("writes:linear", "allow");

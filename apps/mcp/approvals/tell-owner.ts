@@ -28,6 +28,7 @@ export function tellOwner(
           ? "Access request"
           : `Approval: ${await titleShown(service, tool)}`,
       from: agentName,
+      agentId: request.agentId,
       text:
         tool === REQUEST_ACCESS
           ? "requests ongoing access to one tool."

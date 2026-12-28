@@ -70,7 +70,7 @@ export const updateProfile = defineTool({
   startsOff: true,
   title: "Edit its own display name or picture",
   description:
-    "Update your own profile on the Agents page. Supply name, pictureUrl or file, or a name and one picture. The image must be a PNG, JPEG or WebP up to 256 KiB and 4,194,304 pixels. It is saved as a 128px square. URLs need public IPv4 and no redirects. Omitted fields stay unchanged. Your sign-in and permissions never change. Needs confirm: true.",
+    "Update your own display profile across Agent Tools. Supply name, pictureUrl or file, or a name and one picture. The image must be a PNG, JPEG or WebP up to 256 KiB and 4,194,304 pixels. It is saved as a 128px square. URLs need public IPv4 and no redirects. Omitted fields stay unchanged. Your sign-in and permissions never change. Needs confirm: true.",
   effect: "destructive",
   careful: "Changes displayed identity",
   input,

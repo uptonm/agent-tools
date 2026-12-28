@@ -4,13 +4,12 @@ import { REQUEST_ACCESS } from "../../../access/requested";
 import type { DelegatedAnswer } from "../../../db/approval-answers";
 import type { Via } from "../../../db/schema/activity";
 import {
-  AgentIcon,
   ProviderMark,
   taskModelProvider,
 } from "../../../design/worker-provider";
 import { durationOf, shortDayOf } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
-import { AgentPlace } from "../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../agent-place";
 import { Name, UntrustedLine } from "../../untrusted";
 import { DelegatedBy } from "../approvals/delegation";
 import { taskAddress } from "../tasks/task-address";
@@ -128,12 +127,15 @@ export function Actor({
 }) {
   const { call, answered, actorName } = entry;
   const place = answered?.agentPlace ?? call.agentReturnsTo;
+  const picture = answered ? answered.agentPicture : call.agentPicture;
   return (
     <span className={styles.actor}>
-      {call.model && showProvider ? (
+      {picture ? (
+        <AgentPortrait name={actorName} picture={picture} origin={place} />
+      ) : call.model && showProvider ? (
         <ProviderMark provider={taskModelProvider(call.model)} named />
       ) : !call.model ? (
-        <AgentIcon
+        <AgentPortrait
           origin={place}
           fallback={call.machineId ? "terminal" : "activity"}
         />

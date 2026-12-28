@@ -53,11 +53,14 @@ export async function RecentAccess({
               await Promise.all(
                 rows.map(async (row) => {
                   if ("change" in row) {
-                    const { kind, name, actor, actorOrigin } = row.change;
+                    const { kind, name, actor, actorOrigin, actorPicture } =
+                      row.change;
                     return (
                       <li key={row.id}>
                         <IdentityMark
                           owner={!actor}
+                          name={actor}
+                          picture={actorPicture}
                           origin={actorOrigin ?? undefined}
                           small
                         />
@@ -72,8 +75,14 @@ export async function RecentAccess({
                       </li>
                     );
                   }
-                  const { tool, agent, agentReturnsTo, model, errorCode } =
-                    row.call;
+                  const {
+                    tool,
+                    agent,
+                    agentReturnsTo,
+                    agentPicture,
+                    model,
+                    errorCode,
+                  } = row.call;
                   const found = await findShownTool(tool);
                   const title =
                     found &&
@@ -84,6 +93,8 @@ export async function RecentAccess({
                         origin={agentReturnsTo ?? undefined}
                         model={model ?? undefined}
                         owner={!agent}
+                        name={agent}
+                        picture={agentPicture}
                         small
                       />
                       <div>

@@ -21,7 +21,7 @@ import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
-import { AgentPlace } from "../../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { SearchShortcut } from "../../guided-search";
@@ -278,6 +278,11 @@ async function Allowed({
                   {lastChange.actor !== null &&
                   lastChange.actorOrigin !== null ? (
                     <>
+                      <AgentPortrait
+                        name={lastChange.actor}
+                        origin={lastChange.actorOrigin}
+                        picture={lastChange.actorPicture}
+                      />
                       <Name text={lastChange.actor} />{" "}
                       <AgentPlace text={lastChange.actorOrigin} isAfterName />
                     </>

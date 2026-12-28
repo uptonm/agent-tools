@@ -1,5 +1,6 @@
 import { Badge, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
+import type { AgentIdentity } from "../../../../db/agent-profiles";
 import type { DelegatedAnswer } from "../../../../db/approval-answers";
 import { SPECS } from "../../../../db/repo-texts";
 import { linkToGitHub } from "../../../../decisions/ending";
@@ -9,12 +10,11 @@ import { OneOf } from "../../../../design/one-of";
 import { Stack } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
-import { AgentIcon } from "../../../../design/worker-provider";
 import { quoted } from "../../../../notify/quoted";
 import type { PlanToStart, RunWords } from "../../../../queue/kinds";
 import { START_PLAN } from "../../../../queue/runs";
 import { ago } from "../../../../server/time";
-import { AgentPlace } from "../../../agent-place";
+import { AgentPlace, AgentPortrait } from "../../../agent-place";
 import { ButtonWords, isFolded, Name, Untrusted } from "../../../untrusted";
 import { ReadDiff } from "../../specs/read-diff";
 import { NextRequest } from "../brief";
@@ -64,7 +64,7 @@ export function OneDecision({
   notSaved: NotSaved | undefined;
   /** Whether the page is about nothing else. */
   isAlone: boolean;
-  asker?: { name: string; returnsTo?: string } | undefined;
+  asker?: (Pick<AgentIdentity, "name"> & Partial<AgentIdentity>) | undefined;
 }) {
   const titleId = useId();
   const formId = useId();
@@ -113,7 +113,11 @@ export function OneDecision({
           {asked}
           {from ? (
             <span className={request.agent}>
-              <AgentIcon origin={from.returnsTo} />
+              <AgentPortrait
+                name={from.name}
+                origin={from.returnsTo}
+                picture={from.picture}
+              />
               <Name text={from.name} />
               {from.returnsTo && (
                 <AgentPlace text={from.returnsTo} isWhole isAfterName />
@@ -356,13 +360,19 @@ function HowItIs({
   const { status, problem, saved, shown, hasChanged } = decision;
   if (status === "withdrawn" && decision.ending?.withdrawal) {
     const { actor, reason } = decision.ending.withdrawal;
+    const by = decision.withdrawnBy ?? actor;
     return (
       <InlineAlert tone="neutral" title="Withdrawn">
-        {actor ? (
+        {by ? (
           <>
-            <Name text={actor.name} />
-            <AgentPlace text={actor.returnsTo} isWhole isAfterName />{" "}
-            {actor.delegated
+            <AgentPortrait
+              name={by.name}
+              origin={by.returnsTo}
+              picture={decision.withdrawnBy?.picture}
+            />
+            <Name text={by.name} />
+            <AgentPlace text={by.returnsTo} isWhole isAfterName />{" "}
+            {actor?.delegated
               ? "withdrew this for you."
               : "withdrew their request."}
           </>
@@ -585,6 +595,9 @@ function Choices({
                   value={value}
                   required
                 />
+                {from?.picture && (
+                  <AgentPortrait name={from.name} picture={from.picture} />
+                )}
                 {label ?? (from && <Name text={from.name} />)}
                 {from && <AgentPlace text={from.returnsTo} isAfterName />}
               </label>

@@ -126,9 +126,7 @@ export function DecisionQueue({
           lineCounts(details.before, after),
         ) ?? [],
       at: decision.createdAt,
-      author: shown?.from && (
-        <FromAgent name={shown.from.name} place={shown.from.returnsTo} />
-      ),
+      author: shown?.from && <FromAgent {...shown.from} />,
       note: shown?.line,
     });
   }

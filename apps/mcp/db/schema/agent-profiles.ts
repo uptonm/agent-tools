@@ -1,7 +1,7 @@
 import { pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 
-/** Presentation only. No sign-in, permission or audit lookup reads this table. */
+/** Presentation only. Authentication, permissions and audit attribution use the agent ID. */
 export const agentProfiles = pgTable("agent_profiles", {
   agentId: uuid("agent_id")
     .primaryKey()

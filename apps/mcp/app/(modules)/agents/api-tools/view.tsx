@@ -5,7 +5,7 @@ import type { Permissions } from "../../../../access/permissions";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { SavedPermissionRow } from "../agent-permissions";
-import { Identity } from "../identity";
+import { type AgentProfile, Identity } from "../identity";
 import { PermissionGroup, PermissionList } from "../permission-rows";
 import { apiGroupsPath } from "../permission-words";
 import { toolItems } from "../permissions";
@@ -17,6 +17,7 @@ interface Props {
   readonly agent: string;
   readonly agentName: string;
   readonly returnsTo: string;
+  readonly profile?: AgentProfile | undefined;
   readonly loaded: LoadedApi;
   readonly permissions: Permissions;
   readonly wanted: Wanted;
@@ -26,6 +27,7 @@ export function ApiToolsView({
   agent,
   agentName,
   returnsTo,
+  profile,
   loaded,
   permissions,
   wanted,
@@ -74,7 +76,10 @@ export function ApiToolsView({
       <AgentWorkspace>
         <div className={styles.workspace}>
           <header className={styles.agent}>
-            <Identity agent={{ name: agentName, returnsTo }} />
+            <Identity
+              agent={{ name: agentName, returnsTo }}
+              profile={profile}
+            />
             {result.showingTools && <TextLink href={base}>All groups</TextLink>}
           </header>
           <div>

@@ -27,6 +27,7 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { ago, agoAfter } from "../../../server/time";
+import { AgentPortrait } from "../../agent-place";
 import { Address, Name, Untrusted } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -130,7 +131,7 @@ function RunRow({
   checks?: boolean;
   offered?: TaskModelInfo;
 }) {
-  const { id, state, isReader, model, since, update, isQuiet } = run;
+  const { id, state, isReader, model, since, update, isQuiet, agent } = run;
   const role = isReader ? "Reviewer" : "Builder";
   const standing = isQuiet
     ? "Hasn't reported since the reminder"
@@ -169,6 +170,18 @@ function RunRow({
           {!checks && (
             <span className={styles.checkLine}>
               {role}
+              {agent && (
+                <>
+                  {" "}
+                  ·{" "}
+                  <AgentPortrait
+                    name={agent.name}
+                    picture={agent.picture}
+                    origin={agent.returnsTo}
+                  />{" "}
+                  <Name text={agent.name} />
+                </>
+              )}
               {state !== "cordoned" && (
                 <>
                   {" "}
