@@ -60,6 +60,8 @@ GitHub runs the full suite on the pull request's merge checkout and again on `ma
 4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
+The hosted production build used by the tests and Vercel fails if Turbopack warns that it traced the whole project. Follow the import trace to the file access and scope it to the files the hosted app needs. A tracing hint is safe for the Graphite user config because the hosted app only checks permission. The calling CLI looks up the user's config under `XDG_CONFIG_HOME` or `~/.config`, with `~/.graphite_user_config` as a fallback.
+
 ## Measure queue throughput
 
 Run on an operator machine with an existing database connection in `DATABASE_URL`, an existing `gh` sign-in for the repo, and a current `origin/main`. The report opens a read-only database transaction scoped to the owner ID. Use the disk watcher's `sample.json` from the worker machine with `--disk` if it isn't in `~/.local/state/agent-tools-disk/` on this machine.
