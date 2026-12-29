@@ -28,7 +28,7 @@ Only the owner can manage daemons. The management interface takes a JSON body at
 - Keep the Home Connection reads in UPT-457 and the pages in UPT-387 and UPT-388 on the existing connector and tunnel status until the owner verifies both paths. They can then display the daemon's last report alongside the existing round-trip check.
 - UPT-391 and UPT-392 can use the registry on Machines after enrollment. Match by sign-in ID and exact T3 environment, never a display name.
 - Keep UPT-405, UPT-406, UPT-407, UPT-412 and UPT-416 responsible for MacBook registration, power and availability. Verify these before enrolling that linked worker. A heartbeat cannot make it eligible.
-- UPT-403 and UPT-404 enforce cordons for scheduled work before dispatch. Enrollment cannot bypass them.
+- UPT-403 enforces cordons for Agent Tools scheduled and event runs before dispatch, after UPT-113 provides those runs. Enrollment cannot bypass it. T3 Code scheduled tasks are not used, and UPT-404 is moot.
 - UPT-400 and UPT-413 own host tools and temporary grants. A declaration alone never authorizes host access.
 
 ## Two-machine cutover (UPT-469)
