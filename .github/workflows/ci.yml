@@ -117,22 +117,19 @@ jobs:
           path: dist/release
           retention-days: 1
 
-  # Vercel's build runs the migrations: see apps/mcp/vercel.json.
-  deploy:
-    # The CLI first: the site and the CLI go out together, or neither does.
-    # It only runs when both passed. GitHub leaves it out when one failed, was
-    # cancelled or was left out itself.
+  # The CLI comparison must pass first. A changed CLI always needs a deploy.
+  plan-deploy:
     needs: [check, build-cli]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-cli.outputs.changed == 'false'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
+    continue-on-error: true
     outputs:
-      production: ${{ steps.production.outcome }}
+      skip: ${{ steps.compare.outputs.skip }}
     permissions:
       contents: read
       id-token: write
     env:
-      VERCEL_PROJECT_ID: prj_jJclxzaauIF3iD9lT2z3bz915PJb
       VERCEL_PRODUCTION_HOST: tools.uptonm.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,25 +139,49 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      - uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_PksHIceAWlx1p1NMDH6vlHJg
+      - name: Check whether production can stay on its current deployment
+        id: compare
+        run: bun .github/vercel/skip-deploy.ts
+
+  # Vercel's build runs the migrations: see apps/mcp/vercel.json.
+  deploy:
+    needs: [check, build-cli, plan-deploy]
+    # The comparison can be skipped or fail. Only an affirmative skip after
+    # both checks passed should suppress an otherwise eligible deploy.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.check.result == 'success' && needs.build-cli.result == 'success' &&
+      needs.plan-deploy.outputs.skip != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERCEL_PROJECT_ID: prj_jJclxzaauIF3iD9lT2z3bz915PJb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - run: bun ci
         working-directory: .github/vercel
       # Swaps GitHub's token for this job for a Vercel one that lasts 10 minutes.
       - uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
         with:
           team: team_PksHIceAWlx1p1NMDH6vlHJg
-      - name: Check whether production can stay on its current deployment
-        id: compare
-        if: needs.build-cli.outputs.changed == 'false'
-        run: bun .github/vercel/skip-deploy.ts
       - name: Deploy to production
-        id: production
-        if: steps.compare.outputs.skip != 'true'
         run: .github/vercel/node_modules/.bin/vercel deploy --prod --meta "agentToolsCommit=$GITHUB_SHA"
 
   # After the deploy, so a new CLI never meets an older hosted app.
   release:
     needs: [build-cli, deploy]
-    if: needs.build-cli.outputs.changed == 'true' && needs.deploy.outputs.production == 'success'
+    if: needs.build-cli.outputs.changed == 'true' && needs.deploy.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
