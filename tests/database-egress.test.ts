@@ -167,6 +167,27 @@ test("live checks, queue reads and repeated agent pictures have bounded database
       (await measure("one approval", 1500, () => queue.approvals(user, ["1"])))
         .size,
     ).toBe(1);
+    const { findHomeBox, saveHomeBox } = await import(
+      "../apps/mcp/db/home-box"
+    );
+    const { openHomeBox } = await import("../apps/mcp/home-box/request");
+    const machineId = (
+      await app.database.query(
+        "insert into machines(user_id,name,system,token_hash) values ('synthetic','test','test','test') returning id",
+      )
+    ).rows[0].id;
+    await saveHomeBox(user, {
+      machineId,
+      accessId: "test",
+      accessSecret: "fake",
+      accessExpiresOn: null,
+      address: "https://example.invalid",
+    });
+    await app.database.query(`update home_boxes set health=json_build_object('observations',
+      (select json_agg(json_build_object('at',1700000000000+i,'since',1700000000000,'online',true)) from generate_series(1,1000) i))`);
+    const box = await measure("availability", 90000, () => findHomeBox(user));
+    expect(box?.health?.observations).toHaveLength(1000);
+    await measure("hosted lookup", 1500, () => openHomeBox(user));
     const since = new Date(0);
     await measure("full", 2000000, () =>
       db().$client.query("select * from runs where user_id=$1", [user]),

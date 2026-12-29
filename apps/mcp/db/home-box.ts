@@ -33,9 +33,32 @@ const unlock = (userId: string, what: Secret, sealed: string) =>
   unseal(settings().KEY_ENCRYPTION_KEY, labelOf(userId, what), sealed);
 
 /** The home box and the machine it is, or undefined before it's set up. */
-export async function findHomeBox(userId: string) {
+export async function findHomeBox(
+  userId: string,
+  purpose: "status" | "call" = "status",
+) {
   const [row] = await db()
-    .select({ box: homeBoxes, machine: machines })
+    .select({
+      box: {
+        address: homeBoxes.address,
+        accessId: homeBoxes.accessId,
+        encryptedAccessSecret: homeBoxes.encryptedAccessSecret,
+        accessExpiresOn: homeBoxes.accessExpiresOn,
+        encryptedToken: homeBoxes.encryptedToken,
+        accessSavedAt: homeBoxes.accessSavedAt,
+        tokenSavedAt: homeBoxes.tokenSavedAt,
+        isOurTunnel: sql<boolean>`${homeBoxes.encryptedTunnelToken} is not null`,
+        lastSeenAt: homeBoxes.lastSeenAt,
+        // A tool call never shows the 24-hour availability chart.
+        health: purpose === "status" ? homeBoxes.health : sql<null>`null`,
+      },
+      machine: {
+        id: machines.id,
+        name: machines.name,
+        lastSeenAt: machines.lastSeenAt,
+        revokedAt: machines.revokedAt,
+      },
+    })
     .from(homeBoxes)
     .innerJoin(machines, eq(machines.id, homeBoxes.machineId))
     .where(eq(homeBoxes.userId, userId));
@@ -56,7 +79,7 @@ export async function findHomeBox(userId: string) {
     accessSavedAt: box.accessSavedAt,
     tokenSavedAt: box.tokenSavedAt,
     /** Whether the setup with Cloudflare made the tunnel. */
-    isOurTunnel: box.encryptedTunnelToken !== null,
+    isOurTunnel: box.isOurTunnel,
     lastSeenAt: box.lastSeenAt,
     machine: {
       id: machine.id,

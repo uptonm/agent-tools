@@ -20,7 +20,7 @@ export const isOutdated = (code: string) =>
 
 /** How to reach the home box. Throws when there's none to reach. */
 export async function openHomeBox(userId: string): Promise<HomeBox> {
-  const box = await findHomeBox(userId);
+  const box = await findHomeBox(userId, "call");
   if (!box) fail("not-set-up", true);
   if (box.machine.revokedAt) fail("revoked", true);
   return box;
