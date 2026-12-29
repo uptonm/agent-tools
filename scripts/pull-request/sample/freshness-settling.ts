@@ -239,6 +239,29 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     await advance(1000);
     assert.equal(renders(), 1, "Unchanged data after recovery must stay idle");
     assert.deepEqual(await status(), [STALE, RECONNECTING]);
+
+    // Skip a quiet minute, then test real timer firings, not just the delay calculation.
+    const quiet = nextPoll(page, "agents");
+    await page.clock.fastForward(61_000);
+    await (await quiet).finished();
+    await page.evaluate(() => Promise.resolve());
+    const before = checks;
+    await page.clock.runFor(9000);
+    assert.equal(checks, before, "A quiet tab must stop checking every second");
+    await advance(1000);
+    assert.equal(checks, before + 1);
+    const active = nextPoll(page, "agents");
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event("pointermove"));
+      document.dispatchEvent(new Event("keydown"));
+    });
+    await (await active).finished();
+    await advance(1000);
+    assert.equal(
+      checks,
+      before + 3,
+      "One immediate catch-up, then one active timer",
+    );
     console.log(
       "Agents: one render for a persistent mismatch, one poll cadence, hidden suspension and offline recovery",
     );

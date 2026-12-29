@@ -1,16 +1,22 @@
 import { type Tool, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { isStopped, mayCall } from "../access/may-call";
 import { REQUEST_ACCESS } from "../access/requested";
-import { DELEGATED_ANSWER_TOOL } from "../approvals/delegation";
+import {
+  DELEGATED_ANSWER_TOOL,
+  GET_APPROVAL_TOOL,
+} from "../approvals/delegation";
 import { maySeeApprovalPreview } from "../approvals/describe-access";
 import {
   type Description,
   describeSavedCall,
+  isForOwnerFirst,
 } from "../approvals/describe-call";
 import { exactCall, inputsOf } from "../approvals/exact-call";
 import { actionOf, findWaiting, isLate } from "../approvals/look";
 import { findShownTool, titleShown } from "../calls/run-tool";
 import { pictureLink } from "../db/agent-profiles";
+import { findAgent } from "../db/agents";
 import { listEnded } from "../db/approvals";
 import { digestOf } from "../db/sealed-values";
 import { isCliPlace } from "../db/sign-ins";
@@ -226,10 +232,40 @@ function specItem(
   };
 }
 
-interface Row {
+/** A list grant alone must never reveal changes to detail-only data. */
+async function watchAccess(userId: string, agentId?: string) {
+  const caller = agentId && (await findAgent(userId, agentId));
+  const detail = await findShownTool(GET_APPROVAL_TOOL);
+  if (
+    !caller ||
+    isStopped(caller) ||
+    !detail ||
+    mayCall(caller, detail.toolbox, detail.tool) !== "run"
+  )
+    throw new ToolError(
+      "not_allowed",
+      "Watching versions requires an agent with approvals_get_approval on Allow.",
+    );
+  const answer = await findShownTool(DELEGATED_ANSWER_TOOL);
+  return {
+    agentId: caller.agentId,
+    preview:
+      !!answer && mayCall(caller, answer.toolbox, answer.tool) !== "refuse",
+  };
+}
+
+interface WatchItem {
+  readonly id: string;
+  readonly kind: string;
+  readonly version: string;
+  readonly changed: boolean;
+  readonly summary?: never;
+}
+
+type Row = {
   readonly place: Place;
   readonly item: () => Item | Promise<Item>;
-}
+} & ({ decision: LookedUp | Unreadable } | { request: Request });
 
 /**
  * All that waits for the owner, in the order of their page, and then the specs
@@ -244,13 +280,24 @@ export async function listPending(
     after,
     without,
     history,
+    known,
+    agentId,
   }: {
     readonly limit: number;
     readonly after?: string | undefined;
     readonly without?: string | undefined;
+    readonly known?: string | undefined;
+    readonly agentId?: string | undefined;
     readonly history?: boolean | undefined;
   },
 ) {
+  const watcher =
+    known === undefined ? undefined : await watchAccess(userId, agentId);
+  if (history && watcher)
+    throw new ToolError(
+      "invalid_input",
+      "Use known only for pending approvals.",
+    );
   if (history) {
     const [calls, decisions] = await Promise.all([
       listEnded(userId),
@@ -292,7 +339,7 @@ export async function listPending(
       const { decision } = each;
       const { id, createdAt: at } = decision;
       const place = placeFor(1, placeOfKind(decision), { id, at });
-      return [{ place, item: () => decisionItem(decision) }];
+      return [{ place, decision, item: () => decisionItem(decision) }];
     }
     const { request } = each;
     const { id, createdAt: at } = request;
@@ -306,7 +353,7 @@ export async function listPending(
     const place = placeFor(0, 0, { id, at });
     const item = async () =>
       requestItem(request, (await findShownTool(request.tool))?.tool);
-    return [{ place, item }];
+    return [{ place, request, item }];
   });
   const listed = new Map(
     specs.map((spec) => [
@@ -330,10 +377,61 @@ export async function listPending(
     userId,
     page.flatMap((row) => ("spec" in row ? [row.spec] : [])),
   );
+  const reviewed = new Set(known?.split(","));
   const pending = await Promise.all(
-    page.map((row) =>
-      "spec" in row ? specItem(row.spec, texts.get(row.spec)) : row.item(),
-    ),
+    page.map(async (row): Promise<Item | WatchItem> => {
+      const item =
+        "spec" in row
+          ? specItem(row.spec, texts.get(row.spec))
+          : await row.item();
+      if (!watcher) return item;
+      const { waitingFor: _, ...stable } = item;
+      let evidence: unknown;
+      let volatile = false;
+      if ("spec" in row) {
+        const { blob, approvedBlob, changedIn } = row.spec;
+        evidence = [blob, approvedBlob, changedIn, texts.get(row.spec)];
+      } else if ("decision" in row) {
+        const decision = row.decision;
+        volatile = !!decision.isUnreadable;
+        evidence = decision.isUnreadable
+          ? null
+          : [
+              decision.seen,
+              decisionInFull(decision),
+              delegatedChoices(decision),
+            ];
+      } else {
+        const request = row.request;
+        const found = await findShownTool(request.tool);
+        // External previews and nested owner-only answers have no durable
+        // revision. Never run those side reads just to build the list.
+        volatile =
+          !found ||
+          (watcher.preview &&
+            (found.tool.hasPreview ||
+              isForOwnerFirst(found) ||
+              ("runsOn" in found.toolbox &&
+                found.toolbox.runsOn === "home-box")));
+        evidence = [
+          request.revision,
+          request.question,
+          found && exactCall(request, found.tool),
+        ];
+      }
+      const version = digestOf(
+        "approval-watch",
+        userId,
+        watcher.agentId,
+        JSON.stringify([watcher.preview, stable, evidence]),
+      );
+      return {
+        id: item.id,
+        kind: item.kind,
+        version,
+        changed: volatile || !reviewed.has(version),
+      };
+    }),
   );
   return {
     ...{ pending, total: all.length, hasMore },

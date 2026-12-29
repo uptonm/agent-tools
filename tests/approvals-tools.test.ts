@@ -2034,3 +2034,96 @@ test("a delegated yes sees the answer that an approved read would release, and t
     service.restore();
   }
 });
+
+test("a watcher lists once, opens only changes and cannot use a list grant to track details", async () => {
+  const first = await comment();
+  const second = await comment("Another comment");
+  const cycle = async (known: string) => {
+    const { pending } = await list({ known });
+    return {
+      pending,
+      opened: await Promise.all(
+        pending.filter((row) => row.changed).map((row) => get(row.id)),
+      ),
+      versions: pending.map((row) => row.version).join(","),
+    };
+  };
+  const start = await cycle("");
+  expect(start.opened).toHaveLength(2);
+  expect(start.pending).toContainEqual({
+    id: first,
+    kind: "tool-call",
+    version: expect.any(String),
+    changed: true,
+  });
+  expect(JSON.stringify(start.pending)).not.toContain(COMMENT);
+  const quiet = await cycle(start.versions);
+  expect(quiet.opened).toEqual([]);
+  expect(quiet.versions).toBe(start.versions);
+  await database.query(
+    "update approvals set changed_at = changed_at + interval '1 second' where id=$1",
+    [first],
+  );
+  const third = await comment("New request");
+  const next = await cycle(quiet.versions);
+  expect(next.opened.map((row) => row.id).sort()).toEqual(
+    [first, third].sort(),
+  );
+  expect(next.opened.find((row) => row.id === third)?.call).toEqual(
+    (await get(third)).call,
+  );
+  await database.query(
+    "update approvals set created_at=now() - interval '25 hours' where id=$1",
+    [second],
+  );
+  expect(
+    (await list({ known: next.versions })).pending.map((row) => row.id),
+  ).not.toContain(second);
+  await app.changePermissions(OWNER, akira, { tool: GET, setting: "ask" });
+  expect(await callOf(akira, LIST, { known: next.versions })).toMatchObject({
+    ok: false,
+    error: { code: "not_allowed" },
+  });
+});
+
+test("sixteen unchanged requests share authorization reads within one watcher call", async () => {
+  for (let i = 0; i < 10; i++) await comment(String(i) + "x".repeat(999));
+  muse = await addAgent(database, "Second");
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...columnsOf("linear", "allow", "ask"),
+  );
+  for (let i = 0; i < 6; i++) await comment(String(i) + "y".repeat(999));
+  const first = await list({ known: "" });
+  expect(first.pending).toHaveLength(16);
+  const known = first.pending.map((row) => row.version).join(",");
+  const { db } = await import("../apps/mcp/db/client");
+  const pool = db().$client;
+  let acquisitions = 0;
+  const count = () => {
+    acquisitions++;
+  };
+  pool.on("acquire", count);
+  try {
+    const quiet = await list({ known });
+    expect(quiet.pending).toHaveLength(16);
+    expect(quiet.pending.every((row) => row.changed === false)).toBe(true);
+    expect(JSON.stringify(quiet).length).toBeLessThan(3000);
+    expect(acquisitions).toBeGreaterThan(0);
+    expect(acquisitions).toBeLessThan(50);
+    console.log(
+      "Quiet watcher pool acquisitions and JSON bytes",
+      acquisitions,
+      Buffer.byteLength(JSON.stringify(quiet)),
+    );
+  } finally {
+    pool.off("acquire", count);
+  }
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...columnsOf("linear", "off", "off"),
+  );
+  expect((await list({ known })).pending).toHaveLength(10);
+});

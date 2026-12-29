@@ -16,11 +16,14 @@ import {
   type SQLWrapper,
   sql,
 } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import { settings } from "../server/settings";
 import type { Transaction } from "./agents";
 import { db } from "./client";
 import { activity } from "./schema/activity";
+import { pauses } from "./schema/agents";
 import { approvals as callApprovals } from "./schema/approvals";
+import { machineDrains } from "./schema/machines";
 import {
   type Difficulty,
   type ModelChoice,
@@ -2110,28 +2113,65 @@ export async function stopReservedReader(
  * for its merge, for the main branch or for a revert. And those with a run
  * that waits for a request: that one runs out by itself after its time.
  */
-export async function ownersWithRuns(): Promise<string[]> {
-  const rows = await db()
-    .selectDistinct({ userId: runs.userId })
+function runOwners() {
+  return db()
+    .select({ userId: runs.userId })
     .from(runs)
     .where(
-      or(
-        inArray(runs.state, [
-          ...([
-            "waits",
-            "works",
-            "handoff",
-            "reported",
-            "checkpoint",
-            "read",
-          ] as const),
-          ...(["merging", "landing", "merged", "reverting"] as const),
-        ]),
-        and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),
-        unclassifiedQuestion,
+      and(
+        isNull(runs.endedAt),
+        or(
+          inArray(runs.state, [
+            ...([
+              "waits",
+              "works",
+              "handoff",
+              "reported",
+              "checkpoint",
+              "read",
+            ] as const),
+            ...(["merging", "landing", "merged", "reverting"] as const),
+          ]),
+          and(eq(runs.state, "asks"), like(runs.lastWords, `${REQUEST}%`)),
+          unclassifiedQuestion,
+        ),
       ),
     );
-  return rows.map(({ userId }) => userId);
+}
+
+export async function ownersWithRuns() {
+  return [...new Set((await runOwners()).map((row) => row.userId))];
+}
+
+/** One snapshot per check, including pauses. The clock only needs the first
+ * match. Dispatch reads all owners again under its own scheduling rules. */
+export async function ownersDue(firstOnly = false) {
+  const waiting = db()
+    .select({ userId: tasks.userId })
+    .from(tasks)
+    .leftJoin(queueSettings, eq(queueSettings.userId, tasks.userId))
+    .leftJoin(pauses, eq(pauses.userId, tasks.userId))
+    .where(and(isNull(queueSettings.restsSince), isNull(pauses.userId)));
+  // Same zero condition as progressOf, without transferring the inventory.
+  const report = machineDrains.report;
+  const draining = db()
+    .select({ userId: machineDrains.userId })
+    .from(machineDrains)
+    .where(
+      and(
+        isNull(machineDrains.releasedAt),
+        or(
+          sql`${report}->>'unavailable' is distinct from 'false'`,
+          sql`${report}->'threads' @> '[{"state":"running"}]'::jsonb`,
+          sql`${report}->'threads' @> '[{"state":"unresolved"}]'::jsonb`,
+        ),
+      ),
+    );
+  const candidates = unionAll(runOwners(), waiting, draining).as("candidates");
+  const rows = firstOnly
+    ? await db().select().from(candidates).limit(1)
+    : await db().selectDistinct().from(candidates);
+  return rows.map((row) => row.userId);
 }
 
 /** The owners with a yes to a task that isn't done: all of them, or only those whose queue doesn't rest. */

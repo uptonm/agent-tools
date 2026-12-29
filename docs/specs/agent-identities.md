@@ -147,7 +147,7 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 
 ## An agent that reads Approvals
 
-One of your agents can look after the others for you, such as Akira, which checks every hour what waits. Approvals has two Reads tools and four Writes tools.
+One of your agents can look after the others for you, such as Akira, which checks every 15 minutes what waits. Approvals has two Reads tools and four Writes tools.
 
 | Tool | What the agent gets |
 | --- | --- |
@@ -163,6 +163,7 @@ One of your agents can look after the others for you, such as Akira, which check
 - **It gets no more than you see:** of a secret only its length, and of a file only its size. An agent with `approvals_answer` on Ask or Allow also gets what your page would show before a yes. That includes what's there now and the exact words the requester would get from an approved read.
 - **On Ask, you say yes to the words themselves.** The request shows you the whole answer, and the agent gets exactly that one. If something changes in between, you're shown the new answer first.
 - **Until your yes, the agent hears only that it waits.** That's the same for something that waits, something that doesn't, and something too long to read. Your page says when there's nothing to say yes to, and then you can only deny it.
+- **A watcher can skip unchanged items.** With the detail tool on Allow, send an empty string for `known` on the first pending list. Each entry has an ID, kind, version and `changed` flag. Open every changed item in full. On the next check, send the versions successfully reviewed as a comma-separated string, up to 500 per call. Follow every page and drop items that no longer wait. When the agent can see a live preview that the list cannot verify, the item stays marked changed. A list version never authorizes an answer. Read the item again before answering.
 - **The list says what you have to decide:** what a call would change, the service and its question, what a change to a spec takes out and puts in, and what a suggestion would change and why. Long texts are cut there, and are whole in the second tool.
 - **An agent can answer for you if you give it `approvals_answer`.** Only you can answer ongoing access requests or authorize publishing a spec draft. On Ask, you see the proposed answer and the exact item before you decide. On Allow, the agent can confirm an offered answer for that item. A worker question takes a written reply. A plan start takes a yes or no. The read shows which choices are offered. **Always allow** also needs your approval of that exact proposed answer in Agent Tools, and the target must still offer it. Only you can grant or approve use of the answer tool and decide requests that require the owner's own approval, such as provisioning an artifact token.
 - **A new plan request keeps the tasks and settings it showed at the start.** If they change, you can still read the original but can’t start it. The requesting agent can use `approvals_update` with the latest ID, `seen`, a reason and confirmation. It needs its own sign-in, just as for withdrawal. You get one new request with the current eligible tasks and the same brief. Each request links to the other. Only a fresh approval can start the replacement.
