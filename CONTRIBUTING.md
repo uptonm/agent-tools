@@ -60,6 +60,10 @@ GitHub runs the full suite on the pull request's merge checkout and again on `ma
 4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
+On Vercel, `bun ci` uses the pinned Bun and locked dependencies. Its root postinstall generates the connector catalogs and API tools before the build command starts. The hosted build reuses those files. The local `bun run build:mcp` regenerates them for the current working tree.
+
+GitHub checks types on the commit it deploys to production. Next.js also checks types during the build, so Vercel redeploys from the dashboard are covered. The build embeds the Home Connection code ID. The Clerk, notification key and connector app checks use the deployment's own settings and credentials. After a successful Next.js build, the Vercel build command runs the database migrator once against the deployment database.
+
 ### When production deploys
 
 On an eligible push to `main`, CI compares the checked commit with the commit recorded on the deployment serving the production domain. It skips the Vercel build when the CLI build is unchanged and the diff contains only `docs/**`, root `*.md` files, or `tests/**` other than `tests/package.json`. The builds read no source or fixtures from those paths. The test manifest participates in the Bun workspace install, so it still requires a deploy. Specs are read from GitHub at runtime.
