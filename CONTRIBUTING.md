@@ -64,6 +64,8 @@ On Vercel, `bun ci` uses the pinned Bun and locked dependencies. Its root postin
 
 GitHub checks types on the commit it deploys to production. Next.js also checks types during the build, so Vercel redeploys from the dashboard are covered. The build embeds the Home Connection code ID. The Clerk, notification key and connector app checks use the deployment's own settings and credentials. After a successful Next.js build, the Vercel build command runs the database migrator once against the deployment database.
 
+The hosted production build used by the tests and Vercel fails if Turbopack warns that it traced the whole project. Follow the import trace to the file access and scope it to the files the hosted app needs. A tracing hint is safe for the Graphite user config because the hosted app only checks permission. The calling CLI looks up the user's config under `XDG_CONFIG_HOME` or `~/.config`, with `~/.graphite_user_config` as a fallback.
+
 ### When production deploys
 
 On an eligible push to `main`, CI compares the checked commit with the commit recorded on the deployment serving the production domain. It skips the Vercel build when the CLI build is unchanged and the diff contains only `docs/**`, root `*.md` files, or `tests/**` other than `tests/package.json`. The builds read no source or fixtures from those paths. The test manifest participates in the Bun workspace install, so it still requires a deploy. Specs are read from GitHub at runtime.
