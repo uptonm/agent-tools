@@ -5,10 +5,11 @@ import { ownerPlanIssues } from "./linear";
  * unapproved issues. Filtering either before reconciliation loses their slots. */
 export async function dispatchLine(userId: string, settings: Settings) {
   const ids = settings.projects.map(({ id }) => id);
-  const [issues, yeses] = await Promise.all([
-    ids.length ? ownerPlanIssues(userId, ids) : [],
-    approvals(userId),
-  ]);
+  const issues = ids.length ? await ownerPlanIssues(userId, ids) : [];
+  const yeses = await approvals(
+    userId,
+    issues.map(({ id }) => id),
+  );
   if (!settings.dispatchOrder) {
     issues.sort(
       (a, b) =>

@@ -368,7 +368,7 @@ async function listKept(
   from: Pick<Transaction, "select">,
   shelf: Shelf,
   repoId: number,
-  copies: readonly About[],
+  copies: readonly Pick<About, "path">[],
 ): Promise<Copy[]> {
   const { path, blob } = keptApprovals;
   const rows = await from
@@ -427,25 +427,37 @@ export type ReadUpTo = Pick<
 >;
 
 /**
- * Notes that a repo was read. `merge` gets all that the copy has of it, with
- * what was kept of an older one, and returns all that it should have.
+ * A turn excludes competing refreshes and local commits. Lock and reread
+ * changed paths so an acceptance during the provider call is preserved.
+ * A file outside this set must never be rewritten or removed by the merge.
  */
 export const saveFolder = (
   turn: Turn,
   repoId: number,
   upTo: ReadUpTo,
-  merge?: (copies: readonly Copy[]) => readonly Copy[],
+  changes?: {
+    paths: string[];
+    merge: (copies: readonly Copy[]) => readonly Copy[];
+  },
 ) =>
   inTurn(turn, async (transaction) => {
-    if (merge) {
+    if (changes) {
       const rows = await transaction
         .select()
         .from(repoTexts)
-        .where(inRepo(turn, repoId))
+        .where(
+          and(inRepo(turn, repoId), inArray(repoTexts.path, changes.paths)),
+        )
         .for("update");
       const before = rows.map(toCopy);
       const kept = await listKept(transaction, turn, repoId, before);
-      const after = merge([...before, ...kept]);
+      const touched = new Set(changes.paths);
+      const after = changes.merge([
+        ...before,
+        ...kept.filter((copy) => touched.has(copy.path)),
+      ]);
+      if (after.some((copy) => !touched.has(copy.path)))
+        throw new Error("Unexpected path in a repository update.");
       const paths = new Set(after.map(({ path }) => path));
       const over = before.filter(({ path }) => !paths.has(path));
       if (over.length > 0) {
@@ -601,16 +613,13 @@ export async function listAbout(shelf: Shelf): Promise<(About & FilePlace)[]> {
   return rows.map((row) => ({ ...toAbout(row), repoId: row.repoId }));
 }
 
-/** What a look at one repo starts from: the same files that `merge` gets in `saveFolder`. */
-export async function listKnown(
-  shelf: Shelf,
-  repoId: number,
-): Promise<About[]> {
-  const rows = await db()
-    .select(aboutColumns)
+/** A provider comparison needs only paths and blob IDs. */
+export async function listKnown(shelf: Shelf, repoId: number) {
+  const { path, blob, approvedBlob } = repoTexts;
+  const copies = await db()
+    .select({ path, blob, approvedBlob })
     .from(repoTexts)
     .where(inRepo(shelf, repoId));
-  const copies = rows.map(toAbout);
   return [...copies, ...(await listKept(db(), shelf, repoId, copies))];
 }
 

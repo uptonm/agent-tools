@@ -17,24 +17,29 @@ export interface ConnectorAgent extends AgentIdentity {
 export const prefixOf = ({ service }: Connector) =>
   `${service.replaceAll("-", "_")}_`;
 
+/** Both sections of connector detail use the same owner-scoped render snapshot. */
+export const connectorAgents = cache(async (userId: string) =>
+  Promise.all([
+    listAgents(userId, "connected"),
+    listAgentProfiles(userId, undefined, "connected"),
+  ]),
+);
+
 export const readUsage = cache(async (userId: string) => {
-  const [agents, lastCalls, today, profiles] = await Promise.all([
-    listAgents(userId),
+  const [[agents, profiles], lastCalls, today] = await Promise.all([
+    connectorAgents(userId),
     listLastCalls(userId),
     countCallsToday(userId),
-    listAgentProfiles(userId),
   ]);
-  const callers = agents
-    .filter(({ allowedAt, disconnectedAt }) => allowedAt && !disconnectedAt)
-    .map(({ id, name, returnsTo, permissions }) => ({
-      agent: {
-        id,
-        name: profileName(name, profiles.get(id)),
-        returnsTo,
-        picture: profiles.get(id)?.picture,
-      },
-      access: { kind: "agent" as const, isWaiting: false, permissions },
-    }));
+  const callers = agents.map(({ id, name, returnsTo, permissions }) => ({
+    agent: {
+      id,
+      name: profileName(name, profiles.get(id)),
+      returnsTo,
+      picture: profiles.get(id)?.picture,
+    },
+    access: { kind: "agent" as const, isWaiting: false, permissions },
+  }));
   const counts = new Map<string, number>();
   for (const { tool, calls } of today) counts.set(tool, calls);
   return cache(async (connector: Connector) => {

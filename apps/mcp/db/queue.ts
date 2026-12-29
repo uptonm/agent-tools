@@ -225,9 +225,29 @@ export async function recordSkips(
   const updated = await db()
     .update(queueSettings)
     .set({ skipped })
-    .where(and(eq(queueSettings.userId, userId), sameOrder(order)))
+    .where(
+      and(
+        eq(queueSettings.userId, userId),
+        sameOrder(order),
+        sql`${queueSettings.skipped} is distinct from ${JSON.stringify(skipped)}::jsonb`,
+      ),
+    )
     .returning({ userId: queueSettings.userId });
-  if (!updated.length) return;
+  // An unchanged sample still counts towards pressure. Avoid replacing the
+  // settings row (and invalidating Tasks) just to record the same skips.
+  if (!updated.length) {
+    const [same] = await db()
+      .select({ userId: queueSettings.userId })
+      .from(queueSettings)
+      .where(
+        and(
+          eq(queueSettings.userId, userId),
+          sameOrder(order),
+          sql`${queueSettings.skipped} = ${JSON.stringify(skipped)}::jsonb`,
+        ),
+      );
+    if (!same) return;
+  }
   const quarter = 15 * 60 * 1000;
   const bucket = new Date(Math.floor(at.getTime() / quarter) * quarter);
   const reasons = Object.values(skipped);
@@ -280,8 +300,18 @@ const labelsOf = ({
 /** Every yes of this owner, by Linear's ID of the issue. */
 export async function approvals(
   userId: string,
+  issueIds?: readonly string[],
 ): Promise<Map<string, Approved>> {
-  const rows = await db().select().from(tasks).where(eq(tasks.userId, userId));
+  if (issueIds?.length === 0) return new Map();
+  const rows = await db()
+    .select()
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.userId, userId),
+        issueIds && inArray(tasks.issueId, [...issueIds]),
+      ),
+    );
   return new Map(
     rows.map(({ encryptedApprovedBy, encryptedRetryBy, startNow, ...row }) => [
       row.issueId,
@@ -1420,8 +1450,72 @@ export async function claimRun(
   return row && toRun(row);
 }
 
+/** The dispatch line needs routing and state, never a worker's words.
+ * Keep the same order as listRuns so the latest builder and reader win. */
+const standing = {
+  state: runs.state,
+  lastWords: runs.lastWords,
+  commit: runs.commit,
+  startDeferred: runs.startDeferred,
+  cordonedMachines: runs.cordonedMachines,
+};
+export type StandingRun = Pick<Run, keyof typeof standing>;
+
+export function planRuns(userId: string, since: Date) {
+  return db()
+    .select({
+      ...standing,
+      id: runs.id,
+      issueId: runs.issueId,
+      reads: runs.reads,
+      endedAt: runs.endedAt,
+      routing: runs.routing,
+      model: runs.model,
+    })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        or(isNull(runs.endedAt), gt(runs.endedAt, since)),
+      ),
+    )
+    .orderBy(asc(runs.createdAt), asc(runs.id));
+}
+
+/** Dispatch only needs the places already taken. A recent finish matters
+ * solely for the low-queue notification, even after the last place is free. */
+export function dispatchRuns(userId: string) {
+  return db()
+    .select({
+      issueId: runs.issueId,
+      plan: runs.plan,
+      model: runs.model,
+      primaryOnly: runs.primaryOnly,
+      state: runs.state,
+      cordonedMachines: runs.cordonedMachines,
+      startEnvironment: runs.startEnvironment,
+      pendingLaunches: runs.pendingLaunches,
+      startDeferred: runs.startDeferred,
+    })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), isNull(runs.endedAt)));
+}
+
+export async function finishedSince(userId: string, since: Date) {
+  const rows = await db()
+    .select({ id: runs.id })
+    .from(runs)
+    .where(and(eq(runs.userId, userId), gt(runs.endedAt, since)))
+    .limit(1);
+  return rows.length > 0;
+}
+
 /** The runs that aren't over, the oldest first, and then those that ended since `since`. */
-export async function listRuns(userId: string, since: Date): Promise<Run[]> {
+export async function listRuns(
+  userId: string,
+  since: Date,
+  settlingOnly = false,
+): Promise<Run[]> {
   const rows = await db()
     .select()
     .from(runs)
@@ -1429,6 +1523,16 @@ export async function listRuns(userId: string, since: Date): Promise<Run[]> {
       and(
         eq(runs.userId, userId),
         or(isNull(runs.endedAt), gt(runs.endedAt, since)),
+        settlingOnly
+          ? or(
+              eq(runs.state, "merged"),
+              and(
+                eq(runs.state, "works"),
+                isNotNull(runs.checkpointedAt),
+                isNull(runs.resumedAt),
+              ),
+            )
+          : undefined,
       ),
     )
     .orderBy(asc(runs.createdAt), asc(runs.id));

@@ -75,6 +75,7 @@ export function pictureLink(agentId?: string, picture?: string | null) {
 export async function listAgentProfiles(
   userId: string,
   agentId?: string,
+  scope?: "connected" | "machines",
 ): Promise<Map<string, Profile>> {
   try {
     const rows = await db()
@@ -85,6 +86,8 @@ export async function listAgentProfiles(
         and(
           eq(agents.userId, userId),
           agentId ? eq(agents.id, agentId) : undefined,
+          scope && isNull(agents.disconnectedAt),
+          scope === "connected" ? isNotNull(agents.allowedAt) : undefined,
         ),
       );
     return new Map(
