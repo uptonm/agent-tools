@@ -19,8 +19,10 @@ async function automaticCleanupEnabled() {
   ];
   for (const path of paths) {
     try {
+      // The hosted app imports tool definitions for approvals. Only the CLI
+      // runs sync and reads the calling user's Graphite config.
       const config = syncSetting.parse(
-        JSON.parse(await readFile(path, "utf8")),
+        JSON.parse(await readFile(/* turbopackIgnore: true */ path, "utf8")),
       );
       return config.deleteMergedOrClosedBranchesInSync;
     } catch (error) {
