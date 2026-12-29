@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { Client } from "pg";
 import { startInProcess } from "./app-in-process";
 
 test("live checks, queue reads and repeated agent pictures have bounded database replies", async () => {
@@ -76,9 +77,15 @@ test("live checks, queue reads and repeated agent pictures have bounded database
     await app.database.query(
       "update runs set state='done', ended_at=now() where ended_at is null",
     );
-    expect(
-      await measure("quiet queue", 100, () => queueJob.due(now)),
-    ).toBeNull();
+    const quietQueries = spyOn(Client.prototype, "query");
+    try {
+      expect(
+        await measure("quiet queue", 100, () => queueJob.due(now)),
+      ).toBeNull();
+      expect(quietQueries).toHaveBeenCalledTimes(1);
+    } finally {
+      quietQueries.mockRestore();
+    }
     await app.database.query(`insert into machine_drains(user_id,environment,name,started_at)
       values ('synthetic','test','test',now())`);
     expect(await queueJob.due(now)).toEqual(now);

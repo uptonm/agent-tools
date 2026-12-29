@@ -246,10 +246,13 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     await (await quiet).finished();
     await page.evaluate(() => Promise.resolve());
     const before = checks;
-    await page.clock.runFor(9000);
-    assert.equal(checks, before, "A quiet tab must stop checking every second");
-    await advance(1000);
-    assert.equal(checks, before + 1);
+    const quietChecks = 3;
+    for (let i = 0; i < quietChecks; i++) {
+      await page.clock.runFor(9000);
+      assert.equal(checks, before + i, "A quiet tab must wait ten seconds");
+      await advance(1000);
+      assert.equal(checks, before + i + 1);
+    }
     const active = nextPoll(page, "agents");
     await page.evaluate(() => {
       document.dispatchEvent(new Event("pointermove"));
@@ -259,7 +262,7 @@ async function persistentMismatch(browser: Browser, sample: Sample) {
     await advance(1000);
     assert.equal(
       checks,
-      before + 3,
+      before + quietChecks + 2,
       "One immediate catch-up, then one active timer",
     );
     console.log(

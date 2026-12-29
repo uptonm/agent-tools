@@ -18,7 +18,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import type { Pool } from "pg";
+import { Client, type Pool } from "pg";
 import { z } from "zod";
 import { loadApi } from "../apps/mcp/access/api-catalog";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
@@ -2098,27 +2098,21 @@ test("sixteen unchanged requests share authorization reads within one watcher ca
   const first = await list({ known: "" });
   expect(first.pending).toHaveLength(16);
   const known = first.pending.map((row) => row.version).join(",");
-  const { db } = await import("../apps/mcp/db/client");
-  const pool = db().$client;
-  let acquisitions = 0;
-  const count = () => {
-    acquisitions++;
-  };
-  pool.on("acquire", count);
+  const queries = spyOn(Client.prototype, "query");
   try {
     const quiet = await list({ known });
     expect(quiet.pending).toHaveLength(16);
     expect(quiet.pending.every((row) => row.changed === false)).toBe(true);
     expect(JSON.stringify(quiet).length).toBeLessThan(3000);
-    expect(acquisitions).toBeGreaterThan(0);
-    expect(acquisitions).toBeLessThan(50);
+    expect(queries.mock.calls.length).toBeGreaterThan(0);
+    expect(queries.mock.calls.length).toBeLessThanOrEqual(40);
     console.log(
-      "Quiet watcher pool acquisitions and JSON bytes",
-      acquisitions,
+      "Quiet watcher PostgreSQL statements and JSON bytes",
+      queries.mock.calls.length,
       Buffer.byteLength(JSON.stringify(quiet)),
     );
   } finally {
-    pool.off("acquire", count);
+    queries.mockRestore();
   }
   await app.changePermissions(
     OWNER,

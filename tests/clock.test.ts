@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
-import type { Pool } from "pg";
+import { Client, type Pool } from "pg";
 import type { Job } from "../apps/mcp/clock/job";
 import type { NoteStore } from "../apps/mcp/clock/note";
 import { startInProcess } from "./app-in-process";
@@ -208,6 +208,25 @@ test("a note counts for 6 hours, so a day with nothing due wakes the database 4 
   const woke = await lookFor(24, [job], cacheThatKeeps());
   expect(woke).toEqual([0, 6, 12, 18].map((hours) => after(hours * HOUR)));
   expect(job.runs).toEqual([]);
+});
+
+test("four clock ticks with a fresh quiet note issue zero SQL across the job registry", async () => {
+  const store = cacheThatKeeps();
+  await store.set("note", {
+    next: null,
+    jobs: Object.fromEntries(clock.jobs.map(({ name }) => [name, null])),
+    askedAt: after(-15 * MINUTE).getTime(),
+    day: "2026-12-24",
+    wakes: 1,
+  });
+  const queries = spyOn(Client.prototype, "query");
+  try {
+    expect(await lookFor(1, clock.jobs, store)).toEqual([]);
+    expect(store.reads).toBe(4);
+    expect(queries).not.toHaveBeenCalled();
+  } finally {
+    queries.mockRestore();
+  }
 });
 
 test("a job runs once when it's due, and not before", async () => {
