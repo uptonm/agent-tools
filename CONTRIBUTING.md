@@ -66,6 +66,12 @@ GitHub checks types on the commit it deploys to production. Next.js also checks 
 
 The hosted production build used by the tests and Vercel fails if Turbopack warns that it traced the whole project. Follow the import trace to the file access and scope it to the files the hosted app needs. A tracing hint is safe for the Graphite user config because the hosted app only checks permission. The calling CLI looks up the user's config under `XDG_CONFIG_HOME` or `~/.config`, with `~/.graphite_user_config` as a fallback.
 
+### When production deploys
+
+On an eligible push to `main`, CI compares the checked commit with the commit recorded on the deployment serving the production domain. It skips the Vercel build when the CLI build is unchanged and the diff contains only `docs/**`, root `*.md` files, or `tests/**` other than `tests/package.json`. The builds read no source or fixtures from those paths. The test manifest participates in the Bun workspace install, so it still requires a deploy. Specs are read from GitHub at runtime.
+
+Changes anywhere else, including workflow files and build scripts, require a deploy. CI also deploys when it cannot verify the previous production commit. A CLI release requires a successful production deploy in the same run.
+
 ## Measure queue throughput
 
 Run on an operator machine with an existing database connection in `DATABASE_URL`, an existing `gh` sign-in for the repo, and a current `origin/main`. The report opens a read-only database transaction scoped to the owner ID. Use the disk watcher's `sample.json` from the worker machine with `--disk` if it isn't in `~/.local/state/agent-tools-disk/` on this machine.
