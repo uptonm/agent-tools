@@ -2034,3 +2034,54 @@ test("a delegated yes sees the answer that an approved read would release, and t
     service.restore();
   }
 });
+
+test("a watcher lists once, opens only changes and cannot use a list grant to track details", async () => {
+  const first = await comment();
+  const second = await comment("Another comment");
+  const cycle = async (known: string) => {
+    const { pending } = await list({ known });
+    return {
+      pending,
+      opened: await Promise.all(
+        pending.filter((row) => row.changed).map((row) => get(row.id)),
+      ),
+      versions: pending.map((row) => row.version).join(","),
+    };
+  };
+  const start = await cycle("");
+  expect(start.opened).toHaveLength(2);
+  expect(start.pending).toContainEqual({
+    id: first,
+    kind: "tool-call",
+    version: expect.any(String),
+    changed: true,
+  });
+  expect(JSON.stringify(start.pending)).not.toContain(COMMENT);
+  const quiet = await cycle(start.versions);
+  expect(quiet.opened).toEqual([]);
+  expect(quiet.versions).toBe(start.versions);
+  await database.query(
+    "update approvals set changed_at = changed_at + interval '1 second' where id=$1",
+    [first],
+  );
+  const third = await comment("New request");
+  const next = await cycle(quiet.versions);
+  expect(next.opened.map((row) => row.id).sort()).toEqual(
+    [first, third].sort(),
+  );
+  expect(next.opened.find((row) => row.id === third)?.call).toEqual(
+    (await get(third)).call,
+  );
+  await database.query(
+    "update approvals set created_at=now() - interval '25 hours' where id=$1",
+    [second],
+  );
+  expect(
+    (await list({ known: next.versions })).pending.map((row) => row.id),
+  ).not.toContain(second);
+  await app.changePermissions(OWNER, akira, { tool: GET, setting: "ask" });
+  expect(await callOf(akira, LIST, { known: next.versions })).toMatchObject({
+    ok: false,
+    error: { code: "not_allowed" },
+  });
+});

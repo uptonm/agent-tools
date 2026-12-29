@@ -68,6 +68,20 @@ test("live checks, queue reads and repeated agent pictures have bounded database
       )
     ).rows[0].id;
     await measure("agent", 10000, () => findAgent(user, agent));
+    const { queueJob } = await import("../apps/mcp/queue/look");
+    const now = new Date();
+    expect(await measure("queue due", 150, () => queueJob.due(now))).toEqual(
+      now,
+    );
+    await app.database.query(
+      "update runs set state='done', ended_at=now() where ended_at is null",
+    );
+    expect(
+      await measure("quiet queue", 100, () => queueJob.due(now)),
+    ).toBeNull();
+    await app.database.query(
+      "update runs set state='works', ended_at=null where attempt=1 and issue_id in ('1','2','3','4')",
+    );
     await measure("pending", 20000, () => listPending(user, { limit: 20 }));
     await measure("specs metadata", 10000, () => listUnaccepted(user));
     await measure("connector entries", 20000, () => listEntries(user));

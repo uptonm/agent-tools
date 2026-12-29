@@ -23,6 +23,8 @@ import { refreshPage } from "./refresh-page";
 import styles from "./shell.module.css";
 
 const POLL_MS = 1000;
+const IDLE_MS = 60_000;
+const QUIET_POLL_MS = 10_000;
 const SOURCE_MS = 20_000;
 const STALE_MS = 25_000;
 const TIMEOUT_MS = 5000;
@@ -138,6 +140,16 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
     const drafts = new Map<Element, string | null>();
     let last = performance.now();
     let delay = POLL_MS;
+    let activeAt = last;
+    let previous:
+      | { waiting: number; paused: boolean; version: string | null }
+      | undefined;
+    function interact() {
+      const now = performance.now();
+      const returning = now - activeAt >= IDLE_MS;
+      activeAt = now;
+      if (returning) void poll();
+    }
     let timer: ReturnType<typeof setTimeout>;
     let flight: AbortController | undefined;
     let suspended: AbortController | undefined;
@@ -414,6 +426,22 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
       return false;
     }
 
+    function interval(now: number) {
+      if (delay !== POLL_MS || now - activeAt < IDLE_MS) return delay;
+      // Keep provider checks on their existing deadlines, even if the
+      // page went quiet halfway between two source checks.
+      const view = current.current;
+      const due = view?.checkGitHub
+        ? githubDue
+        : view?.checkLinear
+          ? linearDue
+          : view?.source
+            ? Math.max(sourceDeadline, triedSource === view ? triedAt : 0) +
+              SOURCE_MS
+            : Infinity;
+      return Math.min(QUIET_POLL_MS, Math.max(POLL_MS, due - now));
+    }
+
     async function poll() {
       if (!pollPage || stopped || document.hidden || flight) return;
       clearTimeout(timer);
@@ -438,6 +466,14 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         )
           throw new Error();
         if (stopped || document.hidden || request.signal.aborted) return;
+        if (
+          !previous ||
+          previous.waiting !== waiting ||
+          previous.paused !== paused ||
+          previous.version !== version
+        )
+          activeAt = performance.now();
+        previous = { waiting, paused, version };
         setCount(waiting);
         if (appBadge) void syncAppBadge(waiting);
         setPaused(paused);
@@ -472,7 +508,7 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
             poll,
             request === suspended
               ? 0
-              : Math.max(100, delay - (performance.now() - began)),
+              : Math.max(100, interval(began) - (performance.now() - began)),
           );
         }
         suspended = undefined;
@@ -486,6 +522,7 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
         flight?.abort();
         pointers.clear();
       } else {
+        activeAt = performance.now();
         if (pollPage && performance.now() - last > STALE_MS) setProblem(true);
         if (manual) apply();
         void poll();
@@ -498,6 +535,7 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
           reject();
           return;
         }
+        activeAt = performance.now();
         manual = { started, resolve, reject };
         apply();
         void poll();
@@ -514,6 +552,18 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
       const view = current.current;
       if (view?.source || view?.checkLinear) sourceDue(view, now);
     }, POLL_MS);
+    const interactions = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "wheel",
+      "input",
+    ];
+    for (const event of interactions)
+      document.addEventListener(event, interact, {
+        capture: true,
+        passive: true,
+      });
     window.addEventListener("focus", resume);
     window.addEventListener("online", resume);
     window.addEventListener("pageshow", resume);
@@ -539,6 +589,8 @@ export function useFreshness({ pollPage = true, appBadge = false } = {}) {
       clearInterval(watch);
       clearTimeout(timer);
       flight?.abort();
+      for (const event of interactions)
+        document.removeEventListener(event, interact, true);
       window.removeEventListener("focus", resume);
       window.removeEventListener("online", resume);
       window.removeEventListener("pageshow", resume);

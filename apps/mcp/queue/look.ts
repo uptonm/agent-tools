@@ -40,8 +40,8 @@ import {
   leavePlan,
   listRuns,
   modelsOut,
+  ownersDue,
   ownersWithAYes,
-  ownersWithRuns,
   type Picked,
   placeOf,
   type Run,
@@ -1109,17 +1109,6 @@ export async function followDrain(drain: Drain) {
   return first;
 }
 
-/** The owners that the net looks at: where something could happen by itself. A queue that's paused or low starts nothing. */
-async function ownersDue(): Promise<string[]> {
-  const waiting = await ownersWithAYes(false);
-  const paused = await Promise.all(waiting.map(readPause));
-  const going = waiting.filter((_, index) => paused[index] === undefined);
-  const draining = (await currentDrains())
-    .filter((drain) => !progressOf(drain).zero)
-    .map((drain) => drain.userId);
-  return [...new Set([...(await ownersWithRuns()), ...going, ...draining])];
-}
-
 /**
  * After a merge or a checkpoint report, stay for the checks or the worker's
  * turn to end. The next task or a finished drain can show before the net.
@@ -1167,7 +1156,7 @@ async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
  */
 export const queueJob: Job = {
   name: "queue",
-  due: async (now) => ((await ownersDue()).length > 0 ? now : null),
+  due: async (now) => ((await ownersDue(true)).length > 0 ? now : null),
   run: async (now) => waitUntil(lookAtAll(await ownersDue(), now)),
 };
 

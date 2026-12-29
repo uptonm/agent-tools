@@ -17,6 +17,14 @@ const DELEGATION =
   "Only the owner or an agent they explicitly let answer may decide.";
 
 const whatToList = z.strictObject({
+  known: z
+    .string()
+    .max(22000)
+    .regex(/^(?:[a-zA-Z0-9_-]{43}(?:,[a-zA-Z0-9_-]{43})*)?$/)
+    .optional()
+    .describe(
+      "For watchers with detail access. Send an empty string first, then comma-separated versions already reviewed. Open only changed entries with approvals_get_approval. Keep versions only after successful review. Versions cannot answer approvals.",
+    ),
   history: z
     .boolean()
     .optional()
@@ -55,7 +63,12 @@ const listPendingTool = defineTool({
   effect: "read",
   startsOff: true,
   input: whatToList,
-  run: (input, { userId }) => listPending(userId, input),
+  privateInputs: ["known"],
+  run: (input, { userId, calledBy }) =>
+    listPending(userId, {
+      ...input,
+      agentId: calledBy && "agentId" in calledBy ? calledBy.agentId : undefined,
+    }),
 });
 
 const getApprovalTool = defineTool({
@@ -108,6 +121,7 @@ export async function approvalAnswer(
   const { pending, ...rest } = await listPending(userId, {
     ...whatToList.parse(input),
     without: request,
+    agentId,
   });
   return { pending: pending.map(withoutClock), ...rest };
 }

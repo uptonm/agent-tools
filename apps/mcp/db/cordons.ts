@@ -259,23 +259,24 @@ export function savePowerReport(
 ) {
   return db().transaction(async (tx) => {
     await lock(tx, ["machine-cordons", userId, environment]);
-    const [saved] = await tx
-      .select({ tokenHash: queueMachines.powerTokenHash })
+    const [previous] = await tx
+      .select({
+        available: sql<boolean>`coalesce(${queuePowerSignals.availableUntil} > clock_timestamp(), false)`,
+        draining: sql<boolean>`${queuePowerSignals.tokenHash} is not null and ${queuePowerSignals.availableUntil} is null`,
+      })
       .from(queueMachines)
+      .leftJoin(
+        queuePowerSignals,
+        eq(queuePowerSignals.tokenHash, queueMachines.powerTokenHash),
+      )
       .where(
         and(
           eq(queueMachines.userId, userId),
           eq(queueMachines.environment, environment),
+          eq(queueMachines.powerTokenHash, tokenHash),
         ),
       );
-    if (saved?.tokenHash !== tokenHash) return undefined;
-    const [previous] = await tx
-      .select({
-        available: sql<boolean>`coalesce(${queuePowerSignals.availableUntil} > clock_timestamp(), false)`,
-        draining: isNull(queuePowerSignals.availableUntil),
-      })
-      .from(queuePowerSignals)
-      .where(eq(queuePowerSignals.tokenHash, tokenHash));
+    if (!previous) return undefined;
     const availableUntil = available
       ? sql`clock_timestamp() + interval '45 seconds'`
       : null;
@@ -286,7 +287,7 @@ export function savePowerReport(
         target: queuePowerSignals.tokenHash,
         set: { availableUntil },
       });
-    return available ? !previous?.available : !previous?.draining;
+    return available ? !previous.available : !previous.draining;
   });
 }
 

@@ -50,7 +50,8 @@ export const homeBoxHealthJob = {
     const due = await homeBoxesDueForHealthCheck(now, 20);
     await Promise.all(
       due.map(async ({ userId }) => {
-        const box = await findHomeBox(userId);
+        // The locked write reads the current history. The probe needs no chart.
+        const box = await findHomeBox(userId, "call");
         if (box) await observeHomeBox(userId, box);
       }),
     );
