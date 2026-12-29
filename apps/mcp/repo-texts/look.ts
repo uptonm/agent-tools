@@ -249,7 +249,8 @@ async function readRepo(
       `${source.place} has ${files.length} files, and only ${MOST_FILES} fit here.`,
     );
   }
-  const found = differences(await listNow(), files);
+  const known = await listNow();
+  const found = differences(known, files);
   const bytes = new Map(files.map((file) => [file.path, file.bytes]));
   const fresh = await readFresh(
     client,
@@ -262,13 +263,21 @@ async function readRepo(
     if (!one) throw new Error("A file changed without the turn.");
     return one;
   };
-  const how = { isFirst: !isRead, freshOf };
+  const how = { isFirst: !isRead && known.length === 0, freshOf };
+  const paths = [...fresh.keys()];
+  const changedFiles = files.filter((file) => fresh.has(file.path));
   ifOwn(
-    await saveFolder(turn, repo.id, { ...upTo, problem }, (copies) =>
-      merge(copies, files, how),
+    await saveFolder(
+      turn,
+      repo.id,
+      { ...upTo, problem },
+      {
+        paths,
+        merge: (copies) => merge(copies, changedFiles, how),
+      },
     ),
   );
-  return { paths: [...fresh.keys()], problem };
+  return { paths, problem };
 }
 
 /** For files that can't be in the copy. */

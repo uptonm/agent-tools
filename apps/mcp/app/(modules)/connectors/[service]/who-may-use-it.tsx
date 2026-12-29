@@ -1,13 +1,13 @@
 import type { Connector } from "@agent-tools/internal";
 import { notificationsCredential } from "../../../../calls/github-credentials";
-import { listAgentProfiles, profileName } from "../../../../db/agent-profiles";
-import { listAgents } from "../../../../db/agents";
+import { connectorAgents } from "../../../../connectors/usage";
+import { profileName } from "../../../../db/agent-profiles";
 import { TitledCard } from "../../../../design/titled-card";
 import { count } from "../../../../texts/hidden";
 import { AgentPlace, AgentPortrait } from "../../../agent-place";
 import { Name } from "../../../untrusted";
 import { ConnectorPermissions } from "../../agents/agent-permissions";
-import { connectorPermissionItems, isIn } from "../../agents/permissions";
+import { connectorPermissionItems } from "../../agents/permissions";
 import styles from "./who-may-use-it.module.css";
 
 /** Every agent that's in, and what it may do with this connector. Nothing without an agent. */
@@ -20,11 +20,7 @@ export async function WhoMayUseIt({
   userId: string;
   open?: string;
 }) {
-  const [all, profiles] = await Promise.all([
-    listAgents(userId),
-    listAgentProfiles(userId),
-  ]);
-  const agents = all.filter(isIn);
+  const [agents, profiles] = await connectorAgents(userId);
   if (agents.length === 0) return null;
   return (
     <TitledCard

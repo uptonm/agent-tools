@@ -76,7 +76,8 @@ async function AgentPage({
 }) {
   const userId = await requireOwner();
   const { data: id } = z.uuid().safeParse((await params).id);
-  const agent = (await listAgents(userId)).find((each) => each.id === id);
+  if (!id) notFound();
+  const [agent] = await listAgents(userId, { id });
   if (!agent) notFound();
   const [entries, presets] = await Promise.all([
     listEntries(userId),

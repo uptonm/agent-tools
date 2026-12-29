@@ -1,5 +1,5 @@
 import { listAgentProfiles, profileName } from "../db/agent-profiles";
-import { listAgents } from "../db/agents";
+import { machineAgents } from "../db/agents";
 import { listMachines } from "../db/machines";
 import { listSaidSeparate } from "../db/separate";
 import { listSignIns } from "../db/sign-ins";
@@ -89,17 +89,17 @@ export async function listOnMachines(userId: string): Promise<{
 }> {
   const [own, agents, signIns, said, places, profiles] = await Promise.all([
     listMachines(userId),
-    listAgents(userId),
+    machineAgents(userId),
     listSignIns(userId),
     listSaidSeparate(userId),
     workerPlaces(userId),
-    listAgentProfiles(userId),
+    listAgentProfiles(userId, undefined, "machines"),
   ]);
   const working = own.filter(({ revokedAt }) => !revokedAt);
   // One that's out has no sign-in. A row that's left from the version before doesn't count.
   const inNow = signIns.flatMap((signIn) => {
     const agent = agents.find(({ id }) => id === signIn.agentId);
-    return agent && !agent.disconnectedAt ? [{ signIn, agent }] : [];
+    return agent ? [{ signIn, agent }] : [];
   });
   const unnamedOn = inNow.flatMap(
     ({ signIn, agent }): (UnnamedSignIn & { on: string })[] => {

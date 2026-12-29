@@ -11,7 +11,9 @@ test("live checks, queue reads and repeated agent pictures have bounded database
     );
     const { countWaiting } = await import("../apps/mcp/inbox/count");
     const { readPause } = await import("../apps/mcp/db/pause");
-    const { listCalls } = await import("../apps/mcp/db/activity");
+    const { listCalls, connectorCalls } = await import(
+      "../apps/mcp/db/activity"
+    );
     const { listEnded } = await import("../apps/mcp/db/approvals");
     const user = "synthetic";
     await app.database.query(`
@@ -69,6 +71,102 @@ test("live checks, queue reads and repeated agent pictures have bounded database
     await measure("pending", 20000, () => listPending(user, { limit: 20 }));
     await measure("specs metadata", 10000, () => listUnaccepted(user));
     await measure("connector entries", 20000, () => listEntries(user));
+    const { sealValues } = await import("../apps/mcp/db/sealed-values");
+    const { listAbout, sealText } = await import("../apps/mcp/db/repo-texts");
+    const { openTexts } = await import("../apps/mcp/repo-texts/opened");
+    const { listNotifications, startNotification, finishNotification } =
+      await import("../apps/mcp/db/notifications");
+    const { listSent } = await import("../apps/mcp/db/messages");
+    const shelf = { userId: user, folder: "docs/specs" };
+    // No provider calls after installing the synthetic copy.
+    await app.database.query(`
+      insert into connections(user_id,service,encrypted_values) values ('synthetic','github','unused');
+      insert into connection_picks(user_id,service,item_id,name) values ('synthetic','github','1','example');
+      insert into repo_folders(user_id,folder,repo_id,name,branch,is_archived)
+        values ('synthetic','docs/specs',1,'example','main',false);
+      insert into tasks(user_id,issue_id,version,plan,approved_at)
+        select 'synthetic',i::text,repeat('v',64),'plan',now() from generate_series(1,100) i;
+    `);
+    for (let i = 0; i < 50; i++) {
+      const path = `docs/specs/${i}.md`;
+      const blob = String(i);
+      await app.database.query(
+        `insert into repo_texts(user_id,folder,repo_id,path,blob,approved_blob,encrypted_text,encrypted_about)
+       values ('synthetic','docs/specs',1,$1,$2,$2,$3,$4)`,
+        [
+          path,
+          blob,
+          sealText(shelf, 1, blob, "x".repeat(12000)),
+          sealValues(`${user}/repo-text-about/docs/specs/1/${path}`, {
+            heading: "Test",
+          }),
+        ],
+      );
+      const id = crypto.randomUUID();
+      await app.database.query(
+        `insert into messages_to_owner(id,user_id,agent_id,kind,digest,status,encrypted_words)
+       values ($1,'synthetic',$2,'test','digest','done',$3)`,
+        [
+          id,
+          agent,
+          sealValues(`${user}/message/${id}/${agent}/test/words`, {
+            text: "y".repeat(500),
+          }),
+        ],
+      );
+      const key = { userId: user, id };
+      await startNotification(key, "test", {
+        title: "Example",
+        text: "x".repeat(100),
+        path: "/test",
+      });
+      await finishNotification(key, [], []);
+    }
+    const { listKnown, takeTurn, saveFolder } = await import(
+      "../apps/mcp/db/repo-texts"
+    );
+    const turn = await takeTurn(shelf);
+    if (!turn) throw new Error("No turn");
+    await measure("compare files", 5000, () => listKnown(shelf, 1));
+    await measure("one changed path", 22000, () =>
+      saveFolder(
+        turn,
+        1,
+        {
+          branch: "main",
+          pushedAt: null,
+          tree: "tree",
+          commit: "commit",
+          problem: null,
+        },
+        {
+          paths: ["docs/specs/1.md"],
+          merge(copies) {
+            expect(copies).toHaveLength(1);
+            return copies;
+          },
+        },
+      ),
+    );
+    const files = await measure("spec index", 15000, () => listAbout(shelf));
+    expect(files).toHaveLength(50);
+    await measure("cold specs", 900000, () =>
+      openTexts(shelf, files, "approved"),
+    );
+    const warm = bytes;
+    expect((await openTexts(shelf, files, "approved")).size).toBe(50);
+    expect(bytes).toBe(warm);
+    await measure("notifications list", 40000, () => listNotifications(user));
+    await measure("sent messages", 60000, () =>
+      listSent({ userId: user, agentId: agent }),
+    );
+    expect(
+      (await measure("all approvals", 30000, () => queue.approvals(user))).size,
+    ).toBe(100);
+    expect(
+      (await measure("one approval", 1500, () => queue.approvals(user, ["1"])))
+        .size,
+    ).toBe(1);
     const since = new Date(0);
     await measure("full", 2000000, () =>
       db().$client.query("select * from runs where user_id=$1", [user]),
@@ -132,6 +230,35 @@ test("live checks, queue reads and repeated agent pictures have bounded database
       expect(rows).toHaveLength(100);
       expect(rows.every((row) => row.agentPicture?.length === 8000)).toBe(true);
     }
+    await app.database.query(
+      "update activity set input=json_build_object('body',repeat('a',12000))",
+    );
+    await app.database.query(`
+      insert into agents(user_id,client_id,name,returns_to,allowed_at,disconnected_at)
+      select 'synthetic',i::text,'old','local',now(),now() from generate_series(1,20) i;
+      insert into agent_profiles(agent_id,picture)
+      select id,repeat('p',8000) from agents where disconnected_at is not null;
+    `);
+    const { connectorAgents } = await import("../apps/mcp/connectors/usage");
+    const { listAgents, machineAgents } = await import("../apps/mcp/db/agents");
+    const { listAgentProfiles } = await import("../apps/mcp/db/agent-profiles");
+    await measure("all agents", 200000, () =>
+      Promise.all([listAgents(user), listAgentProfiles(user)]),
+    );
+    const [connected, profiles] = await measure("connected", 12000, () =>
+      connectorAgents(user),
+    );
+    expect(connected.map((row) => row.id)).toEqual([agent]);
+    expect(profiles.size).toBe(1);
+    expect(
+      await measure("machines", 500, () => machineAgents(user)),
+    ).toHaveLength(1);
+    const recent = await measure("connector activity", 10000, () =>
+      connectorCalls(user, ["test_"]),
+    );
+    expect(recent).toHaveLength(4);
+    expect(recent[0]).not.toHaveProperty("input");
+    expect(await connectorCalls("other", ["test_"])).toEqual([]);
   } finally {
     await app.stop();
   }

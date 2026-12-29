@@ -7,7 +7,7 @@ import {
   missingGrants,
 } from "../../../connectors/inspection";
 import { prefixOf, readUsage } from "../../../connectors/usage";
-import { listCalls } from "../../../db/activity";
+import { connectorCalls } from "../../../db/activity";
 import { Page } from "../../../design/page";
 import { readHomeBox } from "../../../home-box/state";
 import { GROUPS } from "../../../services/groups";
@@ -30,13 +30,7 @@ export async function Connected({
   userId: string;
   notice: ReactNode;
 }) {
-  const [usageOf, recent] = await Promise.all([
-    readUsage(userId),
-    listCalls(userId, {
-      connectors: entries.map(({ connector }) => prefixOf(connector)),
-      callsOnly: true,
-    }),
-  ]);
+  const usageOf = await readUsage(userId);
   const answers = await Promise.all(
     entries.map(
       async ({ connector, hasSaved }): Promise<Listed | undefined> => {
@@ -92,6 +86,10 @@ export async function Connected({
       </Page>
     );
   }
+  const recent = await connectorCalls(
+    userId,
+    listed.map(({ connector }) => prefixOf(connector)),
+  );
   const repairs = listed.filter(({ state }) => state === "reauthorize");
   const waiting = listed.filter(({ state }) => state === "waiting");
   const problems = listed.filter(({ state }) => state === "problem");

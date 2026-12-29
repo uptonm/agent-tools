@@ -12,9 +12,9 @@ import {
   ne,
   notInArray,
   or,
-  type SQL,
   sql,
 } from "drizzle-orm";
+import type { SelectedFields } from "drizzle-orm/pg-core";
 import { TASK_EDITS } from "../queue/tool-names";
 import { agentIdentities, displayName, profileJoin } from "./agent-profiles";
 import { statusNow } from "./approvals";
@@ -144,15 +144,39 @@ export interface Wanted {
   after?: CallPosition | undefined;
 }
 
+/** Connector status shows the latest four outcomes, without inputs or sessions. */
+export function connectorCalls(userId: string, connectors: readonly string[]) {
+  return callsWith(userId, { connectors, callsOnly: true, limit: 4 }, {}).then(
+    (rows) => identify(userId, rows),
+  );
+}
+
+const details = {
+  machineId: activity.machineId,
+  via: activity.via,
+  input: activity.input,
+  approvalId: activity.approvalId,
+  approval: statusNow,
+  approvalCreatedAt: approvals.createdAt,
+  approvalChangedAt: approvals.changedAt,
+  delegatedActivityId: approvals.delegatedActivityId,
+  task: runs.task,
+  taskIssueId: runs.issueId,
+  session: runs.session,
+  workerRun: runs.workerRun,
+  durationMs: activity.durationMs,
+};
+
 /** The last 100 calls that are wanted. */
 export function listCalls(userId: string, wanted?: Wanted) {
-  return callsWith(userId, wanted, {}).then((rows) =>
+  return callsWith(userId, wanted, details).then((rows) =>
     identify(userId, rows.map(withSession)),
   );
 }
 
 export function scanCalls(userId: string, wanted: Wanted) {
   return callsWith(userId, wanted, {
+    ...details,
     positionAt: sql<string>`to_char(${activity.createdAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
   }).then((rows) => identify(userId, rows.map(withSession)));
@@ -167,7 +191,7 @@ function withSession<
   return { ...row, taskSessionHref: sessionHref(session, workerRun) };
 }
 
-function callsWith<Extra extends Record<string, SQL>>(
+function callsWith<Extra extends SelectedFields>(
   userId: string,
   {
     limit = 100,
@@ -189,25 +213,12 @@ function callsWith<Extra extends Record<string, SQL>>(
   return db()
     .select({
       id: activity.id,
-      machineId: activity.machineId,
       machine: machines.name,
       agentId: activity.agentId,
-      via: activity.via,
       tool: activity.tool,
-      input: activity.input,
       errorCode: activity.errorCode,
       errorMessage: activity.errorMessage,
-      approvalId: activity.approvalId,
-      approval: statusNow,
-      approvalCreatedAt: approvals.createdAt,
-      approvalChangedAt: approvals.changedAt,
-      delegatedActivityId: approvals.delegatedActivityId,
       model: runs.model,
-      task: runs.task,
-      taskIssueId: runs.issueId,
-      session: runs.session,
-      workerRun: runs.workerRun,
-      durationMs: activity.durationMs,
       createdAt: activity.createdAt,
       ...extra,
     })
