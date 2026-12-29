@@ -2,6 +2,8 @@
 
 **Check the power helper and capability daemons first in a headless hour.** Either can keep a five-minute timeout from expiring with zero workers. A visible owner tab can do the same independently. A fourth suspect is the worker disk sweep, but only when it finds qualifying worktrees. The quarter-hour clock sometimes never reaches PostgreSQL. Keep the approvals watcher at 15 minutes.
 
+For current limits and the seven-day monitor protocol, see [idle database budgets](idle-budgets.md). The inventory below records the pre-UPT-525 behavior unless marked otherwise.
+
 ## What was observed
 
 On December 29 UTC, the supplied complete 02:00–03:00 bucket (December 28, 9–10 pm EST) had 592,816,101 transfer bytes and 900 CU-seconds. The 03:00 bucket grew from 21,765,897 / 562 to 31,674,440 / 682 while reporting. Those are two readings of one incomplete bucket. At fixed 0.25 CU they represent 37.5 and 45.5 minutes accumulated, **not** final utilization. The zero-working snapshot at 03:44 still had ten asks and three owner merges. Later builds and this audit's own calls contaminate active periods.

@@ -158,6 +158,8 @@ A whole text in Markdown, such as a spec or a skill, is `Markdown` from `texts/m
 - **What gets Reads and Writes** is in `toolboxes.ts`, and what runs by itself in `jobs.ts`. `clock` looks every 15 minutes and runs what's due there, once. A folder that many use must not know who uses it, so add to these lists instead of naming one part in another.
 - **A tool that changes something shows first what it changes.** `definePlannedTool`, from `@agent-tools/internal`, takes a `plan` that only reads and returns a `description` and `apply`. `refuse`, `lines`, `count`, `describeChanges` and `ALREADY` are next to it. A connector gives it its own `connect` once, as `defineVercelChange` does.
 
+Before adding or changing a background job or poll, follow [the background work budgets](CONTRIBUTING.md#budget-background-work) and check the quiet case with synthetic data.
+
 ## Change the database
 
 Edit the table in `apps/mcp/db/schema/`, then run `bun run --cwd apps/mcp db:generate`. The old version keeps serving while a migration runs, and a rollback brings it back, so add first and remove in a later pull request.

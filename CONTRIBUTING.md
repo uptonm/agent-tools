@@ -66,6 +66,10 @@ GitHub checks types on the commit it deploys to production. Next.js also checks 
 
 The hosted production build used by the tests and Vercel fails if Turbopack warns that it traced the whole project. Follow the import trace to the file access and scope it to the files the hosted app needs. A tracing hint is safe for the Graphite user config because the hosted app only checks permission. The calling CLI looks up the user's config under `XDG_CONFIG_HOME` or `~/.config`, with `~/.graphite_user_config` as a fallback.
 
+## Budget background work
+
+For each new or changed background job or poll, record who needs it, the trigger and frequency, what happens when idle, the SQL statement and byte budgets per call and per hour, and whether its timing prevents a database from suspending. Put the limits in the PR and [idle database budgets](docs/testing/idle-budgets.md). Run a synthetic no-op budget check and a check that due work still runs on time. Include the effect on CPU, disk, network and logging for a local deployment when evaluating the change. Akira's Approvals watcher stays at 15 minutes unless Mike approves a measured change in the tradeoff between compute and triage delay.
+
 ## Measure queue throughput
 
 Run on an operator machine with an existing database connection in `DATABASE_URL`, an existing `gh` sign-in for the repo, and a current `origin/main`. The report opens a read-only database transaction scoped to the owner ID. Use the disk watcher's `sample.json` from the worker machine with `--disk` if it isn't in `~/.local/state/agent-tools-disk/` on this machine.
