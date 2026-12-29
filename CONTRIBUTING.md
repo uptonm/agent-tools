@@ -60,6 +60,10 @@ GitHub runs the full suite on the pull request's merge checkout and again on `ma
 4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
+On Vercel, `bun ci` uses the pinned Bun and locked dependencies. Its root postinstall generates the connector catalogs and API tools before the build command starts. The hosted build reuses those files. The local `bun run build:mcp` regenerates them for the current working tree.
+
+GitHub checks types on the commit it deploys to production. Next.js also checks types during the build, so Vercel redeploys from the dashboard are covered. The build embeds the Home Connection code ID. The Clerk, notification key and connector app checks use the deployment's own settings and credentials. After a successful Next.js build, the Vercel build command runs the database migrator once against the deployment database.
+
 The hosted production build used by the tests and Vercel fails if Turbopack warns that it traced the whole project. Follow the import trace to the file access and scope it to the files the hosted app needs. A tracing hint is safe for the Graphite user config because the hosted app only checks permission. The calling CLI looks up the user's config under `XDG_CONFIG_HOME` or `~/.config`, with `~/.graphite_user_config` as a fallback.
 
 ## Measure queue throughput
