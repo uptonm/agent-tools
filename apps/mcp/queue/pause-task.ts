@@ -20,7 +20,7 @@ export async function pauseTask(
     )
   ).filter((i) => i.identifier === task);
   const issue = matches[0];
-  const yes = issue && (await approvals(userId)).get(issue.id);
+  const yes = issue && (await approvals(userId, [issue.id])).get(issue.id);
   if (
     matches.length !== 1 ||
     !issue ||

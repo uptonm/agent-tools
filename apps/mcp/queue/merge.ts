@@ -88,7 +88,8 @@ export async function checkWorkerPull(
 
   const addedBy =
     run.addedBy ??
-    (await approvals(run.userId)).get(run.issueId)?.addedByRunId ??
+    (await approvals(run.userId, [run.issueId])).get(run.issueId)
+      ?.addedByRunId ??
     (await workerTasks(run.userId, [run.issueId])).get(run.issueId) ??
     null;
   const paths = addedBy

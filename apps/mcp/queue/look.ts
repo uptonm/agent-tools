@@ -29,10 +29,12 @@ import {
   confirmDispatch,
   deferUnsentStart,
   dispatchRun,
+  dispatchRuns,
   doneByPlan,
   endedRuns,
   endRun,
   findRun,
+  finishedSince,
   finishHandoff,
   isSending,
   leavePlan,
@@ -781,7 +783,7 @@ async function letGo(
   projects: readonly Picked[],
   now: {
     readonly issues: readonly PlanIssue[];
-    readonly open: readonly Run[];
+    readonly open: readonly Pick<Run, "plan">[];
     readonly paused: ReadonlySet<string>;
   },
   since: Date,
@@ -812,8 +814,7 @@ async function fill(userId: string, now: Date): Promise<void> {
   const isOff = await reposOff(userId);
   const projects = settings.projects.filter(({ repo }) => !isOff(repo));
   const day = new Date(now.getTime() - 24 * HOUR_MS);
-  const runs = await listRuns(userId, day);
-  const open = runs.filter(({ endedAt }) => endedAt === null);
+  const open = await dispatchRuns(userId);
   const repoByPlan = new Map(projects.map(({ id, repo }) => [id, repo]));
   const blockedJobs = new Set(
     open.filter(waitsForDestination).flatMap(({ plan, model, primaryOnly }) => {
@@ -926,7 +927,11 @@ async function fill(userId: string, now: Date): Promise<void> {
     Object.values(modelPools(settings)).every((pool) => pool.length === 0);
   // They know why nothing starts where they switched all of the repos off.
   const isAllOff = projects.length === 0 && settings.projects.length > 0;
-  const tells = isLow && !toldLowAt && runs.length > 0 && !isAllOff;
+  const tells =
+    isLow &&
+    !toldLowAt &&
+    !isAllOff &&
+    (open.length > 0 || (await finishedSince(userId, day)));
   const change = {
     ...(rests !== (restsSince !== null) && { restsSince: rests ? now : null }),
     ...(toldLowAt && !isLow && { toldLowAt: null }),
@@ -1122,7 +1127,7 @@ async function ownersDue(): Promise<string[]> {
 async function stayForSettling(userId: string, until: number): Promise<void> {
   const pending = async () => {
     const isOff = await reposOff(userId);
-    return (await listRuns(userId, new Date())).filter(
+    return (await listRuns(userId, new Date(), true)).filter(
       ({ state, pullRequest, checkpointedAt, resumedAt }) =>
         (state === "merged" && !isOff(repoOf(pullRequest) ?? "")) ||
         (state === "works" && checkpointedAt !== null && resumedAt === null),

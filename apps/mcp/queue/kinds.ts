@@ -627,7 +627,7 @@ export const runAsks: DecisionKind<RunWords> = {
 
 /** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
 async function failedOf({ userId, about }: Pick<Asked, "userId" | "about">) {
-  const yes = (await approvals(userId)).get(about);
+  const yes = (await approvals(userId, [about])).get(about);
   if (!yes) return undefined;
   const tries = (await endedRuns(userId, about))
     .filter(
