@@ -246,18 +246,26 @@ async function watchAccess(userId: string, agentId?: string) {
       "not_allowed",
       "Watching versions requires an agent with approvals_get_approval on Allow.",
     );
+  const answer = await findShownTool(DELEGATED_ANSWER_TOOL);
   return {
     agentId: caller.agentId,
-    preview: await maySeeApprovalPreview(userId, agentId),
+    preview:
+      !!answer && mayCall(caller, answer.toolbox, answer.tool) !== "refuse",
   };
 }
 
-interface Row {
-  readonly place: Place;
-  readonly decision?: LookedUp | Unreadable;
-  readonly request?: Request;
-  readonly item: () => Item | Promise<Item>;
+interface WatchItem {
+  readonly id: string;
+  readonly kind: string;
+  readonly version: string;
+  readonly changed: boolean;
+  readonly summary?: never;
 }
+
+type Row = {
+  readonly place: Place;
+  readonly item: () => Item | Promise<Item>;
+} & ({ decision: LookedUp | Unreadable } | { request: Request });
 
 /**
  * All that waits for the owner, in the order of their page, and then the specs
@@ -371,72 +379,59 @@ export async function listPending(
   );
   const reviewed = new Set(known?.split(","));
   const pending = await Promise.all(
-    page.map(
-      async (
-        row,
-      ): Promise<
-        | Item
-        | {
-            id: string;
-            kind: string;
-            version: string;
-            changed: boolean;
-            summary?: never;
-          }
-      > => {
-        const item =
-          "spec" in row
-            ? specItem(row.spec, texts.get(row.spec))
-            : await row.item();
-        if (!watcher) return item;
-        const { waitingFor: _, ...stable } = item;
-        let evidence: unknown;
-        let volatile = false;
-        if ("spec" in row) {
-          const { blob, approvedBlob, changedIn } = row.spec;
-          evidence = [blob, approvedBlob, changedIn, texts.get(row.spec)];
-        } else if (row.decision) {
-          const decision = row.decision;
-          volatile = !!decision.isUnreadable;
-          evidence = decision.isUnreadable
-            ? null
-            : [
-                decision.seen,
-                decisionInFull(decision),
-                delegatedChoices(decision),
-              ];
-        } else if (row.request) {
-          const request = row.request;
-          const found = await findShownTool(request.tool);
-          // External previews and nested owner-only answers have no durable
-          // revision. Never run those side reads just to build the list.
-          volatile =
-            !found ||
-            (watcher.preview &&
-              (found.tool.hasPreview ||
-                isForOwnerFirst(found) ||
-                ("runsOn" in found.toolbox &&
-                  found.toolbox.runsOn === "home-box")));
-          evidence = [
-            request.revision,
-            request.question,
-            found && exactCall(request, found.tool),
-          ];
-        }
-        const version = digestOf(
-          "approval-watch",
-          userId,
-          watcher.agentId,
-          JSON.stringify([watcher.preview, stable, evidence]),
-        );
-        return {
-          id: item.id,
-          kind: item.kind,
-          version,
-          changed: volatile || !reviewed.has(version),
-        };
-      },
-    ),
+    page.map(async (row): Promise<Item | WatchItem> => {
+      const item =
+        "spec" in row
+          ? specItem(row.spec, texts.get(row.spec))
+          : await row.item();
+      if (!watcher) return item;
+      const { waitingFor: _, ...stable } = item;
+      let evidence: unknown;
+      let volatile = false;
+      if ("spec" in row) {
+        const { blob, approvedBlob, changedIn } = row.spec;
+        evidence = [blob, approvedBlob, changedIn, texts.get(row.spec)];
+      } else if ("decision" in row) {
+        const decision = row.decision;
+        volatile = !!decision.isUnreadable;
+        evidence = decision.isUnreadable
+          ? null
+          : [
+              decision.seen,
+              decisionInFull(decision),
+              delegatedChoices(decision),
+            ];
+      } else {
+        const request = row.request;
+        const found = await findShownTool(request.tool);
+        // External previews and nested owner-only answers have no durable
+        // revision. Never run those side reads just to build the list.
+        volatile =
+          !found ||
+          (watcher.preview &&
+            (found.tool.hasPreview ||
+              isForOwnerFirst(found) ||
+              ("runsOn" in found.toolbox &&
+                found.toolbox.runsOn === "home-box")));
+        evidence = [
+          request.revision,
+          request.question,
+          found && exactCall(request, found.tool),
+        ];
+      }
+      const version = digestOf(
+        "approval-watch",
+        userId,
+        watcher.agentId,
+        JSON.stringify([watcher.preview, stable, evidence]),
+      );
+      return {
+        id: item.id,
+        kind: item.kind,
+        version,
+        changed: volatile || !reviewed.has(version),
+      };
+    }),
   );
   return {
     ...{ pending, total: all.length, hasMore },

@@ -79,6 +79,17 @@ test("live checks, queue reads and repeated agent pictures have bounded database
     expect(
       await measure("quiet queue", 100, () => queueJob.due(now)),
     ).toBeNull();
+    await app.database.query(`insert into machine_drains(user_id,environment,name,started_at)
+      values ('synthetic','test','test',now())`);
+    expect(await queueJob.due(now)).toEqual(now);
+    for (const state of ["running", "unresolved", "waiting", "checkpoint"]) {
+      await app.database.query("update machine_drains set report=$1", [
+        { threads: [{ state }], unavailable: false },
+      ]);
+      expect(await queueJob.due(now)).toEqual(
+        ["running", "unresolved"].includes(state) ? now : null,
+      );
+    }
     await app.database.query(
       "update runs set state='works', ended_at=null where attempt=1 and issue_id in ('1','2','3','4')",
     );

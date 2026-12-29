@@ -2085,3 +2085,45 @@ test("a watcher lists once, opens only changes and cannot use a list grant to tr
     error: { code: "not_allowed" },
   });
 });
+
+test("sixteen unchanged requests share authorization reads within one watcher call", async () => {
+  for (let i = 0; i < 10; i++) await comment(String(i) + "x".repeat(999));
+  muse = await addAgent(database, "Second");
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...columnsOf("linear", "allow", "ask"),
+  );
+  for (let i = 0; i < 6; i++) await comment(String(i) + "y".repeat(999));
+  const first = await list({ known: "" });
+  expect(first.pending).toHaveLength(16);
+  const known = first.pending.map((row) => row.version).join(",");
+  const { db } = await import("../apps/mcp/db/client");
+  const pool = db().$client;
+  let acquisitions = 0;
+  const count = () => {
+    acquisitions++;
+  };
+  pool.on("acquire", count);
+  try {
+    const quiet = await list({ known });
+    expect(quiet.pending).toHaveLength(16);
+    expect(quiet.pending.every((row) => row.changed === false)).toBe(true);
+    expect(JSON.stringify(quiet).length).toBeLessThan(3000);
+    expect(acquisitions).toBeGreaterThan(0);
+    expect(acquisitions).toBeLessThan(50);
+    console.log(
+      "Quiet watcher pool acquisitions and JSON bytes",
+      acquisitions,
+      Buffer.byteLength(JSON.stringify(quiet)),
+    );
+  } finally {
+    pool.off("acquire", count);
+  }
+  await app.changePermissions(
+    OWNER,
+    muse,
+    ...columnsOf("linear", "off", "off"),
+  );
+  expect((await list({ known })).pending).toHaveLength(10);
+});

@@ -58,7 +58,7 @@ export async function findAllowed(
   if (request.tool === REQUEST_ACCESS) {
     const input = confirmedAccess.safeParse(request.input);
     if (!input.success) return;
-    const target = await findTool(userId, input.data.tool);
+    const target = await look.findTool(userId, input.data.tool);
     const plan =
       target && requestedChange(caller.permissions, target, input.data);
     return plan && plan.version === connection
