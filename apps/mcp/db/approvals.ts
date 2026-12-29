@@ -388,7 +388,9 @@ const withAgent = () =>
       isLongResult,
       revision: sql<string>`${approvals.changedAt}::text`,
       agentName: displayName,
-      agentPicture: agentProfiles.picture,
+      // Send each picture once per result, even for a day of calls.
+      agentPicture: sql<string | null>`case when row_number() over
+        (partition by ${approvals.agentId}) = 1 then ${agentProfiles.picture} end`,
       agentReturnsTo: agents.returnsTo,
       logged: { id: activity.id, errorMessage: activity.errorMessage },
     })
@@ -405,6 +407,16 @@ const withAgent = () =>
     );
 
 type RowWithAgent = Awaited<ReturnType<typeof withAgent>>[number];
+
+function restorePictures(rows: RowWithAgent[]) {
+  const pictures = new Map(
+    rows.flatMap(({ row, agentPicture }) =>
+      agentPicture === null ? [] : [[row.agentId, agentPicture] as const],
+    ),
+  );
+  for (const item of rows)
+    item.agentPicture = pictures.get(item.row.agentId) ?? null;
+}
 
 const openResult = (row: Row): ToolResult | undefined =>
   row.encryptedResult === null
@@ -614,6 +626,7 @@ export async function listRequests(
       ),
     )
     .orderBy(desc(approvals.createdAt));
+  restorePictures(rows);
   return rows.map(openRequest);
 }
 
@@ -657,6 +670,7 @@ export async function listEnded(userId: string): Promise<SavedRequest[]> {
       ),
     )
     .orderBy(desc(endedAt));
+  restorePictures(rows);
   return rows.map((row) => {
     const request = openRequest(row);
     return request.status === "waiting"

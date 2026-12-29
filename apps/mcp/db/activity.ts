@@ -16,7 +16,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { TASK_EDITS } from "../queue/tool-names";
-import { displayName, profileJoin } from "./agent-profiles";
+import { agentIdentities, displayName, profileJoin } from "./agent-profiles";
 import { statusNow } from "./approvals";
 import { db } from "./client";
 import { activity, type Via } from "./schema/activity";
@@ -146,14 +146,16 @@ export interface Wanted {
 
 /** The last 100 calls that are wanted. */
 export function listCalls(userId: string, wanted?: Wanted) {
-  return callsWith(userId, wanted, {}).then((rows) => rows.map(withSession));
+  return callsWith(userId, wanted, {}).then((rows) =>
+    identify(userId, rows.map(withSession)),
+  );
 }
 
 export function scanCalls(userId: string, wanted: Wanted) {
   return callsWith(userId, wanted, {
     positionAt: sql<string>`to_char(${activity.createdAt} at time zone 'UTC',
       'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-  }).then((rows) => rows.map(withSession));
+  }).then((rows) => identify(userId, rows.map(withSession)));
 }
 
 function withSession<
@@ -190,9 +192,6 @@ function callsWith<Extra extends Record<string, SQL>>(
       machineId: activity.machineId,
       machine: machines.name,
       agentId: activity.agentId,
-      agent: sql<string | null>`${displayName}`,
-      agentPicture: agentProfiles.picture,
-      agentReturnsTo: agents.returnsTo,
       via: activity.via,
       tool: activity.tool,
       input: activity.input,
@@ -214,8 +213,6 @@ function callsWith<Extra extends Record<string, SQL>>(
     })
     .from(activity)
     .leftJoin(machines, eq(machines.id, activity.machineId))
-    .leftJoin(agents, eq(agents.id, activity.agentId))
-    .leftJoin(agentProfiles, profileJoin)
     .leftJoin(
       approvals,
       and(eq(approvals.id, activity.approvalId), eq(approvals.userId, userId)),
@@ -263,6 +260,26 @@ function callsWith<Extra extends Record<string, SQL>>(
     )
     .orderBy(desc(activity.createdAt), desc(activity.id))
     .limit(limit);
+}
+
+async function identify<Row extends { agentId: string | null }>(
+  userId: string,
+  rows: Row[],
+) {
+  // A page can have a hundred calls by one agent. Read its profile once.
+  const identities = await agentIdentities(
+    userId,
+    rows.map((row) => row.agentId),
+  );
+  return rows.map((row) => {
+    const identity = row.agentId && identities.get(row.agentId);
+    return {
+      ...row,
+      agent: identity ? identity.name : null,
+      agentPicture: identity ? (identity.picture ?? null) : null,
+      agentReturnsTo: identity ? identity.returnsTo : null,
+    };
+  });
 }
 
 /** The changes that agents began and that have no end yet. One that can't be running any more is left out. */
