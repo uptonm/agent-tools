@@ -63,7 +63,10 @@ case "$1" in
       git log --first-parent --format=%s "$range" |
         grep -Eio '#[0-9]+|UPT-[0-9]+' | sort -u || true
     } >> "$GITHUB_STEP_SUMMARY"
-    wait_for_ci "${checked:-$base}"
+    if [[ -z $checked ]]; then
+      checked=$(git rev-list --first-parent -1 "$base" -- . ':(exclude)docs/specs/**')
+    fi
+    wait_for_ci "$checked"
     echo "base=$base" >> "$GITHUB_OUTPUT"
     ;;
   deploy)

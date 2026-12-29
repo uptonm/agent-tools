@@ -145,7 +145,7 @@ async function fixture() {
       git switch main
       git merge --no-ff topic -m "Merge pull request #3"
     fi
-    echo "$GITHUB_SHA" > live`,
+    if [[ -z "\${NO_PROMOTION:-}" ]]; then echo "$GITHUB_SHA" > live; fi`,
   );
   const execute = (mode: string, extra: Record<string, string> = {}) =>
     run(["bash", join(import.meta.dir, "../.github/train.sh"), mode], {
@@ -219,4 +219,25 @@ test("a later merge stays pending until its own train", async () => {
   expect(f.execute("deploy", { BASE, MERGE: "yes" }).exitCode).toBe(0);
   expect(await f.plan()).toBe(first);
   expect((await f.live.text()).trim()).toBe(first);
+});
+
+test("only specs can wait alone, a test change carries them, and a build without promotion cannot release", async () => {
+  const f = await fixture();
+  await f.commit(2, "docs/specs/example.md");
+  expect(await f.plan()).toBe("");
+  await f.commit(3, "tests/example.ts");
+  expect(await f.plan()).toBe(f.base);
+  expect(
+    f.execute("deploy", { BASE: f.base, NO_PROMOTION: "yes" }).exitCode,
+  ).not.toBe(0);
+  expect(await f.plan()).toBe(f.base);
+  expect(await f.summary.text()).toContain("#2");
+});
+
+test("a missing production commit cannot become a bootstrap or an implicit rollback", async () => {
+  const f = await fixture();
+  await f.commit(2);
+  await Bun.write(f.live, "a".repeat(40));
+  expect(f.execute("plan").exitCode).not.toBe(0);
+  expect(await f.builds.exists()).toBe(false);
 });
