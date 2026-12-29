@@ -24,7 +24,8 @@ const runSchema = z.object({
   run_attempt: z.number().int().positive(),
   head_sha: sha,
   head_branch: z.string().nullable(),
-  event: z.enum(["pull_request", "push"]),
+  event: z.string(),
+  path: z.string().optional(),
   created_at: instant,
   run_started_at: instant.nullable(),
   updated_at: instant,
@@ -108,10 +109,10 @@ export async function githubEvidence(
     ),
   ]);
   const baseRuns = `${host}/actions/workflows/ci.yml/runs`;
-  async function workflows(filter: string) {
+  async function workflows(filter: string, url = baseRuns) {
     const created = encodeURIComponent(`>=${lower}`);
     const perPage = (key: string) =>
-      `${baseRuns}?${filter}&created=${created}&per_page=100&page=${key}`;
+      `${url}?${filter}&created=${created}&per_page=100&page=${key}`;
     const schema = z.object({
       total_count: z.number(),
       workflow_runs: z.array(runSchema),
@@ -132,6 +133,38 @@ export async function githubEvidence(
     workflows("event=pull_request"),
     workflows(`event=push&branch=${encodeURIComponent(base)}`),
   ]);
+  // A successful deploy job is evidence even if CLI publication later fails.
+  // Read by event so collection also works before the first train exists.
+  const history = [...mainHistory];
+  const trains = new Map<string, number>();
+  for (const event of ["schedule", "workflow_dispatch"]) {
+    const runs = await workflows(
+      `event=${event}&branch=${encodeURIComponent(base)}`,
+      `${host}/actions/runs`,
+    );
+    for (const run of runs) {
+      if (
+        run.path !== ".github/workflows/train.yml" ||
+        run.head_branch !== base
+      )
+        continue;
+      const { jobs } = z
+        .object({ jobs: z.array(jobSchema) })
+        .parse(
+          await get(
+            `${host}/actions/runs/${run.id}/attempts/1/jobs?per_page=100`,
+          ),
+        );
+      const time = jobs.find(
+        (job) => job.name === "deploy" && job.conclusion === "success",
+      )?.completed_at;
+      if (!time) continue;
+      const index = history.indexOf(run.head_sha);
+      for (const sha of index < 0 ? [run.head_sha] : history.slice(index)) {
+        trains.set(sha, Math.min(time, trains.get(sha) ?? Infinity));
+      }
+    }
+  }
   const creations = new Map<string, number[]>();
   for (const event of repoEvents) {
     const { before, ref } = event.payload;
@@ -154,7 +187,8 @@ export async function githubEvidence(
     const mergeSha =
       pr.merged_at !== null ? (pr.merge_commit_sha ?? undefined) : undefined;
     const ci: Attempt[] = [];
-    const deploys: number[] = [];
+    const train = mergeSha && trains.get(mergeSha);
+    const deploys: number[] = train ? [train] : [];
     const workflows = [
       ...prRuns.filter(
         (run) =>

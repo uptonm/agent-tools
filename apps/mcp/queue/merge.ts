@@ -2,6 +2,7 @@ import {
   changedPaths,
   checksOf,
   hasWorkflows,
+  includesMerge,
   readPull,
   revertPull,
   runFailedAgain,
@@ -21,6 +22,7 @@ import {
   workerTasks,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
+import { appSetting } from "../server/settings";
 import { hubOf, repoOf, reposOff } from "./github";
 import {
   CLEAR_NO,
@@ -267,10 +269,11 @@ const STEPS_BACK = 5;
 async function checksBefore(
   { client, repo }: Awaited<ReturnType<typeof hubOf>>,
   parent: string | undefined,
+  train?: string,
 ) {
   let commit = parent;
   for (let step = 0; step < STEPS_BACK && commit; step++) {
-    const before = await checksOf(client, repo, commit);
+    const before = await checksOf(client, repo, commit, train);
     if (before.verdict !== "none") return before.verdict;
     commit = before.parent;
   }
@@ -292,19 +295,30 @@ export async function lookAtMain(run: Run, now: Date): Promise<void> {
   if (run.stops) return stopPlan(run, run.stops, now);
   const hub = await hubOf(userId, url);
   const { client, repo, number } = hub;
-  const { verdict, parent } = await checksOf(client, repo, commit);
+  // A delayed or failed train must never trigger an automatic code revert.
+  const train =
+    repoOf(url) === "github.com/uptonm/agent-tools"
+      ? "Production train"
+      : undefined;
+  const { verdict, parent } = await checksOf(client, repo, commit, train);
   const since = now.getTime() - (run.heardAt ?? now).getTime();
   // With none after half an hour, the main branch has none for this change.
   if (verdict === "running" || (verdict === "none" && since < NO_CHECKS_MS)) {
     return;
   }
-  if (verdict !== "failed") return end(run, "done", now);
-  const before = await checksBefore(hub, parent);
+  if (verdict !== "failed") {
+    if (train) {
+      const live = appSetting("TRAIN_SHA");
+      if (!live || !(await includesMerge(client, repo, commit, live))) return;
+    }
+    return end(run, "done", now);
+  }
+  const before = await checksBefore(hub, parent, train);
   if (before === "running") return;
   if (before !== "passed") return stopPlan(run, "red before", now);
   if (await readPause(userId)) return;
   const changing = await hubOf(userId, url, true);
-  const again = await runFailedAgain(changing.client, repo, commit);
+  const again = await runFailedAgain(changing.client, repo, commit, train);
   if (again === "again") return;
   if (again === "none") return stopPlan(run, "not run again", now);
   const pull = await readPull(client, { repo, number });

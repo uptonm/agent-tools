@@ -27,8 +27,7 @@ and [migration entry point](../apps/mcp/db/migrate.ts) for the configuration
 the app reads. Use the pooled database URL for app traffic and the direct URL
 for migrations.
 
-The [CI workflow](../.github/workflows/ci.yml) shows how GitHub authenticates to
-Vercel via OIDC, runs the checks and triggers deployment. Once the app is
+After [CI](../.github/workflows/ci.yml), the [production train](../.github/workflows/train.yml) authenticates to Vercel via OIDC and [deploys the batch](deployments.md). Once the app is
 deployed, [register the server's apps](#register-the-servers-apps) for the
 connectors you intend to use.
 

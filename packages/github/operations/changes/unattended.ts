@@ -101,7 +101,12 @@ const commitSchema = z.object({
 const attemptSchema = runSchema.extend({ run_attempt: z.int().default(1) });
 
 /** The workflow runs of one commit, and whether all of them are over. With more than were read, nobody knows. */
-async function runsOf(client: GithubClient, repo: Repo, commit: string) {
+async function runsOf(
+  client: GithubClient,
+  repo: Repo,
+  commit: string,
+  ignoreWorkflow?: string,
+) {
   const { workflow_runs: runs, total_count: all } = await client.get({
     path: `${pathOf(repo)}/actions/runs?head_sha=${pathPart(commit)}&per_page=100`,
     what: `repo ${nameOf(repo)}`,
@@ -110,9 +115,13 @@ async function runsOf(client: GithubClient, repo: Repo, commit: string) {
       workflow_runs: z.array(attemptSchema),
     }),
   });
+  const relevant = runs.filter(
+    (run) => !ignoreWorkflow || run.name !== ignoreWorkflow,
+  );
   const areOver =
-    all <= runs.length && runs.every(({ status }) => status === "completed");
-  return { runs, areOver };
+    all <= runs.length &&
+    relevant.every(({ status }) => status === "completed");
+  return { runs: relevant, areOver };
 }
 
 /**
@@ -132,8 +141,9 @@ export async function checksOf(
   client: GithubClient,
   repo: Repo,
   commit: string,
+  ignoreWorkflow?: string,
 ): Promise<{ verdict: Checks; parent: string | undefined }> {
-  const { runs, areOver } = await runsOf(client, repo, commit);
+  const { runs, areOver } = await runsOf(client, repo, commit, ignoreWorkflow);
   const checks: z.output<typeof checkSchema>[] = [];
   let parent: string | undefined;
   let after: string | null = null;
@@ -151,7 +161,11 @@ export async function checksOf(
     after = contexts?.pageInfo.hasNextPage ? contexts.pageInfo.endCursor : null;
     if (!after) break;
   }
-  const { pass, fail, cancelled, pending } = summarizeChecks(checks);
+  const { pass, fail, cancelled, pending } = summarizeChecks(
+    checks.filter(
+      (check) => !ignoreWorkflow || check.workflow !== ignoreWorkflow,
+    ),
+  );
   // With more checks than were read, nobody knows.
   if (pending > 0 || after !== null || !areOver) {
     return { verdict: "running", parent };
@@ -255,8 +269,9 @@ export async function runFailedAgain(
   client: GithubClient,
   repo: Repo,
   commit: string,
+  ignoreWorkflow?: string,
 ): Promise<"again" | "twice" | "none"> {
-  const { runs, areOver } = await runsOf(client, repo, commit);
+  const { runs, areOver } = await runsOf(client, repo, commit, ignoreWorkflow);
   if (!areOver) return "again";
   const failed = runs.filter(
     ({ conclusion }) => !PASSED.includes(conclusion ?? ""),
@@ -317,4 +332,20 @@ export async function revertPull(
   if (!made) throw refuse(`GitHub couldn't make a revert of ${what}.`);
   const revert = { repo, number: made.number };
   await mergeCommit(client, revert, made.headRefOid, title);
+}
+
+/** Whether the live commit is the merge itself or contains it. */
+export async function includesMerge(
+  client: GithubClient,
+  repo: Repo,
+  merge: string,
+  live: string,
+) {
+  if (merge === live) return true;
+  const { status } = await client.get({
+    path: `${pathOf(repo)}/compare/${pathPart(merge)}...${pathPart(live)}?per_page=1`,
+    what: "production commit",
+    response: z.object({ status: z.string() }),
+  });
+  return status === "ahead";
 }

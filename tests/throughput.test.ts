@@ -261,6 +261,21 @@ test("join the GitHub responses by PR and exact merge SHA, retaining failed atte
         ];
       if (url.includes("runs?event=pull_request"))
         return { total_count: 1, workflow_runs: [workflow] };
+      if (url.includes("runs?event=schedule"))
+        return {
+          total_count: 1,
+          workflow_runs: [
+            {
+              ...landed,
+              id: 5,
+              event: "schedule",
+              path: ".github/workflows/train.yml",
+              head_sha: head,
+            },
+          ],
+        };
+      if (url.includes("runs?event=workflow_dispatch"))
+        return { total_count: 0, workflow_runs: [] };
       if (url.includes("runs?event=push"))
         return {
           total_count: 2,
@@ -294,6 +309,12 @@ test("join the GitHub responses by PR and exact merge SHA, retaining failed atte
       if (url.startsWith("actions/runs/2/attempts/1/jobs?"))
         return {
           jobs: [
+            { name: "check", conclusion: "success", completed_at: iso(61) },
+          ],
+        };
+      if (url.startsWith("actions/runs/5/attempts/1/jobs?"))
+        return {
+          jobs: [
             { name: "deploy", conclusion: "success", completed_at: iso(61) },
           ],
         };
@@ -303,7 +324,7 @@ test("join the GitHub responses by PR and exact merge SHA, retaining failed atte
     "main",
     at(-1440),
     at(120),
-    new Set([main]),
+    new Set([head, merge, main]),
     () => true,
   );
   expect(requested.some((url) => url.startsWith("actions/runs/4/"))).toBe(
