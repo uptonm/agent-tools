@@ -4,7 +4,7 @@
 
 An open Connectors tab alone can reproduce the **order of magnitude** of the reported burn. Its 20-second status refresh used the Activity query for 100 calls to display four. With one 8 KB portrait repeated in that result, 180 × 822,892 bytes is 148.1 MB/hour. The new query returned 9,048 bytes, or 1.63 MB/hour. The next largest reproducible cost was loading a week of worker prompts and reports for the Tasks list. A minute between changes would cost 98.1 MB/hour in the fixture. Neither calculation establishes which pages were open or how many calls ran in production.
 
-PR #213 was merged before this audit. It stopped the Approvals cleanup loop in the browser fixture. It did not remove the above costs. Even with that guard, an identical queue pressure sample updated the settings row, giving Tasks a *different* version. We now retain the pressure sample without replacing unchanged settings.
+PR #213 was merged before this audit. It stopped the Approvals cleanup loop in the browser fixture. It did not remove the above costs. Even with that guard, an identical queue pressure sample updated the settings row, giving Tasks a _different_ version. We now retain the pressure sample without replacing unchanged settings.
 
 ## Reproduce
 
@@ -16,20 +16,20 @@ The fixture has 100 runs from the last day including four open, 12,000 bytes of 
 
 Decimal MB/hour = calls/hour × database bytes/call ÷ 1,000,000. These are component costs, not whole route totals. Do not sum alternative pages or overlapping rows. Idle means one open, settled tab after first paint, with no writes. The active example adds 60 separate changes or manual reloads per hour where applicable. For source-driven pages 240 is an upper scenario if checks and writes do not coalesce. Real timings depend on provider latency, drafts and scrolling.
 
-| Path in apps/mcp | Calls/h idle, active | Bytes/call before → after | Idle MB/h before → after | Active MB/h before → after |
-| --- | ---: | ---: | ---: | ---: |
-| Connectors recent activity, db/activity.ts connectorCalls | 180, 240 | 822,892 → 9,048 | 148.12 → 1.63 | 197.49 → 2.17 |
-| Connectors roster, connectors/usage.ts connectorAgents | 180, 240 | 174,074 → 9,101 | 31.33 → 1.64 | 41.78 → 2.18 |
-| One hosted lookup per provider refresh, home-box/request.ts openHomeBox | 180, 240 | 67,177 → 786 | 12.09 → 0.14 | 16.12 → 0.19 |
-| Tasks plan history, queue/overview.ts planLines | 0, 60 | 1,635,466 → 13,015 | 0 | 98.13 → 0.78 |
-| Activity window, db/activity.ts listCalls | 0, 60 | 822,892 → 29,117 | 0 | 49.37 → 1.75 |
-| Approvals day of ended requests, db/approvals.ts listEnded | 0, 60 | 830,522 → 38,819 | 0 | 49.83 → 2.33 |
-| Specs one changed file, repo-texts/look.ts readRepo and db/repo-texts.ts saveFolder | 0, 60 | ≥803,823 → 2,119 + 16,886 | 0 | ≥48.23 → 1.14 |
-| Task detail or tasks_get_task, db/queue.ts approvals, one issue | 0, 60 | 19,848 → 548 | 0 | 1.19 → 0.033 |
-| Shared check except Specs and Notifications | 3,600, 3,600 | 313 unchanged | 1.13 | 1.13 |
-| Specs and Notifications check, two digests | 3,600, 3,600 | 419 unchanged | 1.51 | 1.51 |
-| Notification log, db/notifications.ts listNotifications | 0, 60 | 22,374 unchanged | 0 | 1.34 |
-| Agent's sent messages, db/messages.ts listSent | 0, 60 | 46,302 unchanged | 0 | 2.78 |
+| Path in apps/mcp                                                                    | Calls/h idle, active | Bytes/call before → after | Idle MB/h before → after | Active MB/h before → after |
+| ----------------------------------------------------------------------------------- | -------------------: | ------------------------: | -----------------------: | -------------------------: |
+| Connectors recent activity, db/activity.ts connectorCalls                           |             180, 240 |           822,892 → 9,048 |            148.12 → 1.63 |              197.49 → 2.17 |
+| Connectors roster, connectors/usage.ts connectorAgents                              |             180, 240 |           174,074 → 9,101 |             31.33 → 1.64 |               41.78 → 2.18 |
+| One hosted lookup per provider refresh, home-box/request.ts openHomeBox             |             180, 240 |              67,177 → 786 |             12.09 → 0.14 |               16.12 → 0.19 |
+| Tasks plan history, queue/overview.ts planLines                                     |                0, 60 |        1,635,466 → 13,015 |                        0 |               98.13 → 0.78 |
+| Activity window, db/activity.ts listCalls                                           |                0, 60 |          822,892 → 29,117 |                        0 |               49.37 → 1.75 |
+| Approvals day of ended requests, db/approvals.ts listEnded                          |                0, 60 |          830,522 → 38,819 |                        0 |               49.83 → 2.33 |
+| Specs one changed file, repo-texts/look.ts readRepo and db/repo-texts.ts saveFolder |                0, 60 | ≥803,823 → 2,119 + 16,886 |                        0 |              ≥48.23 → 1.14 |
+| Task detail or tasks_get_task, db/queue.ts approvals, one issue                     |                0, 60 |              19,848 → 548 |                        0 |               1.19 → 0.033 |
+| Shared check except Specs and Notifications                                         |         3,600, 3,600 |             313 unchanged |                     1.13 |                       1.13 |
+| Specs and Notifications check, two digests                                          |         3,600, 3,600 |             419 unchanged |                     1.51 |                       1.51 |
+| Notification log, db/notifications.ts listNotifications                             |                0, 60 |          22,374 unchanged |                        0 |                       1.34 |
+| Agent's sent messages, db/messages.ts listSent                                      |                0, 60 |          46,302 unchanged |                        0 |                       2.78 |
 
 One settled Connectors tab therefore projects **4.40 MB/hour** for its poll, roster and recent calls together, plus provider-specific reads. Each local lookup adds around 0.14 MB/hour at 180/h. Each independently visible tab has its own session-bound poller. Hidden tabs contribute **zero steady-state polls** after an in-flight request winds down. There is no shared cross-user or cross-tab data cache.
 
@@ -45,13 +45,13 @@ One settled Connectors tab therefore projects **4.40 MB/hour** for its poll, ros
 
 ## Without a visible page
 
-| Caller | Idle / busy example per hour | Bytes/call before → after | MB/h idle / busy before → after |
-| --- | ---: | ---: | ---: |
-| Queue fill, queue/look.ts fill | 0 / 60 | 1,635,466 → 546 | 0 / 98.13 → 0.033 |
-| Settling check with no matching run, stayForSettling | 0 / 60 | ~67,000 → 1,592 | 0 / 4.02 → 0.096 |
-| Agent authorization lookup, db/agents.ts findAgent with no saved grants | 0 / 600 | 981 unchanged | 0 / 0.59 |
-| Watcher list, empty / ten pending | 4 / 4 | 7,666 / 79,424 | 0.031 / 0.318 |
-| Watcher details, none / ten per pass | 0 / 40 | 17,385 | 0 / 0.695 |
+| Caller                                                                  | Idle / busy example per hour | Bytes/call before → after | MB/h idle / busy before → after |
+| ----------------------------------------------------------------------- | ---------------------------: | ------------------------: | ------------------------------: |
+| Queue fill, queue/look.ts fill                                          |                       0 / 60 |           1,635,466 → 546 |               0 / 98.13 → 0.033 |
+| Settling check with no matching run, stayForSettling                    |                       0 / 60 |           ~67,000 → 1,592 |                0 / 4.02 → 0.096 |
+| Agent authorization lookup, db/agents.ts findAgent with no saved grants |                      0 / 600 |             981 unchanged |                        0 / 0.59 |
+| Watcher list, empty / ten pending                                       |                        4 / 4 |            7,666 / 79,424 |                   0.031 / 0.318 |
+| Watcher details, none / ten per pass                                    |                       0 / 40 |                    17,385 |                       0 / 0.695 |
 
 The clock wakes every 15 minutes, with a daily fallback and extra queue looks on reports and answers. At four fills/h the projected history component drops from 6.54 MB to 0.0022 MB. The normal worker pass still reads active runs to act on them. Four synthetic open runs account for roughly 4 × 16 KB plus metadata per pass. Settling filters to merged runs and outstanding checkpoints before reading words, checking every 20 s for up to 200 s. Worker writes and pressure updates return acknowledgements or IDs. The low-queue check asks for at most one recent finish. Agent tool calls still read live grants and log Activity. Timing in Activity does not establish bytes. No queue throughput, SQL ranking or telemetry changes are included.
 
