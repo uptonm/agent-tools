@@ -50,6 +50,7 @@ export function knownDestinations(
 export async function workerPlaces(
   userId: string,
   discovered = workerMachines(userId),
+  active = listRuns(userId, new Date()),
 ) {
   const now = new Date();
   const [known, registered, cordons, settings, runs, power, drains] =
@@ -58,7 +59,7 @@ export async function workerPlaces(
       fleet(userId),
       listCordons(userId),
       readSettings(userId),
-      listRuns(userId, now),
+      active,
       powerStates(userId),
       currentDrains(userId),
     ]);

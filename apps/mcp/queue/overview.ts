@@ -16,9 +16,11 @@ import {
   openBuilders,
   type Picked,
   type PoolName,
+  planRuns,
   type Run,
   type RunState,
   readSettings,
+  type StandingRun,
   saveSettings,
   stopTaskRun,
 } from "../db/queue";
@@ -109,7 +111,7 @@ export type Standing =
 export function taskStanding(
   issue: PlanIssue,
   yes: Approved | undefined,
-  run: Run | undefined,
+  run: StandingRun | undefined,
   held: boolean,
   failures: number,
 ): Standing {
@@ -165,7 +167,7 @@ async function planLines(
   const [isOff, snapshot, runs, failed, busy, held] = await Promise.all([
     reposOff(userId),
     dispatchLine(userId, settings),
-    listRuns(userId, new Date(now.getTime() - SHOWN_MS)),
+    planRuns(userId, new Date(now.getTime() - SHOWN_MS)),
     failedTries(userId),
     openBuilders(userId),
     waitingAbout(userId, TASK_PAUSED),
@@ -313,7 +315,7 @@ export interface RunLine {
 }
 
 /** Where a run stands that isn't over, as the page says it. */
-export function standOf(run: Run): RunLine["state"] | undefined {
+export function standOf(run: StandingRun): RunLine["state"] | undefined {
   const { state, lastWords } = run;
   if (state === "waits") {
     if (run.startDeferred) return "retrying";
@@ -415,7 +417,7 @@ export async function overview(userId: string) {
     orNothing(finishedPlans(userId, settings.projects, done, now)),
     orNothing(workersOf(userId).blockedMachines()),
     pausedPlans(userId),
-    workerPlaces(userId),
+    workerPlaces(userId, undefined, runRead),
   ]);
   const identities = await agentIdentities(
     userId,

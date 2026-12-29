@@ -13,7 +13,7 @@ import {
   readUsage,
   type Usage,
 } from "../../../../connectors/usage";
-import { listCalls } from "../../../../db/activity";
+import { connectorCalls } from "../../../../db/activity";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { agoAfter } from "../../../../server/time";
@@ -66,11 +66,7 @@ export async function ConnectorImpact({
   const [inspection, usageOf, calls] = await Promise.all([
     inspect(connector, userId),
     readUsage(userId),
-    listCalls(userId, {
-      connectors: [prefixOf(connector)],
-      callsOnly: true,
-      limit: LATEST,
-    }),
+    connectorCalls(userId, [prefixOf(connector)]),
   ]);
   const usage = await usageOf(connector);
   const { permissions } = inspection;
@@ -267,7 +263,7 @@ function RecentCalls({
   missing,
   toolTitle,
 }: {
-  calls: Awaited<ReturnType<typeof listCalls>>;
+  calls: Awaited<ReturnType<typeof connectorCalls>>;
   missing: readonly ConnectorGrant[];
   toolTitle: (tool: string) => string;
 }) {

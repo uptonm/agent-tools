@@ -722,12 +722,31 @@ export const resetPermissions = (
   permissions: Permissions,
 ) => editPermissions(userId, agentId, () => permissions);
 
-/** Every agent that ever signed in, with what it may do. The last one that was let in comes first. */
-export async function listAgents(userId: string) {
+/** The Machines list needs identities, never the tool permissions of each agent. */
+export function machineAgents(userId: string) {
+  const { id, name, returnsTo, lastSeenAt } = agents;
+  return db()
+    .select({ id, name, returnsTo, lastSeenAt })
+    .from(agents)
+    .where(and(eq(agents.userId, userId), isNull(agents.disconnectedAt)));
+}
+
+/** The requested agents and what each may do, the last allowed first. */
+export async function listAgents(
+  userId: string,
+  scope?: "connected" | { id: string },
+) {
   const rows = await db()
     .select()
     .from(agents)
-    .where(eq(agents.userId, userId))
+    .where(
+      and(
+        eq(agents.userId, userId),
+        scope === "connected"
+          ? and(isNotNull(agents.allowedAt), isNull(agents.disconnectedAt))
+          : scope && eq(agents.id, scope.id),
+      ),
+    )
     .orderBy(desc(agents.allowedAt), desc(agents.approvedAt));
   const permissions = await readPermissionsNow(rows.map(({ id }) => id));
   return rows.map((agent) => ({

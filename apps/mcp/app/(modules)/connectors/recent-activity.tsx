@@ -1,6 +1,6 @@
 import { Icon, TextLink } from "@agent-tools/design-kit";
 import { prefixOf } from "../../../connectors/usage";
-import type { listCalls } from "../../../db/activity";
+import type { connectorCalls } from "../../../db/activity";
 import { agoAfter } from "../../../server/time";
 import { titleOf } from "../../../services/words";
 import styles from "./connected.module.css";
@@ -12,7 +12,7 @@ export function RecentActivity({
   calls,
 }: {
   rows: readonly Listed[];
-  calls: Awaited<ReturnType<typeof listCalls>>;
+  calls: Awaited<ReturnType<typeof connectorCalls>>;
 }) {
   const recent = calls
     .flatMap((call) => {

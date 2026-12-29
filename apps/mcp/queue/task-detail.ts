@@ -52,7 +52,7 @@ export async function taskDetailOf(userId: string, id: string) {
   const { task, descendants } = detail;
   const ids = [task.id, ...descendants.map(({ id }) => id)];
   const [yeses, busy, open, history] = await Promise.all([
-    approvals(userId),
+    approvals(userId, ids),
     openBuilders(userId, ids),
     openTaskRun(userId, task.id),
     endedRuns(userId, task.id),

@@ -92,7 +92,7 @@ async function getTask(
     earlierPull,
     sessions,
   ] = await Promise.all([
-    approvals(userId),
+    approvals(userId, [task.id]),
     readSettings(userId),
     openTaskRun(userId, task.id),
     endedRuns(userId, task.id),
