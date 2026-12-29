@@ -23,7 +23,7 @@ For a real installation, start with [hosted app setup](docs/setup.md#hosted-app-
 
 ## What happens on a merge
 
-Report the merge to the queue and verify the deployment. GitHub checks eligible changes on `main` before deploying the hosted app. A CLI release follows when its build changes. [CI, deploy and release workflow](.github/workflows/ci.yml)
+Report the merge to the queue and verify the deployment. GitHub checks eligible changes on `main`. It can skip the Vercel deploy when only documentation and tests have changed since the production deployment. A changed CLI build deploys the hosted app before publishing the CLI. [CI, deploy and release workflow](.github/workflows/ci.yml)
 
 <a id="when-githubs-minutes-are-used-up"></a>
 
@@ -38,5 +38,6 @@ Historical manual deploy instructions have been superseded by the current [check
 | [Web pages and routes](apps/mcp/app/README.md) | Owner screens, navigation and HTTP entry points                                                                                                                                                       |
 | [Packages](packages)                           | Connectors, the [catalog](packages/catalog/README.md), [API tools](packages/api-tools/README.md), [shared contracts](packages/internal/README.md) and the [design kit](packages/design-kit/README.md) |
 | [Tests](tests) and [scripts](scripts)          | The fake local stack, checks and pull request evidence                                                                                                                                                |
+| [CI workflow](.github/workflows/ci.yml)        | Checks, [production deploy decisions](.github/vercel/skip-deploy.ts) and CLI releases                                                                                                                  |
 
 Start with [the specs](docs/specs) for behavior and check each spec's status for planned work. Read [the decisions](docs/decisions.md) for why choices were made and [the roadmap](docs/roadmap.md) for what comes next. [AGENTS.md](AGENTS.md) covers implementation rules. [CONTRIBUTING.md](CONTRIBUTING.md) covers issues, checks and pull requests.

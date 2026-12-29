@@ -60,6 +60,12 @@ GitHub runs the full suite on the pull request's merge checkout and again on `ma
 4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn so it can wake you. Merge your own pull request with a merge commit when its required checks are green. Merge `origin/main` into your branch if it is behind, resolve conflicts, push normally and check the updated commit. A queue worker reports its green pull request before merging so the queue can identify owner-only merges, then reports the merge and verifies the deploy. See [the merge rules](AGENTS.md#working-on-agent-tools) for what waits for Mike. Look at why a check failed before running it again.
 5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
+### When production deploys
+
+On an eligible push to `main`, CI compares the checked commit with the commit recorded on the deployment serving the production domain. It skips the Vercel build when the CLI build is unchanged and the diff contains only `docs/**`, root `*.md` files, or `tests/**` other than `tests/package.json`. The builds read no source or fixtures from those paths. The test manifest participates in the Bun workspace install, so it still requires a deploy. Specs are read from GitHub at runtime.
+
+Changes anywhere else, including workflow files and build scripts, require a deploy. CI also deploys when it cannot verify the previous production commit. A CLI release requires a successful production deploy in the same run.
+
 ## Measure queue throughput
 
 Run on an operator machine with an existing database connection in `DATABASE_URL`, an existing `gh` sign-in for the repo, and a current `origin/main`. The report opens a read-only database transaction scoped to the owner ID. Use the disk watcher's `sample.json` from the worker machine with `--disk` if it isn't in `~/.local/state/agent-tools-disk/` on this machine.
