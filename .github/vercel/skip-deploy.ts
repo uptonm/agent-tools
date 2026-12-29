@@ -1,13 +1,11 @@
 import { appendFile } from "node:fs/promises";
 
 type ReadDeployment = (url: URL, init: RequestInit) => Promise<Response>;
+type Environment = Record<string, string | undefined>;
 
 // Resolve the production domain, so a failed deploy or a rollback cannot
 // advance the comparison base. Only CI deploys carry this commit marker.
-async function productionCommit(
-  env: NodeJS.ProcessEnv,
-  request: ReadDeployment,
-) {
+async function productionCommit(env: Environment, request: ReadDeployment) {
   const { VERCEL_ORG_ID, VERCEL_PRODUCTION_HOST, VERCEL_TOKEN } = env;
   if (!VERCEL_ORG_ID || !VERCEL_PRODUCTION_HOST || !VERCEL_TOKEN) return;
   const url = new URL(
@@ -35,7 +33,7 @@ const commit = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 
 export async function canSkipProduction(
-  env: NodeJS.ProcessEnv,
+  env: Environment,
   cwd: string,
   request: ReadDeployment = fetch,
 ): Promise<boolean> {
