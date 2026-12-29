@@ -6,6 +6,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 28, 2026
 
+- **“Use deploy trains every 1–2 hours.”** At 9:21 PM ET Mike chose [batched production deploys](deployments.md) with an immediate option (UPT-520). The separate build changes in UPT-517 through UPT-519 still need approval.
+
 - **Give pull-to-refresh a shared page wrapper** ([UPT-514](https://linear.app/uptonm/issue/UPT-514)). Mike said, “Pull down to refresh needs the actual ui wrapper component.” The page moves with the pull to reveal the indicator, following the [example he linked](https://dev.to/chicio/implement-a-pull-to-refresh-component-for-you-web-application-1pcg). See [Finding your way](specs/agent-identities.md#finding-your-way).
 
 ## December 27, 2026

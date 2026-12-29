@@ -149,7 +149,7 @@ A run is one try of one worker at one task. It works, waits for you, waits for i
 
 The queue keeps the T3 Code thread link for each try, including research and reviews. A retry keeps the earlier thread in the task’s history. A steer or a resume continues the same thread. When the queue sends a builder back to resolve a conflict, it records when the fixing began. Only a confirmed thread on the recorded machine supplies the link. Opening it still requires access in T3 Code.
 
-- **A task with a pull request is finished after the merge and the main branch checks.** A task without a pull request is done with its report. A pull request that the run named before counts too, also when "done" leaves it out.
+- **A task with a pull request is finished after the merge and the main branch checks. Agent Tools itself also waits for production.** A task without a pull request is done with its report. A pull request that the run named before counts too, also when "done" leaves it out.
 - **A worker works on its own branch and never pushes to the main branch.** Its brief and the answers it receives include the merge rules.
 - **A worker's copy of the repo is new, with nothing installed.** Its text says to install what the repo needs first, the way the repo says it.
 - **It builds by the specs that you approved,** also when the repo has another text by now. Right before each start, the queue looks at the specs of the plan's repo. The text then names each one that was changed or deleted there since you approved it, with the command that reads what you approved. It also says how many you never approved, and that only the task itself can point to one of those. A worker doesn't change back what's on the main branch already, unless the task asks for it. The task starts either way: every merge that changes a spec together with its code leaves that spec for you to accept, and waiting for that would stop each next task.
@@ -189,7 +189,7 @@ The queue keeps the T3 Code thread link for each try, including research and rev
 - **The queue looks when something happens:** a worker reports or adds a task, you answer a question or a request in Approvals, you set a model, or your agents go on. Nobody waits for that look.
 - **The net looks every 15 minutes, and only while something can happen by itself:** a run has a worker, waits for one, for your merge or for the main branch checks, or a yes is left that could start something. It doesn't look while the queue is low or has no model, or while Pause agents and queue is on. So the database sleeps when nothing runs.
 - Once a day it looks at every plan that has a yes, for what somebody changed in Linear by hand.
-- **A look that merged something stays for the main branch's checks,** up to about three minutes. Then the task is completed, and what it blocked starts at once. Checks that take longer are the net's, and all tests of a repo like this one take longer.
+- **A look that merged something stays for the main branch's checks,** up to about three minutes. When the task finishes, what it blocked starts at once. Checks that take longer are the net's, and all tests of a repo like this one take longer.
 - The net's look goes on after its job is done: two starts can take longer than the 60 seconds that a job has.
 
 ## From a pull request to the main branch
@@ -205,7 +205,8 @@ The worker merges its own pull request once the required checks are green. The q
 
 **After the merge**
 
-- **The issue is completed once the checks on the main branch passed after the merge.** Until then, what it blocks doesn't start. In a repo without checks it's completed at the merge. A main branch that shows no checks half an hour after the merge has none for that change, such as ours for a spec alone, and the issue is completed.
+- **In Agent Tools itself, the queue waits for green main checks and a [production train](../deployments.md) containing the merge.** A failed train leaves the merge waiting for retry. Only a failed code check can trigger the automatic revert below.
+- **In other repositories the issue is completed once the checks on the main branch passed after the merge.** Until then, what it blocks doesn't start. In a repo without checks it's completed at the merge. A main branch that shows no checks half an hour after the merge has none for that change, such as ours for a spec alone, and the issue is completed.
 - **When the main branch's checks fail after the merge, the failed ones run again, once.** When they fail a second time, the queue takes the merge back: GitHub's own revert, merged at once under the queue's own title, without a reader and without waiting for checks, because nobody wrote a word of it. That's a failed try, and the issue is unstarted again.
 - **The next worker reads from the queue what became of that pull request:** merged, and taken back because the main branch's checks failed. It opens a new one. A "done" that names the old one is refused: merged as it is, it would count.
 - **It only takes back what this merge alone can have broken.** Nothing is taken back when the checks hadn't passed on the commit before, when something else was merged after it, when the checks couldn't be run again, or when GitHub can't make the revert, mostly because of a conflict. While the commit before still runs its checks, the queue waits. Nothing is forced, and nothing is tried a second time.
@@ -220,7 +221,7 @@ The worker merges its own pull request once the required checks are green. The q
 
 ## Where work waits
 
-The repository's [throughput report](../../CONTRIBUTING.md#measure-queue-throughput) shows one day or one week beside the preceding period. It counts approvals separately from delivered tasks. A delivery needs a GitHub merge and a successful production deploy job on that merge's commit. The report shows stage counts, median and 90th-percentile elapsed times, open waits and missing evidence.
+The repository's [throughput report](../../CONTRIBUTING.md#measure-queue-throughput) shows one day or one week beside the preceding period. It counts approvals separately from delivered tasks. A delivery needs a GitHub merge and a successful production deploy job on that merge or a later commit on the same first-parent history. The report shows stage counts, median and 90th-percentile elapsed times, open waits and missing evidence.
 
 The queue records the approval and entry in dispatch order in the same transaction. It records pickup when the worker's identity comes back from the runner. Scheduler observations count tasks held up by machine places or model availability. Questions and approvals use the timestamps of their existing records. The report joins this with GitHub's PR and CI history and the worker disk watcher's samples.
 
